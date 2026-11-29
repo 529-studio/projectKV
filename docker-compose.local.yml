@@ -1,4 +1,5 @@
-# Local development Docker Compose configuration for OpenVINO inference service
+# Local development Docker Compose configuration for the CPU ONNX Runtime inference
+# service. The image is CPU-only: it expects a yolov8n.onnx at /app/models/yolov8n.onnx.
 # Usage:
 #   docker compose -f docker-compose.local.yml up -d
 #   docker compose -f docker-compose.local.yml logs -f
@@ -16,10 +17,14 @@ services:
       - "8000:8000"
     environment:
       - PORT=8000
-      - MODEL_DIR=/app/models/yolov8n_openvino_320
-      - CV_INPUT_RESOLUTION=${CV_INPUT_RESOLUTION:-}
+      - MODEL_DIR=/app/models
+      - CV_BACKEND=ort
+      - CV_ONNX_MODEL=/app/models/yolov8n.onnx
+      - CV_REQUIRE_CUDA=0
+      - CV_INPUT_RESOLUTION=${CV_INPUT_RESOLUTION:-320}
+      - PYTHONUNBUFFERED=1
     volumes:
-      - ./yolov8n_openvino_model:/app/models/yolov8n_openvino_320:ro
+      - ./models:/app/models:ro
       - ./services/cv-engine/server.py:/app/server.py:ro
       # `server.py` imports this sibling module at load time; without the mount the
       # container starts from the image copy and silently ignores local edits.

@@ -1,3 +1,7 @@
-openvino>=2024.0.0
+# CPU-only inference stack. `onnxruntime` is the CPU wheel; it is the only execution
+# provider this image installs, and the deployment host has no AVX/AVX2 to accelerate
+# it. `onnxruntime-gpu` must never be added here: it would shadow this wheel and pull
+# CUDA user space the Celeron cannot run.
+onnxruntime==1.19.2
 numpy>=1.24.0
 pillow>=10.3.0
