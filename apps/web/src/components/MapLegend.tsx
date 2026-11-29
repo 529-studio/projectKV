@@ -335,7 +335,7 @@ export default function MapLegend({
         <div className="pointer-events-auto select-none">
           <button
             onClick={onToggle}
-            className="w-11 h-11 flex items-center justify-center rounded-lg border border-zinc-700 hover:border-zinc-400 bg-zinc-950/95 text-zinc-200 hover:text-white shadow-2xl backdrop-blur-md focus:outline-none active:scale-95 cursor-pointer transition-all"
+            className="w-12 h-12 min-w-[48px] min-h-[48px] flex items-center justify-center rounded-lg border border-zinc-700 hover:border-zinc-400 bg-zinc-950/95 text-zinc-200 hover:text-white shadow-2xl backdrop-blur-md focus:outline-none active:scale-95 cursor-pointer transition-all"
             aria-expanded={isOpen}
             aria-label={lang === 'vi' ? 'Chú giải bản đồ' : 'Map legend'}
             title={lang === 'vi' ? 'Chú giải bản đồ' : 'Map legend'}

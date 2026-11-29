@@ -732,11 +732,13 @@ export default function Home() {
 
       {/* MAP WORKSPACE */}
       <main className="flex-1 flex flex-col h-full relative overflow-hidden bg-zinc-950">
-        <NotificationPromptBanner
-          onOpenDrawer={() => setNotificationDrawerOpen(true)}
-          lang={lang}
-        />
-        <div className="flex-1 w-full h-full relative">
+        <div className="shrink-0 relative z-[820]">
+          <NotificationPromptBanner
+            onOpenDrawer={() => setNotificationDrawerOpen(true)}
+            lang={lang}
+          />
+        </div>
+        <div className="flex-1 w-full min-h-0 relative">
           <MapComponent
             cameras={displayCameras}
             verdicts={verdicts}
@@ -903,10 +905,9 @@ export default function Home() {
               showPolyline={showCorridorRoute}
             />
           </MapComponent>
-        </div>
 
-        {/* OVERLAY STACK — card and dock are siblings in one column,
-            so the card is pushed above the dock instead of guessing an offset. */}
+        {/* OVERLAY STACK — card, mobile FAB row, timeline scrubber and dock are siblings in one column,
+            so nothing ever overlaps on iPhone SE (375x667) or iPhone 16 (393x852). */}
         <div className={`absolute inset-x-0 bottom-0 pointer-events-none z-[800] flex flex-col ${
           pinnedCameras.length === 0 ? 'pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]' : ''
         }`}>
@@ -964,6 +965,72 @@ export default function Home() {
             </div>
           )}
 
+          {/* MOBILE ACTION FAB ROW — Legend (?), Near-Me GPS, and Quick Search above timeline & dock */}
+          <div className="md:hidden flex items-center justify-between px-3 pb-2 pl-[calc(0.75rem+env(safe-area-inset-left,0px))] pr-[calc(0.75rem+env(safe-area-inset-right,0px))] pointer-events-none">
+            <div className="flex items-center gap-2 pointer-events-auto">
+              <MapLegend
+                isOpen={legendOpen}
+                onToggle={() => setLegendOpen(prev => !prev)}
+                analysisEnabled={analysisEnabled}
+                lensMode={activeLens}
+                verdictsCount={verdicts.size}
+                lang={lang}
+                floodLoading={floodLoading}
+                radarLoading={rainRadarLoading}
+                trafficLoading={trafficLoading}
+              />
+              <button
+                type="button"
+                onClick={handleNearMeTrigger}
+                aria-label={NEAR_ME_I18N.BUTTON_ARIA[lang]}
+                title={NEAR_ME_I18N.BUTTON_LABEL[lang]}
+                aria-haspopup="dialog"
+                aria-expanded={nearMeOpen}
+                className="z-[840] w-12 h-12 min-w-[48px] min-h-[48px] bg-zinc-950/95 border border-zinc-700 hover:border-zinc-400 text-zinc-100 rounded-lg flex items-center justify-center shadow-2xl backdrop-blur-md transition-all active:scale-95 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100"
+              >
+                <svg
+                  className="w-5 h-5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="7" />
+                  <circle cx="12" cy="12" r="2" />
+                  <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+                </svg>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShouldFocusSearch(true);
+                setMobileDrawerOpen(true);
+              }}
+              className="pointer-events-auto z-[830] w-12 h-12 min-w-[48px] min-h-[48px] bg-zinc-950/95 border border-zinc-700 hover:border-zinc-400 text-white rounded-lg flex items-center justify-center shadow-2xl transition-all active:scale-95 cursor-pointer backdrop-blur-md"
+              aria-label={MOBILE_SEARCH_I18N.TRIGGER_LABEL[lang]}
+              title={MOBILE_SEARCH_I18N.TRIGGER_LABEL[lang]}
+            >
+              <svg
+                className="w-4 h-4 text-zinc-200"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+            </button>
+          </div>
+
           {/* S17-T2 / Issue #511: Hourly Tidal & Convective Rain Timeline Scrubber */}
           <div className="w-full px-3 pb-2">
             <HourlyTimelineScrubber
@@ -996,182 +1063,127 @@ export default function Home() {
           lang={lang}
         />
 
-        {/* MOBILE FLOATING QUICK SEARCH & WEATHER HEADER (hidden on md+) */}
-        <div className="md:hidden absolute top-[calc(0.75rem+env(safe-area-inset-top,0px))] left-[calc(0.75rem+env(safe-area-inset-left,0px))] right-[calc(0.75rem+env(safe-area-inset-right,0px))] z-[810] pointer-events-auto flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setShouldFocusSearch(true);
-              setMobileDrawerOpen(true);
-            }}
-            className="flex-1 min-w-0 min-h-[48px] flex items-center justify-between gap-2 px-3 py-2 bg-zinc-950/95 border border-zinc-700 hover:border-zinc-500 rounded-lg text-left shadow-2xl backdrop-blur-md transition-all cursor-pointer group active:scale-[0.99]"
-            aria-label={MOBILE_SEARCH_I18N.TRIGGER_LABEL[lang]}
-          >
-            <div className="flex items-center gap-2 min-w-0">
+        {/* MOBILE FLOATING QUICK SEARCH & WEATHER HEADER (hidden on md+, 2-row layout for 375px+ screens) */}
+        <div className="md:hidden absolute top-[calc(0.75rem+env(safe-area-inset-top,0px))] left-[calc(0.75rem+env(safe-area-inset-left,0px))] right-[calc(0.75rem+env(safe-area-inset-right,0px))] z-[810] pointer-events-none flex flex-col gap-1.5">
+          {/* Row 1: Search + Notification Bell + My Route */}
+          <div className="flex items-center gap-2 pointer-events-auto">
+            <button
+              type="button"
+              onClick={() => {
+                setShouldFocusSearch(true);
+                setMobileDrawerOpen(true);
+              }}
+              className="flex-1 min-w-0 min-h-[48px] flex items-center justify-between gap-2 px-3 py-2 bg-zinc-950/95 border border-zinc-700 hover:border-zinc-500 rounded-lg text-left shadow-2xl backdrop-blur-md transition-all cursor-pointer group active:scale-[0.99]"
+              aria-label={MOBILE_SEARCH_I18N.TRIGGER_LABEL[lang]}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <svg
+                  className="w-4 h-4 text-zinc-400 group-hover:text-white shrink-0 transition-colors"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <circle cx="11" cy="11" r="7" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                <span className="text-xs font-mono text-zinc-400 group-hover:text-zinc-200 truncate">
+                  {searchTerm ? searchTerm : MOBILE_SEARCH_I18N.PLACEHOLDER[lang]}
+                </span>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <span className="text-[10px] font-mono font-medium text-zinc-400 bg-zinc-900 border border-zinc-800 px-1.5 py-0.5 rounded">
+                  {MOBILE_SEARCH_I18N.BADGE[lang]}
+                </span>
+              </div>
+            </button>
+
+            {/* S12-T4 / Issue #402: subscription bell */}
+            <button
+              type="button"
+              onClick={handleSubscriptionOpen}
+              aria-label={SUBSCRIPTION_I18N.TITLE[lang]}
+              title={SUBSCRIPTION_I18N.TITLE[lang]}
+              aria-haspopup="dialog"
+              aria-expanded={subscriptionOpen}
+              className="shrink-0 w-12 h-12 min-w-[48px] min-h-[48px] flex items-center justify-center rounded-lg bg-zinc-950/95 border border-zinc-700 hover:border-zinc-400 text-zinc-100 shadow-2xl backdrop-blur-md transition-all active:scale-95 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100"
+            >
               <svg
-                className="w-4 h-4 text-zinc-400 group-hover:text-white shrink-0 transition-colors"
+                className="w-5 h-5"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="2"
+                strokeWidth="1.8"
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 viewBox="0 0 24 24"
                 aria-hidden="true"
               >
-                <circle cx="11" cy="11" r="7" />
-                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                <path d="M18 8a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7" />
+                <path d="M10.5 20a2 2 0 0 0 3 0" />
               </svg>
-              <span className="text-xs font-mono text-zinc-400 group-hover:text-zinc-200 truncate">
-                {searchTerm ? searchTerm : MOBILE_SEARCH_I18N.PLACEHOLDER[lang]}
-              </span>
-            </div>
-            <div className="flex items-center gap-1 shrink-0">
-              <span className="text-[10px] font-mono font-medium text-zinc-400 bg-zinc-900 border border-zinc-800 px-1.5 py-0.5 rounded">
-                {MOBILE_SEARCH_I18N.BADGE[lang]}
-              </span>
-            </div>
-          </button>
+            </button>
 
-          {/* S12-T4 / Issue #402: subscription bell between search and weather */}
-          <button
-            type="button"
-            onClick={handleSubscriptionOpen}
-            aria-label={SUBSCRIPTION_I18N.TITLE[lang]}
-            title={SUBSCRIPTION_I18N.TITLE[lang]}
-            aria-haspopup="dialog"
-            aria-expanded={subscriptionOpen}
-            className="shrink-0 w-12 h-12 min-w-[48px] min-h-[48px] flex items-center justify-center rounded-lg bg-zinc-950/95 border border-zinc-700 hover:border-zinc-400 text-zinc-100 shadow-2xl backdrop-blur-md transition-all active:scale-95 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100"
-          >
-            <svg
-              className="w-5 h-5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
+            {/* S17-T4 / Issue #512: Commuter My-Route Trigger (mobile) */}
+            <button
+              type="button"
+              onClick={() => {
+                if (!commuteConfig) {
+                  setIsCommuteSetupOpen(true);
+                } else {
+                  setIsCommuteDismissed(prev => !prev);
+                }
+              }}
+              aria-label={lang === 'vi' ? 'Lộ trình của tôi' : 'My Commute Route'}
+              title={lang === 'vi' ? 'Lộ trình của tôi' : 'My Commute Route'}
+              className="shrink-0 w-12 h-12 min-w-[48px] min-h-[48px] flex items-center justify-center rounded-lg bg-zinc-950/95 border border-zinc-700 hover:border-zinc-400 text-zinc-100 shadow-2xl backdrop-blur-md transition-all active:scale-95 cursor-pointer relative"
             >
-              <path d="M18 8a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7" />
-              <path d="M10.5 20a2 2 0 0 0 3 0" />
-            </svg>
-          </button>
-
-          {/* S17-T4 / Issue #512: Commuter My-Route Trigger (mobile) */}
-          <button
-            type="button"
-            onClick={() => {
-              if (!commuteConfig) {
-                setIsCommuteSetupOpen(true);
-              } else {
-                setIsCommuteDismissed(prev => !prev);
-              }
-            }}
-            aria-label={lang === 'vi' ? 'Lộ trình của tôi' : 'My Commute Route'}
-            title={lang === 'vi' ? 'Lộ trình của tôi' : 'My Commute Route'}
-            className="shrink-0 w-12 h-12 min-w-[48px] min-h-[48px] flex items-center justify-center rounded-lg bg-zinc-950/95 border border-zinc-700 hover:border-zinc-400 text-zinc-100 shadow-2xl backdrop-blur-md transition-all active:scale-95 cursor-pointer relative"
-          >
-            <svg
-              className="w-5 h-5 text-cyan-400"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
-            </svg>
-            {commuteConfig && (
-              <span
-                className={`absolute top-2 right-2 w-2 h-2 rounded-full ${
-                  commuteEvaluation?.status_color === '#ef4444'
-                    ? 'bg-rose-500 animate-pulse'
-                    : commuteEvaluation?.status_color === '#eab308'
-                    ? 'bg-amber-500'
-                    : 'bg-emerald-500'
-                }`}
-              />
-            )}
-          </button>
-
-          {/* S17-T3 / Issue #510: vehicle clearance profile selector (mobile) */}
-          <div className="shrink-0">
-            <VehicleProfileSelector
-              currentVehicle={vehicleType}
-              onVehicleChange={handleVehicleChange}
-              lang={lang}
-            />
+              <svg
+                className="w-5 h-5 text-cyan-400"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+              </svg>
+              {commuteConfig && (
+                <span
+                  className={`absolute top-2 right-2 w-2 h-2 rounded-full ${
+                    commuteEvaluation?.status_color === '#ef4444'
+                      ? 'bg-rose-500 animate-pulse'
+                      : commuteEvaluation?.status_color === '#eab308'
+                      ? 'bg-amber-500'
+                      : 'bg-emerald-500'
+                  }`}
+                />
+              )}
+            </button>
           </div>
 
-          {/* Mobile Weather Widget Trigger */}
-          <div className="shrink-0">
-            <WeatherWidget
-              weather={weather}
-              loading={weatherLoading}
-              lang={lang}
-            />
+          {/* Row 2: Vehicle Profile Selector + Weather Widget */}
+          <div className="flex items-center justify-between gap-2 pointer-events-auto">
+            <div className="shrink-0">
+              <VehicleProfileSelector
+                currentVehicle={vehicleType}
+                onVehicleChange={handleVehicleChange}
+                lang={lang}
+              />
+            </div>
+
+            <div className="shrink-0">
+              <WeatherWidget
+                weather={weather}
+                loading={weatherLoading}
+                lang={lang}
+              />
+            </div>
           </div>
         </div>
-
-        {/* MOBILE CAMERA LIST & SEARCH — FAB trigger button (hidden on md+) */}
-        <button
-          onClick={() => {
-            setShouldFocusSearch(true);
-            setMobileDrawerOpen(true);
-          }}
-          className={`md:hidden absolute right-[calc(0.75rem+env(safe-area-inset-right,0px))] z-[830] w-12 h-12 min-w-[48px] min-h-[48px] bg-zinc-950/95 border border-zinc-700 hover:border-zinc-400 text-white rounded-lg flex items-center justify-center shadow-2xl transition-all active:scale-95 cursor-pointer backdrop-blur-md ${
-            pinnedCameras.length > 0
-              ? 'bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))]'
-              : 'bottom-[calc(0.875rem+env(safe-area-inset-bottom,0px))]'
-          }`}
-          aria-label={MOBILE_SEARCH_I18N.TRIGGER_LABEL[lang]}
-          title={MOBILE_SEARCH_I18N.TRIGGER_LABEL[lang]}
-        >
-          <svg
-            className="w-4 h-4 text-zinc-200"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <circle cx="11" cy="11" r="7" />
-            <line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg>
-        </button>
-
-        {/* S12-T2 / Issue #400 — one-click near-me trigger (mobile, bottom-left).
-            bottom-[4.5rem] when the pin dock is visible so nothing stacks. */}
-        <button
-          type="button"
-          onClick={handleNearMeTrigger}
-          aria-label={NEAR_ME_I18N.BUTTON_ARIA[lang]}
-          title={NEAR_ME_I18N.BUTTON_LABEL[lang]}
-          aria-haspopup="dialog"
-          aria-expanded={nearMeOpen}
-          className={`md:hidden absolute left-[calc(0.75rem+env(safe-area-inset-left,0px))] z-[840] w-12 h-12 min-w-[48px] min-h-[48px] bg-zinc-950/95 border border-zinc-700 hover:border-zinc-400 text-zinc-100 rounded-lg flex items-center justify-center shadow-2xl backdrop-blur-md transition-all active:scale-95 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 ${
-            pinnedCameras.length > 0
-              ? 'bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))]'
-              : 'bottom-[calc(0.875rem+env(safe-area-inset-bottom,0px))]'
-          }`}
-        >
-          <svg
-            className="w-5 h-5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="7" />
-            <circle cx="12" cy="12" r="2" />
-            <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
-          </svg>
-        </button>
+        </div>
 
         {/* MOBILE CAMERA DRAWER */}
         <MobileCameraDrawer
