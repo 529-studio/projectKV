@@ -285,12 +285,13 @@ export default function MapLegend({
 
   return (
     <>
-      {/* DESKTOP VIEW (md+): Collapsible card */}
-      <div className="hidden md:block z-[800] bg-zinc-950/95 border border-zinc-800 hover:border-zinc-700 rounded-lg font-mono shadow-2xl backdrop-blur-md pointer-events-auto select-none">
-        {/* Header button — always visible */}
+      {/* DESKTOP VIEW (md+): Compact trigger + floating popover so toggling never shifts toolbar */}
+      <div className="hidden md:block relative z-[800] font-mono pointer-events-auto select-none">
+        {/* Header button — fixed compact footprint */}
         <button
+          type="button"
           onClick={onToggle}
-          className="w-full flex items-center justify-between px-3 py-1.5 hover:bg-zinc-900/60 transition-colors rounded-lg focus:outline-none cursor-pointer"
+          className="flex items-center justify-between px-3 py-1.5 bg-zinc-950/95 border border-zinc-800 hover:border-zinc-700 hover:bg-zinc-900/90 transition-colors rounded-lg shadow-2xl backdrop-blur-md focus:outline-none cursor-pointer whitespace-nowrap"
           aria-expanded={isOpen}
           aria-label={lang === 'vi' ? 'Đóng/mở chú giải bản đồ' : 'Toggle map legend'}
         >
@@ -302,18 +303,18 @@ export default function MapLegend({
           </span>
         </button>
 
-        {/* Collapsible body */}
+        {/* Floating popover body */}
         <AnimatePresence initial={false}>
           {isOpen && (
             <motion.div
               key="legend-body-desktop"
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.2, ease: 'easeInOut' }}
-              className="overflow-hidden"
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
+              className="absolute right-0 top-full mt-2 w-72 z-[860] bg-zinc-950/95 border border-zinc-800 rounded-lg shadow-2xl backdrop-blur-md overflow-hidden"
             >
-              <div className="flex flex-col gap-2 text-zinc-200 text-xs px-3 pb-3 pt-1 border-t border-zinc-800 min-w-[220px]">
+              <div className="flex flex-col gap-2 text-zinc-200 text-xs p-3">
                 <LegendContent
                   lang={lang}
                   analysisEnabled={analysisEnabled}

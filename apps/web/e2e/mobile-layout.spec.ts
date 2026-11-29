@@ -133,3 +133,42 @@ for (const vp of VIEWPORTS) {
     });
   });
 }
+
+test.describe('Desktop HUD toolbar stability (1440x900)', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('toggling CHÚ GIẢI legend popover does not shift toolbar buttons', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('warded_landing_seen_v1', Date.now().toString());
+    });
+    await page.route('**/api/weather*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ temperature_c: 27, precipitation_probability_percent: 17, weather_code: 1 }),
+      });
+    });
+    await page.goto('/', { waitUntil: 'networkidle' });
+
+    const legendBtn = page.getByRole('button', { name: /Toggle map legend|Đóng\/mở chú giải bản đồ/i });
+    const routeBtn = page.getByRole('button', { name: /Lộ trình|My Route/i }).first();
+    await expect(legendBtn).toBeVisible({ timeout: 8_000 });
+    await expect(routeBtn).toBeVisible();
+    await page.waitForTimeout(200);
+
+    const legendBefore = await legendBtn.boundingBox();
+    const routeBefore = await routeBtn.boundingBox();
+    expect(legendBefore).not.toBeNull();
+    expect(routeBefore).not.toBeNull();
+
+    await legendBtn.click();
+
+    const legendAfter = await legendBtn.boundingBox();
+    const routeAfter = await routeBtn.boundingBox();
+    expect(legendAfter).not.toBeNull();
+    expect(routeAfter).not.toBeNull();
+    expect(Math.abs(legendAfter!.x - legendBefore!.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(legendAfter!.y - legendBefore!.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(routeAfter!.y - routeBefore!.y)).toBeLessThanOrEqual(1);
+  });
+});

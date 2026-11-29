@@ -397,7 +397,7 @@ export default function HexOverlay({
         type="button"
         onClick={() => handleSelectMode('radar')}
         aria-pressed={currentMode === 'radar'}
-        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-semibold transition-all focus:outline-none cursor-pointer border ${
+        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-semibold whitespace-nowrap transition-all focus:outline-none cursor-pointer border ${
           currentMode === 'radar'
             ? 'bg-sky-500 text-zinc-950 border-sky-400 shadow-sm font-bold'
             : 'text-zinc-400 hover:text-sky-300 hover:bg-zinc-900 border-transparent'
@@ -443,7 +443,7 @@ export default function HexOverlay({
         type="button"
         onClick={() => handleSelectMode('flood')}
         aria-pressed={currentMode === 'flood'}
-        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-semibold transition-all focus:outline-none cursor-pointer border ${
+        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-semibold whitespace-nowrap transition-all focus:outline-none cursor-pointer border ${
           currentMode === 'flood'
             ? 'bg-blue-600 text-white border-blue-500 shadow-sm font-bold'
             : 'text-zinc-400 hover:text-blue-300 hover:bg-zinc-900 border-transparent'
@@ -511,7 +511,7 @@ export default function HexOverlay({
         type="button"
         onClick={() => handleSelectMode('traffic')}
         aria-pressed={currentMode === 'traffic'}
-        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-semibold transition-all focus:outline-none cursor-pointer border ${
+        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-semibold whitespace-nowrap transition-all focus:outline-none cursor-pointer border ${
           currentMode === 'traffic'
             ? 'bg-white text-black border-zinc-200 shadow-sm font-bold'
             : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900 border-transparent'
