@@ -1,25 +1,18 @@
-# CUDA 12.4 / cuDNN 9 runtime base. The inference host runs driver 550, which tops out
-# at CUDA 12.4; a newer CUDA user-space cannot execute there. This exact base is the
-# one verified with onnxruntime-gpu 1.19.2 on the Pascal P106-100 (sm_6.1), because the
-# pip `nvidia-*-cu12` wheels resolved to CUDA 12.8 and broke cuDNN convolution.
-# OpenVINO stays installed alongside it: `CV_BACKEND=openvino` remains the default and
-# each backend is loaded lazily.
-FROM nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04
+# CPU-only inference image. The deployment target is the Intel Celeron N2930 edge host
+# (Silvermont, SSE4.2, no AVX/AVX2); a CUDA base would pull several GB of user-space
+# libraries that host cannot execute. ONNX Runtime's CPUExecutionProvider is the only
+# execution path here, and the graph is the mounted `yolov8n.onnx`.
+FROM python:3.11-slim
 
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    python3 \
-    python3-pip \
     wget \
     ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
 COPY services/cv-engine/requirements.txt /app/requirements.txt
-RUN pip3 install --no-cache-dir -r /app/requirements.txt
-
-COPY services/cv-engine/requirements-ort.txt /app/requirements-ort.txt
-RUN pip3 install --no-cache-dir -r /app/requirements-ort.txt
+RUN pip install --no-cache-dir -r /app/requirements.txt
 
 # `server.py` imports its sibling `hazard_classifier` at module load, so both files
 # must be in the image; copying only server.py makes the container die on import.
@@ -27,9 +20,15 @@ RUN pip3 install --no-cache-dir -r /app/requirements-ort.txt
 # finds a parseable file at its default path; operators override it with a bind mount.
 COPY services/cv-engine/server.py services/cv-engine/hazard_classifier.py services/cv-engine/calibration.json /app/
 
+# Model weights are bind-mounted at /app/models (see docker-compose.stg.yml), never
+# baked into the image. CV_REQUIRE_CUDA=0 states explicitly that CPU execution is the
+# intended contract, so a session resolving only CPUExecutionProvider is healthy.
 ENV PORT=8000 \
-    MODEL_DIR=/app/models/yolov8n_openvino_320 \
-    CV_BACKEND=openvino \
+    MODEL_DIR=/app/models \
+    CV_BACKEND=ort \
+    CV_ONNX_MODEL=/app/models/yolov8n.onnx \
+    CV_REQUIRE_CUDA=0 \
+    CV_INPUT_RESOLUTION=320 \
     PYTHONUNBUFFERED=1
 
 EXPOSE 8000

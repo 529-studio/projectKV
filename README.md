@@ -157,15 +157,15 @@ make dev-web
 make crawl
 ```
 
-### 2.2. Full-Stack with Local OpenVINO Model Inference (Recommended)
-To run real AI vehicle detection and PCU saturation scoring locally using self-hosted OpenVINO (`yolov8n_openvino_320`):
+### 2.2. Full-Stack with Local ONNX Model Inference (Recommended)
+To run real AI vehicle detection and PCU saturation scoring locally using self-hosted ONNX Runtime (`yolov8n.onnx`):
 
 ```bash
-# Step 1: Start the CV Engine container in the background (port 8000)
+# Step 1: Place yolov8n.onnx under ./models, then start the CV Engine container (port 8000)
 make dev-model
 # (Equivalent to: docker compose -f docker-compose.local.yml up -d)
 
-# Step 2: Ensure .env is configured for local OpenVINO inference:
+# Step 2: Ensure .env is configured for local ONNX inference:
 # ANALYZER=onnx
 # CV_ENGINE_URL=http://localhost:8000
 
@@ -184,7 +184,7 @@ make dev-all
 | **Swagger UI** | `3000` | http://localhost:3000/swagger/index.html | Interactive OpenAPI documentation |
 | **Backend Health** | `3000` | http://localhost:3000/health | Readiness (503 if unhealthy); `/healthz` liveness, always 200 |
 | **Metrics Endpoint** | `3000` | http://localhost:3000/metrics | OpenMetrics / Prometheus exposition endpoint for corridor saturation and replication SLAs |
-| **CV Inference Engine** | `8000` | http://localhost:8000/healthz | Returns `{"status":"healthy","model":"yolov8n_openvino_320"}` |
+| **CV Inference Engine** | `8000` | http://localhost:8000/healthz | Returns `{"status":"healthy","service":"cv-engine","model_loaded":true,...}` |
 
 > [!NOTE]
 > `make dev-all` launches the Go backend and Next.js dev server. Expects the `warded-model` container running with `ANALYZER=onnx`.
@@ -269,7 +269,7 @@ tensors (`--allow-untrained-head` stays `UNVERIFIED`). Evidence:
 |---|---|:---:|---|---|
 | **Web Client** (`apps/web`) | Next.js 15, React 19, Tailwind CSS, Leaflet | `3001` | `edge host` | Map visualization, discrete camera marker dots, H3 hex overlays, horizontal corridor dock, bilingual UI (`vi` / `en`). |
 | **Backend API** (`services/go-server`) | Go 1.26, Gin, SQLite (WAL mode) | `3000` | `edge host` | Snapshot proxy cache, camera catalog, hotset scheduler, flood report archiver, PCU Saturation Index, SSE stream, R2 storage. |
-| **CV Engine** (`services/cv-engine`) | Python 3.11, ThreadingHTTPServer, OpenVINO IR, YOLOv8n-seg FP16 | `8000` | `inference worker` | Vehicle detection, directional roadway assignment, water segmentation (`POST /predict`), Dual-Layer Physical Triangulation, `GET /healthz`. |
+| **CV Engine** (`services/cv-engine`) | Python 3.11, ThreadingHTTPServer, ONNX Runtime CPUExecutionProvider, YOLOv8n ONNX | `8000` | `edge host` (`desk-srv-01`) | Vehicle detection, directional roadway assignment, water segmentation (`POST /predict`), Dual-Layer Physical Triangulation, `GET /healthz`. |
 | **Storage** | Cloudflare R2, AWS Signature V4 | `443` | Cloudflare R2 (private bucket) | S3-compatible snapshot proof repository (`warded-proofs`), Vietnam ICT (`UTC+7`) key hierarchy (`YYYY-MM-DD/<camera_id>/<unix_ts>_<reason>.jpg`). Frames reach clients only through the authenticated `GET /api/archiver/snapshots/raw` route; the bucket has no public URL. |
 
 ### Tech Stack & Core Libraries
@@ -279,7 +279,7 @@ tensors (`--allow-untrained-head` stays `UNVERIFIED`). Evidence:
 | **Frontend** | [Next.js 15.5+](https://nextjs.org/), [TypeScript 5](https://www.typescriptlang.org/), [Tailwind CSS 3.4](https://tailwindcss.com/), [Framer Motion](https://www.framer.com/motion/), [Leaflet](https://leafletjs.com/) | App Router client, responsive UI, interactive GIS map |
 | **Backend** | [Go 1.26+](https://go.dev/), [Gin](https://gin-gonic.com/), [SQLite 3](https://sqlite.org/), [SSE](docs/ADR-001-flood-alert-architecture.md#adr-003-sprint-1-scope--live-updates-sse-hot-set-scoped-congestion-colors-phường-based-filter) | Single static binary, proxy caching, Hot Set scheduler, live streams |
 | **Cloud Storage** | [Cloudflare R2](https://www.cloudflare.com/developer-platform/r2/), [AWS SDK v2 (Go)](https://github.com/aws/aws-sdk-go-v2) | S3-compatible snapshot proofs (`warded-proofs`), public edge delivery |
-| **Computer Vision** | [Python 3.11+](https://python.org/), [PyTorch](https://pytorch.org/), [OpenCV](https://opencv.org/), [Intel OpenVINO](https://openvino.ai/) | High-throughput vehicle detection and road surface water segmentation |
+| **Computer Vision** | [Python 3.11+](https://python.org/), [PyTorch](https://pytorch.org/), [OpenCV](https://opencv.org/), [ONNX Runtime](https://onnxruntime.ai/) | CPU inference (`CPUExecutionProvider`) for vehicle detection and road surface water segmentation |
 | **Weather & Radar** | [Open-Meteo](https://open-meteo.com/), [RainViewer API](https://www.rainviewer.com/api.html) | Real-time rainfall metrics and composite Doppler radar reflectivity tiles |
 | **Tooling & Ops** | [GitHub Actions](https://github.com/features/actions), [AGPLv3](LICENSE), [Shapely](tools/geo-enrich) | CI/CD, golangci-lint, boundary enrichment |
 
@@ -319,11 +319,11 @@ tensors (`--allow-untrained-head` stays `UNVERIFIED`). Evidence:
 
 | Parameter | Configuration | Description |
 |---|---|---|
-| **Host Worker** | `inference worker` | Dedicated multi-core host with private mesh VPN |
-| **Model Runtime** | Intel OpenVINO 2024.4 IR | Optimized FP16 vehicle detection engine (~6.3 MB) |
-| **Input Resolution** | 416x416 default; `CV_INPUT_RESOLUTION` (320/416/640) | Restart-scoped override; per-request `X-Target-Resolution` (320/416) |
-| **Resource Caps** | 2 vCPU / 2 GB RAM | Resource limits configured via Docker Compose stack |
-| **API Endpoints** | `POST /predict`, `GET /healthz`, `GET /info` | JPEG prediction; `/info` reports compiled geometry |
+| **Host** | `edge host` (`desk-srv-01`, Celeron N2930) | CPU-only; no CUDA or AVX |
+| **Model Runtime** | ONNX Runtime 1.19.2 `CPUExecutionProvider` | `yolov8n.onnx` mounted read-only at `/app/models` |
+| **Input Resolution** | 320 default (`CV_INPUT_RESOLUTION` 320/416/640) | Restart-scoped override; per-request `X-Target-Resolution` (320/416) |
+| **Resource Caps** | 1 vCPU / 512 MB RAM | Resource limits configured via Docker Compose stack |
+| **API Endpoints** | `POST /predict`, `GET /healthz`, `GET /health`, `GET /info` | JPEG prediction; `/healthz` returns 200; `/info` reports compiled geometry |
 
 Operations: [Inference Capacity](docs/runbooks/inference_worker_capacity.md), [Operational Alerting](docs/runbooks/operational_alerting.md).
 
