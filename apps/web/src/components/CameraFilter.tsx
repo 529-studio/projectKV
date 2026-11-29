@@ -53,7 +53,7 @@ export default function CameraFilter({
         title={tooltipText}
         aria-label={buttonText}
         aria-pressed={hideOfflineCameras}
-        className={`px-2.5 py-1.5 rounded-lg font-mono text-[11px] md:text-xs font-semibold border shadow-xl backdrop-blur-md transition-all cursor-pointer flex items-center gap-1 active:scale-[0.98] select-none ${
+        className={`px-2.5 py-1.5 rounded-lg font-mono text-[11px] md:text-xs font-semibold border shadow-xl backdrop-blur-md transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap active:scale-[0.98] select-none ${
           hideOfflineCameras
             ? 'bg-zinc-900/90 border-zinc-700 text-zinc-300 hover:border-zinc-500 hover:bg-zinc-800 hover:text-white'
             : 'bg-zinc-900/90 border-zinc-600 text-zinc-100 hover:bg-zinc-800 hover:border-zinc-400'

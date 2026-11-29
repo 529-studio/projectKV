@@ -100,7 +100,6 @@ export default function MapComponent({
   topRightControls,
   weatherControl,
   legendControl,
-  hasPinnedCameras = false,
   filterExtraControl,
   children,
 }: MapComponentProps) {
@@ -977,10 +976,10 @@ export default function MapComponent({
     <div className="relative w-full h-full overflow-hidden">
       <div ref={containerRef} className="w-full h-full z-0 absolute inset-0 bg-[#09090b]" />
 
-      {/* Desktop (md+) unified deconflicted header toolbar: spans left-14 to right-3, guarantees left & right never collide (Issue #452) */}
-      <div className="hidden md:flex absolute top-3.5 left-14 right-3 z-[850] items-start justify-between gap-3 pointer-events-none">
+      {/* Desktop (md+) unified deconflicted header toolbar: wraps cleanly without crushing button labels */}
+      <div className="hidden md:flex flex-wrap absolute top-3.5 left-14 right-3 z-[850] items-start justify-between gap-2 pointer-events-none">
         {/* Left side: Lens switchers & camera filter, plus active filter chip */}
-        <div className="flex flex-col items-start gap-2 min-w-0 max-w-[calc(100%-380px)]">
+        <div className="flex flex-col items-start gap-2 min-w-0">
           <div className="flex flex-wrap items-center gap-2 pointer-events-auto">
             {children}
             {cameraFilterControl}
@@ -1021,8 +1020,8 @@ export default function MapComponent({
         </div>
       </div>
 
-      {/* Mobile (<md) controls: lens switchers top-16 left-3 */}
-      <div className="md:hidden absolute top-16 left-3 z-[800] flex flex-col items-start gap-2 pointer-events-none">
+      {/* Mobile (<md) controls: lens switchers below 2-row mobile header */}
+      <div className="md:hidden absolute top-[7.75rem] left-3 z-[800] flex flex-col items-start gap-2 pointer-events-none">
         <div className="flex flex-col items-start gap-2 pointer-events-auto">
           {children}
           {cameraFilterControl}
@@ -1056,26 +1055,15 @@ export default function MapComponent({
         )}
       </div>
 
-      {/* Mobile (<md) Legend trigger at bottom left */}
-      {legendControl && (
-        <div className={`md:hidden absolute left-3 z-[830] pointer-events-auto transition-all ${
-          hasPinnedCameras ? 'bottom-[8rem]' : 'bottom-[4.5rem]'
-        }`}>
-          {legendControl}
-        </div>
-      )}
-
       {topRightControls && (
-        <div className="absolute top-28 right-3 md:top-3.5 md:right-3 z-[800] flex items-start gap-2 pointer-events-auto">
+        <div className="absolute top-[7.75rem] right-3 md:top-3.5 md:right-3 z-[800] flex items-start gap-2 pointer-events-auto">
           {topRightControls}
         </div>
       )}
 
-      {/* Bottom map footer legend: Minimalist monochromatic arterial status (Issue #251 / Issue #452) */}
+      {/* Bottom map footer legend: Minimalist monochromatic arterial status (desktop md+ only; mobile uses MapLegend FAB) */}
       <div
-        className={`absolute left-1/2 -translate-x-1/2 z-[700] pointer-events-auto select-none flex items-center gap-2 md:gap-3 px-2.5 sm:px-3 py-1.5 rounded-md bg-zinc-900/90 border border-zinc-800 text-zinc-300 font-mono text-[9.5px] sm:text-[10px] md:text-[11px] shadow-2xl backdrop-blur-md transition-all whitespace-nowrap ${
-          hasPinnedCameras ? 'bottom-[4.5rem] md:bottom-2.5' : 'bottom-3.5 md:bottom-2.5'
-        }`}
+        className="hidden md:flex absolute left-1/2 -translate-x-1/2 bottom-2.5 z-[700] pointer-events-auto select-none items-center gap-3 px-3 py-1.5 rounded-md bg-zinc-900/90 border border-zinc-800 text-zinc-300 font-mono text-[11px] shadow-2xl backdrop-blur-md transition-all whitespace-nowrap"
         role="region"
         aria-label={lang === 'vi' ? 'Chú giải mật độ điểm nghẽn trục chính' : 'Arterial saturation legend'}
       >

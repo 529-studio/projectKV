@@ -1178,10 +1178,10 @@ body, html {
   scrollbar-color: #3f3f46 transparent;
 }
 
-/* Mobile adjustments for Leaflet zoom controls to prevent overlap with top search & controls */
+/* Mobile adjustments for Leaflet zoom controls to prevent overlap with 2-row top header & lens controls */
 @media (max-width: 767px) {
   .leaflet-top.leaflet-left {
-    top: 195px !important;
+    top: 235px !important;
   }
 }
 

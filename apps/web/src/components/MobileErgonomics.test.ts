@@ -118,9 +118,10 @@ describe('S15-T3: Mobile Ergonomics, Safe Area & Touch Target Verification', () 
     // Mobile bottom stack safe-area when dock is empty
     assert.match(pageContent, /pb-\[calc\(0\.5rem\+env\(safe-area-inset-bottom,0px\)\)\]/, 'Bottom stack must pad for safe-area-inset-bottom');
 
-    // Mobile FAB buttons safe-area
-    assert.match(pageContent, /right-\[calc\(0\.75rem\+env\(safe-area-inset-right,0px\)\)\]\s+z-\[830\]/, 'Mobile search FAB must respect safe-area-inset-right');
-    assert.match(pageContent, /left-\[calc\(0\.75rem\+env\(safe-area-inset-left,0px\)\)\]\s+z-\[840\]/, 'Mobile near-me FAB must respect safe-area-inset-left');
+    // Mobile FAB row inside bottom overlay stack (deconflicted from HourlyTimelineScrubber & PinnedDock)
+    assert.match(pageContent, /md:hidden flex items-center justify-between/, 'Mobile bottom FAB row must live inside overlay stack');
+    assert.match(pageContent, /z-\[830\][\s\S]*?MOBILE_SEARCH_I18N\.TRIGGER_LABEL/, 'Mobile search FAB must have z-[830]');
+    assert.match(pageContent, /handleNearMeTrigger[\s\S]*?min-w-\[48px\] min-h-\[48px\]/, 'Mobile near-me FAB must meet 48px touch target');
   });
 
   test('Scenario 9 (Issue #514): VehicleProfileSelector contains narrow viewport overflow', () => {
