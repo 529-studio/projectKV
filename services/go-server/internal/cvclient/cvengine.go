@@ -8,11 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"mime/multipart"
 	"net"
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/529-studio/projectKV/services/go-server/internal/hotset"
@@ -230,6 +232,7 @@ type CVEngineAnalyzer struct {
 	maxFrameSkips int
 	frameCacheMu  sync.Mutex
 	frameCache    map[string]cachedFrameEntry
+	dedupSkips    atomic.Uint64
 }
 
 // Ensure CVEngineAnalyzer satisfies hotset.Analyzer at compile time.
@@ -255,6 +258,15 @@ func NewCVEngineAnalyzer(url string, client *http.Client, opts ...CVEngineOption
 		opt(a)
 	}
 	return a
+}
+
+// FrameDedupSkips returns the cumulative number of POST /predict calls skipped
+// by the pre-inference frame deduplication gate. A zero value after a sustained
+// run means byte-identical snapshots are not occurring (see Issue #593: the
+// upstream OSD clock makes most "static" frames byte-different), so the gate is
+// not contributing and the counter is the evidence for that claim.
+func (a *CVEngineAnalyzer) FrameDedupSkips() uint64 {
+	return a.dedupSkips.Load()
 }
 
 // Health statuses reported by CVEngineAnalyzer.ProbeHealth. They describe the
@@ -519,9 +531,15 @@ func (a *CVEngineAnalyzer) Analyze(ctx context.Context, cam hotset.Camera) (hots
 		a.frameCacheMu.Lock()
 		entry, ok := a.frameCache[cam.ID]
 		if ok && entry.hash == frameHash && entry.regionCount == len(cam.Regions) && entry.skips < a.maxFrameSkips {
+			firstSkip := entry.skips == 0
 			entry.skips++
 			a.frameCache[cam.ID] = entry
 			a.frameCacheMu.Unlock()
+			a.dedupSkips.Add(1)
+			if firstSkip {
+				log.Printf("[CV] pre-inference dedup engaged: camera=%s frame unchanged, reusing verdict for up to %d cycle(s) before heartbeat inference",
+					cam.ID, a.maxFrameSkips)
+			}
 
 			now := time.Now()
 			reused := entry.verdict

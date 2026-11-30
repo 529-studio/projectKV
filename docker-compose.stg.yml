@@ -129,8 +129,14 @@ services:
       - CV_ONNX_MODEL=${CV_ONNX_MODEL:-/app/models/yolov8n.onnx}
       - CV_REQUIRE_CUDA=${CV_REQUIRE_CUDA:-0}
       - CV_INPUT_RESOLUTION=${CV_INPUT_RESOLUTION:-320}
+      # ORT intra-op threads pinned to the 1.00 vCPU quota (Issue #591): the default
+      # nproc=4 threads x 4 inference slots spawned up to 16 runnable threads that
+      # thrashed CFS quota.
       - ORT_NUM_THREADS=${ORT_NUM_THREADS:-1}
       - CV_INFERENCE_CONCURRENCY=${CV_INFERENCE_CONCURRENCY:-1}
+      # Empty here on purpose: it disables the arterial-priority bypass in
+      # is_corridor_request(). Stack 14 must set the real 4-corridor camera IDs
+      # (Issue #591 acceptance criterion 4).
       - CV_CORRIDOR_CAMERAS=${CV_CORRIDOR_CAMERAS:-}
       - PYTHONUNBUFFERED=1
     deploy:

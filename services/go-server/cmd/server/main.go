@@ -296,6 +296,14 @@ func main() {
 	metricsReg.RegisterGaugeFunc("warded_uptime_seconds", "Process uptime in seconds", metricsReg.Uptime, nil)
 	metricsReg.RegisterGauge("warded_ingest_queue_depth", "Depth of snapshot ingestion queue", nil)
 	metricsReg.RegisterGauge("warded_cv_inference_latency_ms", "Inference latency observed from cv-engine in ms", nil)
+	// Cumulative pre-inference dedup skips (Issue #591 Tier 1 gate). Exposed as a
+	// monotonic gauge because the registry has no dynamic counter, which keeps
+	// rate() usable while proving whether byte-identical frames occur at all.
+	if dedupProbe, ok := analyzer.(interface{ FrameDedupSkips() uint64 }); ok {
+		metricsReg.RegisterGaugeFunc("warded_cv_frame_dedup_skips_total", "Cumulative /predict calls skipped by pre-inference frame deduplication", func() float64 {
+			return float64(dedupProbe.FrameDedupSkips())
+		}, nil)
+	}
 	metricsReg.RegisterGauge("warded_litestream_lag_seconds", "Seconds elapsed since last successful replication", nil)
 
 	cidrs, cidrErr := metrics.ParseCIDRBlocks(cfg.MetricsAllowedCIDRs)
