@@ -217,16 +217,17 @@ func (r *Registry) Snapshot() []Camera {
 // interval, with a bounded worker pool so a slow upstream (Cloud Vision API,
 // or an overloaded cv-engine) cannot cause unbounded goroutine growth.
 type Scheduler struct {
-	registry    *Registry
-	analyzer    Analyzer
-	interval    time.Duration
-	maxParallel int
-	onVerdict   OnVerdict
-	budget      *AnalysisBudget
-	breaker     *CircuitBreaker
-	store       *Store
-	watchdog    *Watchdog
-	log         *slog.Logger
+	registry      *Registry
+	analyzer      Analyzer
+	interval      time.Duration
+	maxParallel   int
+	dispatchDelay time.Duration
+	onVerdict     OnVerdict
+	budget        *AnalysisBudget
+	breaker       *CircuitBreaker
+	store         *Store
+	watchdog      *Watchdog
+	log           *slog.Logger
 }
 
 func NewScheduler(registry *Registry, analyzer Analyzer, interval time.Duration, maxParallel int, onVerdict OnVerdict, log *slog.Logger) *Scheduler {
@@ -276,6 +277,15 @@ func (s *Scheduler) Store() *Store {
 // [OPS_ALERT] dropout after the configured five-minute window.
 func (s *Scheduler) SetWatchdog(w *Watchdog) {
 	s.watchdog = w
+}
+
+// SetDispatchDelay configures an optional spacing delay between successive
+// camera dispatches in a cycle to smooth bursts against single-vCPU workers.
+func (s *Scheduler) SetDispatchDelay(d time.Duration) {
+	if d < 0 {
+		d = 0
+	}
+	s.dispatchDelay = d
 }
 
 // Watchdog returns the attached operational alert watchdog, or nil.
@@ -330,7 +340,17 @@ func (s *Scheduler) runOnce(ctx context.Context) {
 	sem := make(chan struct{}, s.maxParallel)
 	var wg sync.WaitGroup
 
-	for _, cam := range cameras {
+	for idx, cam := range cameras {
+		if s.dispatchDelay > 0 && idx > 0 {
+			select {
+			case <-ctx.Done():
+				break
+			case <-time.After(s.dispatchDelay):
+			}
+			if ctx.Err() != nil {
+				break
+			}
+		}
 		cam := cam
 		wg.Add(1)
 		sem <- struct{}{}

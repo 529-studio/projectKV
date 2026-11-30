@@ -1394,5 +1394,100 @@ class TestINT8QuantizationResolution(unittest.TestCase):
         self.assertTrue(server.is_model_quantized)
 
 
+class TestIssue591CVOptimizations(unittest.TestCase):
+    """Issue #591: ORT thread governance, letterbox unpadding, /metrics, and 503 semantics."""
+
+    def test_resolve_ort_thread_counts_defaults_to_one(self):
+        with unittest.mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("ORT_NUM_THREADS", None)
+            os.environ.pop("ORT_INTER_OP_THREADS", None)
+            self.assertEqual(server.resolve_ort_thread_counts(), (1, 1))
+
+    def test_resolve_ort_thread_counts_honors_valid_env_and_rejects_invalid(self):
+        with unittest.mock.patch.dict(os.environ, {"ORT_NUM_THREADS": "2", "ORT_INTER_OP_THREADS": "3"}):
+            self.assertEqual(server.resolve_ort_thread_counts(), (2, 3))
+        with unittest.mock.patch.dict(os.environ, {"ORT_NUM_THREADS": "0", "ORT_INTER_OP_THREADS": "abc"}):
+            self.assertEqual(server.resolve_ort_thread_counts(), (1, 1))
+
+    def test_open_ort_session_applies_session_options(self):
+        captured = {}
+
+        class FakeSessionOptions:
+            def __init__(self):
+                self.intra_op_num_threads = None
+                self.inter_op_num_threads = None
+                self.execution_mode = None
+
+        class FakeExecutionMode:
+            ORT_SEQUENTIAL = "SEQ"
+
+        class FakeSession:
+            def get_providers(self):
+                return ["CPUExecutionProvider"]
+
+        class FakeORT:
+            SessionOptions = FakeSessionOptions
+            ExecutionMode = FakeExecutionMode
+
+            @staticmethod
+            def InferenceSession(path, sess_options=None, providers=None):
+                captured["path"] = path
+                captured["sess_options"] = sess_options
+                captured["providers"] = providers
+                return FakeSession()
+
+        with unittest.mock.patch.dict(os.environ, {"ORT_NUM_THREADS": "2", "ORT_INTER_OP_THREADS": "1"}):
+            with unittest.mock.patch.dict(sys.modules, {"onnxruntime": FakeORT}):
+                _, providers = server.open_ort_session("/tmp/model.onnx")
+
+        self.assertEqual(providers, ["CPUExecutionProvider"])
+        self.assertIsNotNone(captured["sess_options"])
+        self.assertEqual(captured["sess_options"].intra_op_num_threads, 2)
+        self.assertEqual(captured["sess_options"].inter_op_num_threads, 1)
+        self.assertEqual(captured["sess_options"].execution_mode, "SEQ")
+
+    def test_box_polygon_anchor_unpads_letterbox_coordinates(self):
+        # 16:9 frame letterboxed into 320x320 has content 320x180 and pad_y=70.
+        # Bottom-center of a vehicle at the bottom of the unpadded frame (y=250)
+        # must map to ny=1.0 rather than 250/320=0.78125.
+        nx, ny = server.box_polygon_anchor(160.0, 240.0, 20.0, 20.0, 320, 320, pad_x=0, pad_y=70)
+        self.assertAlmostEqual(nx, 0.5)
+        self.assertAlmostEqual(ny, 1.0)
+
+    def test_metrics_and_standby_reason_header(self):
+        httpd = CVServer(("127.0.0.1", 0), CVRequestHandler)
+        t = threading.Thread(target=httpd.serve_forever, daemon=True)
+        t.start()
+        base = f"http://127.0.0.1:{httpd.server_address[1]}"
+        try:
+            with urllib.request.urlopen(f"{base}/metrics", timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                text = resp.read().decode("utf-8")
+                self.assertIn("cv_queue_active_inferences", text)
+                self.assertIn("cv_queue_shed_total", text)
+                self.assertIn("cv_model_loaded", text)
+
+            prev_model = server.compiled_model
+            server.compiled_model = None
+            try:
+                req = urllib.request.Request(
+                    f"{base}/predict",
+                    data=b"dummy-jpeg-bytes",
+                    method="POST",
+                )
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    urllib.request.urlopen(req, timeout=5)
+                self.assertEqual(ctx.exception.code, 503)
+                self.assertEqual(ctx.exception.headers.get("X-CV-Reject-Reason"), "no_model")
+                payload = json.loads(ctx.exception.read().decode("utf-8"))
+                self.assertEqual(payload.get("source"), "standby_dummy")
+                self.assertEqual(payload.get("reason"), "no_model")
+            finally:
+                server.compiled_model = prev_model
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+
 if __name__ == "__main__":
     unittest.main()

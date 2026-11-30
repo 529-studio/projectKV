@@ -335,18 +335,33 @@ def box_polygon_anchor(
     h: float,
     img_w: int,
     img_h: int,
+    pad_x: int = 0,
+    pad_y: int = 0,
 ) -> Tuple[float, float]:
     """Bottom-center anchor of a detection box in normalized image coordinates.
 
     Region membership is tested in the same normalized space the polygon contract
-    uses, against the resolution actually fed to the model. Clamping keeps the anchor
-    inside [0.0, 1.0] for boxes that extend past the frame edge, so an out-of-frame
-    detection cannot be assigned to a region by an arithmetic accident.
+    uses, against the unpadded image region inside the letterboxed frame.
+    Subtracting (pad_x, pad_y) and dividing by the unpadded content dimensions
+    prevents training-serving coordinate skew on non-square camera feeds.
+    Clamping keeps the anchor inside [0.0, 1.0] for boxes that extend past the
+    frame edge, so an out-of-frame detection cannot be assigned to a region by
+    an arithmetic accident.
     """
     if img_w <= 0 or img_h <= 0:
         return 0.0, 0.0
-    norm_cx = min(1.0, max(0.0, float(cx) / float(img_w)))
-    norm_by = min(1.0, max(0.0, (float(cy) + float(h) / 2.0) / float(img_h)))
+    safe_pad_x = max(0, int(pad_x))
+    safe_pad_y = max(0, int(pad_y))
+    content_w = img_w - 2 * safe_pad_x
+    content_h = img_h - 2 * safe_pad_y
+    if content_w <= 0 or content_h <= 0:
+        content_w, content_h = img_w, img_h
+        eff_pad_x, eff_pad_y = 0.0, 0.0
+    else:
+        eff_pad_x = float(safe_pad_x)
+        eff_pad_y = float(safe_pad_y)
+    norm_cx = min(1.0, max(0.0, (float(cx) - eff_pad_x) / float(content_w)))
+    norm_by = min(1.0, max(0.0, (float(cy) + float(h) / 2.0 - eff_pad_y) / float(content_h)))
     return norm_cx, norm_by
 
 
@@ -564,19 +579,58 @@ def is_cuda_runtime_failure(exc: BaseException) -> bool:
     return any(marker in text for marker in CUDA_FAILURE_MARKERS)
 
 
+def resolve_ort_thread_counts() -> Tuple[int, int]:
+    """Return (intra_op_num_threads, inter_op_num_threads) from environment.
+
+    Defaults to (1, 1) so a 1-vCPU container never spawns nproc intra-op threads
+    per inference slot and thrash on CPU CFS quota.
+    """
+    def _parse(env_key: str, default: int) -> int:
+        raw = (os.environ.get(env_key) or "").strip()
+        if not raw:
+            return default
+        try:
+            val = int(raw)
+            if val >= 1:
+                return val
+        except ValueError:
+            pass
+        logger.warning("Ignoring invalid %s=%r; using %d", env_key, raw, default)
+        return default
+
+    return _parse("ORT_NUM_THREADS", 1), _parse("ORT_INTER_OP_THREADS", 1)
+
+
 def open_ort_session(model_path: str) -> Tuple[Any, Sequence[str]]:
     """Create the CUDA-first ORT session, degrading to CPU only at creation time."""
     import onnxruntime as ort
 
+    intra_threads, inter_threads = resolve_ort_thread_counts()
+    sess_options = ort.SessionOptions()
+    sess_options.intra_op_num_threads = intra_threads
+    sess_options.inter_op_num_threads = inter_threads
+    if hasattr(ort, "ExecutionMode"):
+        sess_options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+
     requested = ["CUDAExecutionProvider", "CPUExecutionProvider"]
     try:
-        session = ort.InferenceSession(model_path, providers=requested)
+        session = ort.InferenceSession(
+            model_path, sess_options=sess_options, providers=requested
+        )
     except Exception as cuda_exc:
         logger.warning(
             "ORT session with the CUDA provider failed (%s); retrying with CPUExecutionProvider only",
             cuda_exc,
         )
-        session = ort.InferenceSession(model_path, providers=["CPUExecutionProvider"])
+        session = ort.InferenceSession(
+            model_path, sess_options=sess_options, providers=["CPUExecutionProvider"]
+        )
+    logger.info(
+        "Configured ORT SessionOptions (intra_op_num_threads=%d, inter_op_num_threads=%d, concurrency_limit=%d)",
+        intra_threads,
+        inter_threads,
+        CV_INFERENCE_CONCURRENCY,
+    )
     return session, list(session.get_providers())
 
 
@@ -1397,11 +1451,25 @@ class CVServer(ThreadingHTTPServer):
 class CVRequestHandler(BaseHTTPRequestHandler):
     """HTTP request handler for CV inference and health monitoring."""
 
-    def _send_json(self, status_code: int, data: dict):
+    def _send_json(self, status_code: int, data: dict, extra_headers: Optional[Dict[str, str]] = None):
         try:
             body = json.dumps(data).encode("utf-8")
             self.send_response(status_code)
             self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            if extra_headers:
+                for hdr_k, hdr_v in extra_headers.items():
+                    self.send_header(hdr_k, hdr_v)
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError) as exc:
+            logger.warning("Client disconnected before response could be sent: %s", exc)
+
+    def _send_text(self, status_code: int, text: str, content_type: str = "text/plain; version=0.0.4; charset=utf-8"):
+        try:
+            body = text.encode("utf-8")
+            self.send_response(status_code)
+            self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -1419,8 +1487,46 @@ class CVRequestHandler(BaseHTTPRequestHandler):
             })
             return
 
+        if self.path == "/metrics":
+            stats = queue_manager.stats()
+            model_loaded_val = 1 if compiled_model is not None else 0
+            downscale_val = 1 if stats.get("adaptive_downscale_active") else 0
+            lines = [
+                "# HELP cv_queue_active_inferences Currently executing inference slots.",
+                "# TYPE cv_queue_active_inferences gauge",
+                f"cv_queue_active_inferences {stats['active_inferences']}",
+                "# HELP cv_queue_queued_inferences Requests currently waiting for an inference slot.",
+                "# TYPE cv_queue_queued_inferences gauge",
+                f"cv_queue_queued_inferences {stats['queued_inferences']}",
+                "# HELP cv_queue_in_flight Total active plus queued inference requests.",
+                "# TYPE cv_queue_in_flight gauge",
+                f"cv_queue_in_flight {stats['total_in_flight']}",
+                "# HELP cv_queue_max_depth Configured maximum queue depth before load shedding.",
+                "# TYPE cv_queue_max_depth gauge",
+                f"cv_queue_max_depth {stats['max_queue_depth']}",
+                "# HELP cv_queue_concurrency_limit Configured concurrent inference slot limit.",
+                "# TYPE cv_queue_concurrency_limit gauge",
+                f"cv_queue_concurrency_limit {stats['concurrency_limit']}",
+                "# HELP cv_queue_shed_total Cumulative requests rejected by load shedding or slot timeout.",
+                "# TYPE cv_queue_shed_total counter",
+                f"cv_queue_shed_total {stats['shed_count']}",
+                "# HELP cv_queue_processed_total Cumulative inference requests completed.",
+                "# TYPE cv_queue_processed_total counter",
+                f"cv_queue_processed_total {stats['processed_count']}",
+                "# HELP cv_adaptive_downscale_active Whether dynamic resolution downscaling is active.",
+                "# TYPE cv_adaptive_downscale_active gauge",
+                f"cv_adaptive_downscale_active {downscale_val}",
+                "# HELP cv_model_loaded Whether a CV inference model is loaded (1) or in standby (0).",
+                "# TYPE cv_model_loaded gauge",
+                f"cv_model_loaded {model_loaded_val}",
+                "",
+            ]
+            self._send_text(200, "\n".join(lines))
+            return
+
         if self.path == "/info":
             devices = core.available_devices if OPENVINO_AVAILABLE and core else []
+            intra_threads, inter_threads = resolve_ort_thread_counts()
             self._send_json(200, {
                 "service": "projectkv-cv-engine",
                 "version": "1.0.0",
@@ -1428,6 +1534,8 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                 "precision": effective_precision if CV_BACKEND == "ort" else "fp32",
                 "quantized": is_model_quantized if CV_BACKEND == "ort" else False,
                 "providers": list(ort_providers) if CV_BACKEND == "ort" else [],
+                "ort_intra_op_threads": intra_threads if CV_BACKEND == "ort" else None,
+                "ort_inter_op_threads": inter_threads if CV_BACKEND == "ort" else None,
                 "openvino_available": OPENVINO_AVAILABLE,
                 "available_devices": devices,
                 "model_dir": MODEL_DIR,
@@ -1491,7 +1599,7 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                             "reason": "stale_frame_dropped",
                             "camera_id": camera_id,
                             "age_seconds": round(age_seconds, 2),
-                        })
+                        }, extra_headers={"X-CV-Reject-Reason": "stale_frame_dropped"})
                         return
 
             # S15-T5: Queue backpressure and admission control
@@ -1507,20 +1615,22 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                     "reason": shed_reason,
                     "camera_id": camera_id,
                     "queue_depth": queue_manager.queue_depth,
-                })
+                }, extra_headers={"X-CV-Reject-Reason": shed_reason})
                 return
 
             slot_acquired = queue_manager.acquire_slot(timeout=5.0)
             if not slot_acquired:
                 logger.warning(
-                    "Load shedding: queue timeout acquiring inference slot for camera %s",
+                    "Load shedding: queue timeout acquiring inference slot for camera %s (queue_depth=%d)",
                     camera_id,
+                    queue_manager.queue_depth,
                 )
                 self._send_json(503, {
                     "status": "shed",
                     "reason": "queue_timeout",
                     "camera_id": camera_id,
-                })
+                    "queue_depth": queue_manager.queue_depth,
+                }, extra_headers={"X-CV-Reject-Reason": "queue_timeout"})
                 return
 
             try:
@@ -1933,7 +2043,7 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                         for cls_name, box in kept_vehicles:
                             cx, cy, w, h = box[0], box[1], box[2], box[3]
                             norm_cx, norm_by = box_polygon_anchor(
-                                cx, cy, w, h, actual_w, actual_h
+                                cx, cy, w, h, actual_w, actual_h, pad_x=pad_x, pad_y=pad_y
                             )
                             if point_in_polygon(norm_cx, norm_by, poly):
                                 reg_counts[cls_name] = reg_counts.get(cls_name, 0) + 1
@@ -1999,6 +2109,14 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                 if load_shed_downscaled:
                     response_payload["load_shedding_downscale"] = True
 
+                logger.info(
+                    "Predict completed: camera=%s status=200 latency_ms=%.1f queue_depth=%d corridor=%s vehicles=%d",
+                    camera_id or "-",
+                    latency,
+                    queue_manager.queue_depth,
+                    is_corridor,
+                    vehicles,
+                )
                 self._send_json(200, response_payload)
                 return
             except Exception as exc:
@@ -2011,6 +2129,7 @@ class CVRequestHandler(BaseHTTPRequestHandler):
         latency = (time.perf_counter() - start_t) * 1000
         standby_payload = {
             "source": "standby_dummy",
+            "reason": "no_model",
             "confidence": 0.0,
             "latency_ms": round(latency, 2),
             "mode": "standby_ready",
@@ -2028,7 +2147,7 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                 }
                 for r in regions
             ]
-        self._send_json(503, standby_payload)
+        self._send_json(503, standby_payload, extra_headers={"X-CV-Reject-Reason": "no_model"})
         return
 
     def log_message(self, format, *args):

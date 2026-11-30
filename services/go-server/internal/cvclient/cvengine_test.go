@@ -658,3 +658,135 @@ func TestCVEngineAnalyzer_Analyze_DirectionalRegionsPredictFailureNoPanic(t *tes
 		t.Errorf("expected unknown severity on error, got %s", verdict.Severity)
 	}
 }
+
+func TestCVEngineAnalyzer_DistinguishesQueueTimeoutShedFromStandby(t *testing.T) {
+	cases := []struct {
+		name         string
+		status       int
+		rejectHeader string
+		body         string
+		wantShed     bool
+		wantStandby  bool
+	}{
+		{
+			name:         "503 queue_timeout is load shed not standby",
+			status:       http.StatusServiceUnavailable,
+			rejectHeader: "queue_timeout",
+			body:         `{"status":"shed","reason":"queue_timeout","camera_id":"cam-1"}`,
+			wantShed:     true,
+		},
+		{
+			name:         "429 queue_full_backpressure is load shed",
+			status:       http.StatusTooManyRequests,
+			rejectHeader: "queue_full_backpressure",
+			body:         `{"status":"shed","reason":"queue_full_backpressure","camera_id":"cam-1"}`,
+			wantShed:     true,
+		},
+		{
+			name:         "503 standby_dummy is true standby",
+			status:       http.StatusServiceUnavailable,
+			rejectHeader: "no_model",
+			body:         `{"source":"standby_dummy","reason":"no_model","mode":"standby_ready"}`,
+			wantStandby:  true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasPrefix(r.URL.Path, "/snapshot") {
+					_, _ = w.Write([]byte("fake-jpeg"))
+					return
+				}
+				if tc.rejectHeader != "" {
+					w.Header().Set("X-CV-Reject-Reason", tc.rejectHeader)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer srv.Close()
+
+			analyzer := NewCVEngineAnalyzer(srv.URL, srv.Client(), WithPredictRetry(1, time.Millisecond))
+			_, err := analyzer.Analyze(context.Background(), hotset.Camera{
+				ID:          "cam-1",
+				SnapshotURL: srv.URL + "/snapshot/cam-1.jpg",
+			})
+			if err == nil {
+				t.Fatal("expected error, got nil")
+			}
+
+			var shedErr *EngineShedError
+			isShed := errors.As(err, &shedErr)
+			if isShed != tc.wantShed {
+				t.Fatalf("EngineShedError match = %v, want %v (err=%v)", isShed, tc.wantShed, err)
+			}
+			if tc.wantShed && strings.Contains(err.Error(), "no model loaded") {
+				t.Fatalf("load-shedding error must not claim 'no model loaded': %v", err)
+			}
+			if tc.wantStandby && !strings.Contains(err.Error(), "no model loaded") {
+				t.Fatalf("standby error must mention 'no model loaded': %v", err)
+			}
+		})
+	}
+}
+
+func TestCVEngineAnalyzer_PreInferenceFrameDedupSkipsUntilHeartbeat(t *testing.T) {
+	var predictCalls int32
+	var framePayload atomic.Value
+	framePayload.Store([]byte("frame-bytes-v1"))
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/snapshot") {
+			_, _ = w.Write(framePayload.Load().([]byte))
+			return
+		}
+		if r.URL.Path == "/predict" {
+			atomic.AddInt32(&predictCalls, 1)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"traffic_severity":"MODERATE","confidence":0.88,"vehicles_detected":5,"vehicle_counts":{"car":5}}`))
+			return
+		}
+	}))
+	defer srv.Close()
+
+	analyzer := NewCVEngineAnalyzer(srv.URL, srv.Client(), WithFrameDedup(2))
+	cam := hotset.Camera{ID: "cam-dedup", SnapshotURL: srv.URL + "/snapshot/cam-dedup.jpg"}
+
+	// Call 1: cache miss -> calls /predict (count=1)
+	v1, err := analyzer.Analyze(context.Background(), cam)
+	if err != nil {
+		t.Fatalf("call 1 error: %v", err)
+	}
+	if v1.Severity != hotset.SeverityModerate {
+		t.Fatalf("call 1 severity = %q, want MODERATE", v1.Severity)
+	}
+
+	// Call 2 & 3: identical frame -> skips /predict (still count=1)
+	if _, err := analyzer.Analyze(context.Background(), cam); err != nil {
+		t.Fatalf("call 2 error: %v", err)
+	}
+	if _, err := analyzer.Analyze(context.Background(), cam); err != nil {
+		t.Fatalf("call 3 error: %v", err)
+	}
+	if got := atomic.LoadInt32(&predictCalls); got != 1 {
+		t.Fatalf("expected 1 /predict call during dedup window, got %d", got)
+	}
+
+	// Call 4: maxSkips=2 reached -> heartbeat forces /predict (count=2)
+	if _, err := analyzer.Analyze(context.Background(), cam); err != nil {
+		t.Fatalf("call 4 error: %v", err)
+	}
+	if got := atomic.LoadInt32(&predictCalls); got != 2 {
+		t.Fatalf("expected heartbeat /predict call (count=2), got %d", got)
+	}
+
+	// Call 5: changed frame bytes -> immediate /predict (count=3)
+	framePayload.Store([]byte("frame-bytes-v2"))
+	if _, err := analyzer.Analyze(context.Background(), cam); err != nil {
+		t.Fatalf("call 5 error: %v", err)
+	}
+	if got := atomic.LoadInt32(&predictCalls); got != 3 {
+		t.Fatalf("expected /predict call on changed frame (count=3), got %d", got)
+	}
+}
