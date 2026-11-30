@@ -47,6 +47,7 @@ services:
       - SNAPSHOT_UPSTREAM_BASE_URL=${SNAPSHOT_UPSTREAM_BASE_URL:-https://giaothong.hochiminhcity.gov.vn/render/ImageHandler.ashx}
       - SNAPSHOT_CACHE_TTL_SECONDS=${SNAPSHOT_CACHE_TTL_SECONDS:-10}
       - HOTSET_INTERVAL_SECONDS=${HOTSET_INTERVAL_SECONDS:-30}
+      - HOTSET_MAX_PARALLEL=${HOTSET_MAX_PARALLEL:-2}
       - HOTSET_ACTIVE_TTL_SECONDS=${HOTSET_ACTIVE_TTL_SECONDS:-120}
       # Basemap provider for the tile proxy (Issue #443 / S14-T3). The keyless OSM
       # upstream is darkened server-side before caching; CARTO is opt-in with a key.
@@ -128,6 +129,9 @@ services:
       - CV_ONNX_MODEL=${CV_ONNX_MODEL:-/app/models/yolov8n.onnx}
       - CV_REQUIRE_CUDA=${CV_REQUIRE_CUDA:-0}
       - CV_INPUT_RESOLUTION=${CV_INPUT_RESOLUTION:-320}
+      - ORT_NUM_THREADS=${ORT_NUM_THREADS:-1}
+      - CV_INFERENCE_CONCURRENCY=${CV_INFERENCE_CONCURRENCY:-1}
+      - CV_CORRIDOR_CAMERAS=${CV_CORRIDOR_CAMERAS:-}
       - PYTHONUNBUFFERED=1
     deploy:
       resources:

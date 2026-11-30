@@ -264,6 +264,9 @@ func main() {
 		sched.SetStore(hotsetStore)
 		sched.SetBudget(hotset.NewAnalysisBudget(cfg.AnalyzerDailyBudget))
 		sched.SetWatchdog(opsWatchdog)
+		if cfg.Analyzer == "onnx" {
+			sched.SetDispatchDelay(250 * time.Millisecond)
+		}
 		startHotsetScheduler(appCtx, sched)
 	}
 

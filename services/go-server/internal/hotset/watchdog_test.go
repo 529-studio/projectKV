@@ -228,7 +228,7 @@ func TestWatchdog_EngineOutageDoesNotRaisePerCameraFeedAlerts(t *testing.T) {
 	// Ten minutes of engine outage: probes fail, but no feed observations at
 	// all, because the scheduler short-circuits on the open breaker.
 	for i := 0; i < 20; i++ {
-		w.ObserveEngineHealth(false, "cv-engine standby: no model loaded")
+		w.ObserveEngineHealth(false, "cv-engine overloaded (HTTP 503, reason=queue_timeout)")
 		w.Evaluate()
 		clock.Advance(30 * time.Second)
 	}

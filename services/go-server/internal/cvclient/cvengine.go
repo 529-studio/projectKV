@@ -3,6 +3,7 @@ package cvclient
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/529-studio/projectKV/services/go-server/internal/hotset"
@@ -22,7 +24,36 @@ import (
 const (
 	defaultPredictAttempts = 4
 	defaultPredictBackoff  = 300 * time.Millisecond
+	defaultMaxFrameSkips   = 10
 )
+
+// EngineShedError reports that cv-engine rejected or timed out an inference
+// request due to load shedding (HTTP 429 or 503 with reason=queue_timeout),
+// rather than running without a loaded model.
+type EngineShedError struct {
+	StatusCode int
+	Reason     string
+}
+
+func (e EngineShedError) Error() string {
+	if e.Reason != "" {
+		return fmt.Sprintf("cv-engine overloaded (HTTP %d, reason=%s)", e.StatusCode, e.Reason)
+	}
+	return fmt.Sprintf("cv-engine overloaded (HTTP %d)", e.StatusCode)
+}
+
+type cvRejectPayload struct {
+	Status string `json:"status"`
+	Reason string `json:"reason"`
+	Source string `json:"source"`
+}
+
+type cachedFrameEntry struct {
+	hash        [32]byte
+	regionCount int
+	skips       int
+	verdict     hotset.Verdict
+}
 
 // cvPredictRegion represents per-direction inference metrics returned by cv-engine (ADR-012 D1).
 type cvPredictRegion struct {
@@ -166,21 +197,39 @@ func WithPredictRetry(attempts int, backoff time.Duration) CVEngineOption {
 	}
 }
 
+// WithFrameDedup configures the pre-inference SHA-256 deduplication gate.
+// Consecutive identical snapshots for the same camera reuse the previous
+// verdict up to maxSkips cycles before forcing a heartbeat inference. Passing
+// maxSkips <= 0 disables pre-inference deduplication.
+func WithFrameDedup(maxSkips int) CVEngineOption {
+	return func(a *CVEngineAnalyzer) {
+		if maxSkips <= 0 {
+			a.maxFrameSkips = 0
+		} else {
+			a.maxFrameSkips = maxSkips
+		}
+	}
+}
+
 // CVEngineAnalyzer calls the self-hosted OpenVINO cv-engine microservice at
 // url (CV_ENGINE_URL). It implements hotset.Analyzer.
 //
 // Protocol:
 //  1. GET cam.SnapshotURL → raw JPEG bytes.
 //  2. POST url+"/predict" with body = JPEG bytes, Content-Type: application/octet-stream.
-//  3. HTTP 503 or source=="standby_dummy" → error (no model loaded).
+//  3. HTTP 503 with source=="standby_dummy" / reason=="no_model" → error (no model loaded);
+//     HTTP 429 or 503 with reason=="queue_timeout" → EngineShedError (overloaded).
 //  4. Non-200 → error.
 //  5. 200 → parse JSON → calculate PCU Saturation Index → hotset.Verdict{Source: "onnx"}.
 type CVEngineAnalyzer struct {
-	url        string
-	client     *http.Client
-	calculator *PCUCalculator
-	attempts   int
-	backoff    time.Duration
+	url           string
+	client        *http.Client
+	calculator    *PCUCalculator
+	attempts      int
+	backoff       time.Duration
+	maxFrameSkips int
+	frameCacheMu  sync.Mutex
+	frameCache    map[string]cachedFrameEntry
 }
 
 // Ensure CVEngineAnalyzer satisfies hotset.Analyzer at compile time.
@@ -194,11 +243,13 @@ func NewCVEngineAnalyzer(url string, client *http.Client, opts ...CVEngineOption
 		client = SharedClient
 	}
 	a := &CVEngineAnalyzer{
-		url:        url,
-		client:     client,
-		calculator: NewPCUCalculator(DefaultPCUConfig()),
-		attempts:   defaultPredictAttempts,
-		backoff:    defaultPredictBackoff,
+		url:           url,
+		client:        client,
+		calculator:    NewPCUCalculator(DefaultPCUConfig()),
+		attempts:      defaultPredictAttempts,
+		backoff:       defaultPredictBackoff,
+		maxFrameSkips: defaultMaxFrameSkips,
+		frameCache:    make(map[string]cachedFrameEntry),
 	}
 	for _, opt := range opts {
 		opt(a)
@@ -462,6 +513,26 @@ func (a *CVEngineAnalyzer) Analyze(ctx context.Context, cam hotset.Camera) (hots
 			errors.New("snapshot body is empty"))
 	}
 
+	var frameHash [32]byte
+	if a.maxFrameSkips > 0 && cam.ID != "" {
+		frameHash = sha256.Sum256(jpegBytes)
+		a.frameCacheMu.Lock()
+		entry, ok := a.frameCache[cam.ID]
+		if ok && entry.hash == frameHash && entry.regionCount == len(cam.Regions) && entry.skips < a.maxFrameSkips {
+			entry.skips++
+			a.frameCache[cam.ID] = entry
+			a.frameCacheMu.Unlock()
+
+			now := time.Now()
+			reused := entry.verdict
+			reused.Timestamp = now
+			reused.ObservedAt = now
+			reused.RawFrame = jpegBytes
+			return reused, nil
+		}
+		a.frameCacheMu.Unlock()
+	}
+
 	// Step 2: POST bytes to /predict. If cam carries directional regions, send
 	// multipart metadata; otherwise keep legacy application/octet-stream body.
 	predictURL := a.url + "/predict"
@@ -485,9 +556,32 @@ func (a *CVEngineAnalyzer) Analyze(ctx context.Context, cam hotset.Camera) (hots
 	}
 	defer predResp.Body.Close()
 
-	// Step 3: standby guard — 503 means no model is loaded.
-	if predResp.StatusCode == http.StatusServiceUnavailable {
-		return unknownVerdict(cam.ID), fmt.Errorf("cv-engine standby: no model loaded (HTTP 503 from %s)", predictURL)
+	// Step 3: discriminate standby (no model loaded) from load-shedding / queue timeout.
+	if predResp.StatusCode == http.StatusTooManyRequests || predResp.StatusCode == http.StatusServiceUnavailable {
+		rejectReason := strings.TrimSpace(predResp.Header.Get("X-CV-Reject-Reason"))
+		var rejectBody cvRejectPayload
+		if rawErr, readErr := io.ReadAll(io.LimitReader(predResp.Body, 4096)); readErr == nil && len(rawErr) > 0 {
+			_ = json.Unmarshal(rawErr, &rejectBody)
+		}
+		if rejectReason == "" {
+			rejectReason = strings.TrimSpace(rejectBody.Reason)
+		}
+
+		isShed := predResp.StatusCode == http.StatusTooManyRequests ||
+			rejectBody.Status == "shed" ||
+			rejectReason == "queue_timeout" ||
+			rejectReason == "queue_full_backpressure" ||
+			rejectReason == "stale_frame_dropped"
+
+		if isShed && rejectBody.Source != "standby_dummy" && rejectReason != "no_model" {
+			return unknownVerdict(cam.ID), &EngineShedError{
+				StatusCode: predResp.StatusCode,
+				Reason:     rejectReason,
+			}
+		}
+		if predResp.StatusCode == http.StatusServiceUnavailable {
+			return unknownVerdict(cam.ID), fmt.Errorf("cv-engine standby: no model loaded (HTTP 503 from %s)", predictURL)
+		}
 	}
 
 	if predResp.StatusCode != http.StatusOK {
@@ -558,7 +652,7 @@ func (a *CVEngineAnalyzer) Analyze(ctx context.Context, cam hotset.Camera) (hots
 	hazardDepthCm, hazardLevel, hazardBasis, hazardConfidence, hazardCalibrationRef := resolveHazardFields(&resp)
 
 	now := time.Now()
-	return hotset.Verdict{
+	verdict := hotset.Verdict{
 		CameraID:             cam.ID,
 		Severity:             severity,
 		FloodSeverity:        floodSev,
@@ -575,7 +669,18 @@ func (a *CVEngineAnalyzer) Analyze(ctx context.Context, cam hotset.Camera) (hots
 		FloodHazardBasis:     hazardBasis,
 		FloodDepthConfidence: hazardConfidence,
 		FloodCalibrationRef:  hazardCalibrationRef,
-	}, nil
+	}
+	if a.maxFrameSkips > 0 && cam.ID != "" {
+		a.frameCacheMu.Lock()
+		a.frameCache[cam.ID] = cachedFrameEntry{
+			hash:        frameHash,
+			regionCount: len(cam.Regions),
+			skips:       0,
+			verdict:     verdict,
+		}
+		a.frameCacheMu.Unlock()
+	}
+	return verdict, nil
 }
 
 // postPredict sends body to the predict endpoint with contentType, retrying
@@ -623,8 +728,9 @@ func (a *CVEngineAnalyzer) postPredict(ctx context.Context, url string, body []b
 	return nil, fmt.Errorf("cv-engine: POST /predict failed after %d attempt(s): %w", attempts, lastErr)
 }
 
-// isRetryableTransportError reports whether err is a transient network failure
-// worth another attempt. Context cancellation and deadlines are never retried.
+// isRetryableTransportError reports whether err is a transient connection-level
+// failure worth another attempt. Context cancellation, deadlines, and I/O
+// timeouts are never retried so a slow/saturated worker is not hit 4x harder.
 func isRetryableTransportError(ctx context.Context, err error) bool {
 	if err == nil || ctx.Err() != nil {
 		return false
@@ -633,5 +739,8 @@ func isRetryableTransportError(ctx context.Context, err error) bool {
 		return false
 	}
 	var netErr net.Error
-	return errors.As(err, &netErr)
+	if errors.As(err, &netErr) {
+		return !netErr.Timeout()
+	}
+	return false
 }
