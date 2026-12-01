@@ -1,8 +1,8 @@
-# Lesson 598: Per-Camera Feed Breakers and Bounded Stale Fallbacks
+# Lesson 601: Per-Camera Feed Breakers and Bounded Stale Fallbacks
 
 ## Context
 
-Backlog item `PVTI_lADOEjiUt84BppzQzhKCp0I`, branch
+Issue #601 (project item `PVTI_lADOEjiUt84BppzQzhKCp0I`), branch
 `fix-harvester-timeouts`. Bursts of
 `feed unavailable, degrading camera to unknown` appeared whenever
 `giaothong.hochiminhcity.gov.vn/render/ImageHandler.ashx` slowed, even with
