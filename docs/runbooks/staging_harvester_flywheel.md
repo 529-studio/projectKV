@@ -105,7 +105,32 @@ Response fields:
 - `longest_gap_seconds`: maximum gap between contiguous observations.
 - `horizon_eligibility`: serving (`>= 80%` over trailing 60m) and refit (`>= 70%` over 72h) flags.
 
-### 3. Server Schema Health
+### 3. Degraded-Camera Telemetry
+
+`GET /api/harvester/status` exposes feed loss per scheduled slot:
+
+- `slot_runs.<slot>.degraded`: eligible cameras that produced no fresh frame.
+- `slot_runs.<slot>.breaker_skipped`: cameras parked by their open per-camera breaker.
+- `slot_runs.<slot>.stale_fallbacks`: cameras whose last good frame was still inside the 15-minute reuse bound.
+- `slot_runs.<slot>.unknown_fallbacks`: cameras with no usable recent state.
+- `totals.cameras_degraded`, `totals.cameras_stale_fallback`, `totals.cameras_breaker_skipped`: lifetime accumulators.
+
+Prometheus counters exposed by `GET /metrics`:
+
+```text
+warded_harvester_degraded_cameras_total
+warded_harvester_breaker_skips_total
+warded_hotset_degraded_cameras_total
+warded_hotset_camera_breaker_skips_total
+warded_hotset_stale_fallbacks_total
+```
+
+Each harvest run also emits one structured summary line
+(`harvester: harvest run complete|degraded`) with `harvested`, `degraded`,
+`breaker_skipped`, `stale_fallbacks`, `unknown_fallbacks`, and `duration_ms`.
+The Hot Set scheduler emits `hotset cycle: camera feed health` per cycle.
+
+### 4. Server Schema Health
 ```bash
 curl -s http://localhost:8924/healthz | jq .
 ```

@@ -188,10 +188,19 @@ func TestScheduler_FeedErrorDoesNotTripBreaker(t *testing.T) {
 	if len(deadSources) != 4 {
 		t.Fatalf("expected 4 verdicts for the dead camera, got %d", len(deadSources))
 	}
-	for _, src := range deadSources {
-		if src != "fallback" {
-			t.Errorf("dead camera must degrade via fallback every cycle, got source %q", src)
+	// The first three feed failures serve UNKNOWN fallbacks and open the
+	// per-camera breaker; the fourth cycle is skipped by that breaker.
+	for i, src := range deadSources {
+		want := "fallback"
+		if i == len(deadSources)-1 {
+			want = "camera_breaker"
 		}
+		if src != want {
+			t.Errorf("dead camera verdict %d: got source %q, want %q", i, src, want)
+		}
+	}
+	if state := sched.cameraBreaker.state("cam_dead_feed"); state != cameraBreakerOpen {
+		t.Errorf("expected per-camera breaker OPEN after three feed failures, got %v", state)
 	}
 	if len(sources["cam_live_feed"]) != 4 {
 		t.Fatalf("expected live camera to keep analysing for 4 cycles, got %d verdicts", len(sources["cam_live_feed"]))
