@@ -18,15 +18,25 @@ type RunRecord struct {
 	Total      int       `json:"total_cameras"`
 	Harvested  int       `json:"harvested"`
 	Failed     int       `json:"failed"`
-	Error      string    `json:"error,omitempty"`
+	Degraded   int       `json:"degraded"`
+	// Degraded breakdown: a camera skipped by its open circuit breaker never
+	// issued an upstream request; a stale fallback had a last good frame but
+	// produced no fresh one; unknown means no usable state at all.
+	BreakerSkipped   int    `json:"breaker_skipped,omitempty"`
+	StaleFallbacks   int    `json:"stale_fallbacks,omitempty"`
+	UnknownFallbacks int    `json:"unknown_fallbacks,omitempty"`
+	Error            string `json:"error,omitempty"`
 }
 
 // RunTotals aggregates lifetime counters since coordinator start.
 type RunTotals struct {
-	ScheduledRuns    int `json:"scheduled_runs"`
-	RainRuns         int `json:"rain_runs"`
-	CamerasHarvested int `json:"cameras_harvested"`
-	CamerasFailed    int `json:"cameras_failed"`
+	ScheduledRuns        int `json:"scheduled_runs"`
+	RainRuns             int `json:"rain_runs"`
+	CamerasHarvested     int `json:"cameras_harvested"`
+	CamerasFailed        int `json:"cameras_failed"`
+	CamerasDegraded      int `json:"cameras_degraded"`
+	CamerasStaleFallback int `json:"cameras_stale_fallback"`
+	CamerasBreakerSkip   int `json:"cameras_breaker_skipped"`
 }
 
 // RainWatcherStatus exposes the rain-trigger watcher state for observability.
@@ -90,6 +100,9 @@ func (r *runStats) record(rec RunRecord) {
 	}
 	r.totals.CamerasHarvested += rec.Harvested
 	r.totals.CamerasFailed += rec.Failed
+	r.totals.CamerasDegraded += rec.Degraded
+	r.totals.CamerasStaleFallback += rec.StaleFallbacks
+	r.totals.CamerasBreakerSkip += rec.BreakerSkipped
 
 	if rec.Harvested > 0 {
 		t := rec.StartedAt
