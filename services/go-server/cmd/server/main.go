@@ -267,6 +267,12 @@ func main() {
 		if cfg.Analyzer == "onnx" {
 			sched.SetDispatchDelay(250 * time.Millisecond)
 		}
+		if cfg.HotsetCadenceMaxBackoffSeconds > cfg.HotsetIntervalSeconds {
+			sched.SetAdaptiveCadence(
+				time.Duration(cfg.HotsetCadenceMaxBackoffSeconds)*time.Second,
+				cfg.HotsetCadenceStepsToMax,
+			)
+		}
 		startHotsetScheduler(appCtx, sched)
 	}
 
