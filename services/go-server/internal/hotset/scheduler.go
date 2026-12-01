@@ -510,6 +510,12 @@ func (s *Scheduler) runOnce(ctx context.Context) {
 						s.log.Warn("feed unavailable, degrading camera to unknown", "camera", cam.ID, "error", err)
 					}
 				} else {
+					// An engine-class failure says nothing about this feed, so
+					// it must not park the camera; release the half-open probe
+					// so the next cycle can retry it.
+					if s.cameraBreaker != nil {
+						s.cameraBreaker.cancelProbe(cam.ID)
+					}
 					s.publish(s.unknownVerdict(cam.ID, "fallback", now))
 					s.log.Warn("analysis failed, degrading to unknown", "camera", cam.ID, "error", err)
 				}

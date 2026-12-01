@@ -102,6 +102,20 @@ func (b *cameraBreaker) allow(cameraID string) bool {
 	}
 }
 
+// cancelProbe releases a half-open probe that was granted but produced an
+// outcome unrelated to the feed (an engine or storage failure). Without this
+// the entry would stay HALF_OPEN with probing set, rejecting every future
+// dispatch and parking a healthy camera indefinitely.
+func (b *cameraBreaker) cancelProbe(cameraID string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
+	e, ok := b.entries[cameraID]
+	if ok && e.state == cameraBreakerHalfOpen {
+		e.probing = false
+	}
+}
+
 func (b *cameraBreaker) recordSuccess(cameraID string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()

@@ -73,6 +73,10 @@ Backlog item `PVTI_lADOEjiUt84BppzQzhKCp0I`, branch
   camera feed breakers are keyed by camera.
 - **Every suppression needs a counter.** An unseen parked camera is
   indistinguishable from a healthy one in aggregate metrics.
+- **Every granted half-open probe must be resolved.** If the probe's outcome is
+  not feed evidence (storage, schema, or engine failure), release the in-flight
+  marker. Leaving it set keeps the breaker `HALF_OPEN` forever and parks a
+  camera whose feed is alive.
 
 ## Verification
 

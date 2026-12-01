@@ -126,6 +126,85 @@ func (f *retryScriptFetcher) FetchSnapshot(ctx context.Context, cam Camera) ([]b
 	return f.frame, nil
 }
 
+type switchableFetcher struct {
+	mu    sync.Mutex
+	fail  bool
+	frame []byte
+}
+
+func (f *switchableFetcher) FetchSnapshot(ctx context.Context, cam Camera) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.fail {
+		return nil, errors.New("upstream unavailable")
+	}
+	return f.frame, nil
+}
+
+func (f *switchableFetcher) setFail(fail bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.fail = fail
+}
+
+type failingStorage struct {
+	mu    sync.Mutex
+	fails int
+}
+
+func (s *failingStorage) Put(ctx context.Context, path string, data io.Reader) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.fails > 0 {
+		s.fails--
+		return errors.New("r2 unavailable")
+	}
+	return nil
+}
+
+// A half-open probe whose fetch succeeded but whose upload failed must not
+// latch the probe. Otherwise every later run reports the camera as
+// breaker-skipped even after the feed and storage have recovered.
+func TestHarvest_StorageFailureDuringProbeReleasesCamera(t *testing.T) {
+	clock := newFakeClock()
+	loc := time.FixedZone("ICT", 7*3600)
+	frame := make([]byte, MinJPEGSizeBytes)
+	frame[0], frame[1] = 0xFF, 0xD8
+
+	fetcher := &switchableFetcher{frame: frame}
+	storage := &failingStorage{}
+	pipeline := NewPipeline(fetcher, &stubPredictor{}, storage, 1, loc)
+	pipeline.fetchAttempts = 1
+	pipeline.breaker = newCameraBreaker(1, time.Minute, clock.Now)
+
+	cameras := []Camera{{ID: "cam-1", IsOnline: true}}
+	ctx := context.Background()
+
+	fetcher.setFail(true)
+	report, _ := pipeline.HarvestCamerasReport(ctx, cameras, ScopeScheduled, nil)
+	if report.UnknownFallbacks != 1 {
+		t.Fatalf("expected one unknown fallback on the feed failure, got %+v", report)
+	}
+	if state := pipeline.breaker.state("cam-1"); state != cameraBreakerOpen {
+		t.Fatalf("expected OPEN after the feed failure, got %v", state)
+	}
+
+	// Cooldown elapses, the probe fetch succeeds, but R2 rejects the upload.
+	clock.Advance(time.Minute)
+	fetcher.setFail(false)
+	storage.fails = 1
+	report, _ = pipeline.HarvestCamerasReport(ctx, cameras, ScopeScheduled, nil)
+	if report.Harvested != 0 || report.UnknownFallbacks != 1 {
+		t.Fatalf("expected a single non-feed failure on the probe, got %+v", report)
+	}
+
+	// The probe must have been released; without it this run is skipped.
+	report, _ = pipeline.HarvestCamerasReport(ctx, cameras, ScopeScheduled, nil)
+	if report.BreakerSkipped != 0 || report.Harvested != 1 {
+		t.Fatalf("storage failure during the probe parked the camera: %+v", report)
+	}
+}
+
 func TestFetchSnapshot_RetriesTransientErrorInsideBudget(t *testing.T) {
 	fetcher := &retryScriptFetcher{err: errors.New("temporary 503"), frame: make([]byte, MinJPEGSizeBytes)}
 	pipeline := NewPipeline(fetcher, &stubPredictor{}, &stubStorage{}, 1, nil)

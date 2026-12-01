@@ -460,7 +460,10 @@ harvestLoop:
 				slog.Warn("harvester: camera harvest failed", "camera_id", c.ID, "scope", scope, "err", err)
 			default:
 				// Validation, inference, or storage failures are not evidence
-				// that the camera feed is dead, so they must not park it.
+				// that the camera feed is dead, so they must not park it. The
+				// probe still has to be released: leaving `probing` set would
+				// reject every future dispatch and park a healthy feed forever.
+				p.breaker.cancelProbe(c.ID)
 				atomic.AddInt64(&unknownFallbacks, 1)
 				slog.Warn("harvester: camera harvest failed", "camera_id", c.ID, "scope", scope, "err", err)
 			}

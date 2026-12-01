@@ -2,6 +2,7 @@ package hotset
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -199,6 +200,86 @@ func TestScheduler_StaleFallbackBoundExpiry(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestScheduler_EngineFailureDuringHalfOpenProbeDoesNotParkCamera(t *testing.T) {
+	clock := newFakeClock(time.Date(2026, 12, 1, 6, 0, 0, 0, time.UTC))
+	reg := NewRegistry([]Camera{{ID: "cam-1", Name: "Cam 1"}}, time.Hour)
+	analyzer := &phaseAnalyzer{mode: analyzerFeedFailure}
+	sched := NewScheduler(reg, analyzer, time.Minute, 1, nil, discardLogger())
+	sched.SetCameraBreakerClock(clock.Now)
+
+	ctx := context.Background()
+	for range DefaultCameraFailureThreshold {
+		sched.Cycle(ctx)
+	}
+	if state := sched.cameraBreaker.state("cam-1"); state != cameraBreakerOpen {
+		t.Fatalf("expected OPEN after %d feed failures, got %v", DefaultCameraFailureThreshold, state)
+	}
+
+	// The cooldown elapses and the probe reaches the inference engine, which is
+	// down. That is not evidence about the feed, so the probe must be released.
+	clock.Advance(DefaultCameraBreakerCooldown)
+	analyzer.setMode(analyzerEngineFailure)
+	sched.Cycle(ctx)
+	if state := sched.cameraBreaker.state("cam-1"); state != cameraBreakerHalfOpen {
+		t.Fatalf("expected HALF_OPEN after engine-class probe failure, got %v", state)
+	}
+
+	analyzer.setMode(analyzerSuccess)
+	callsBefore := analyzer.callCount()
+	sched.Cycle(ctx)
+	if got := analyzer.callCount(); got != callsBefore+1 {
+		t.Fatalf("camera was parked after an engine failure during the probe: analyzer calls %d -> %d", callsBefore, got)
+	}
+	if state := sched.cameraBreaker.state("cam-1"); state != cameraBreakerClosed {
+		t.Fatalf("expected CLOSED after the recovered probe, got %v", state)
+	}
+}
+
+const (
+	analyzerSuccess = iota
+	analyzerFeedFailure
+	analyzerEngineFailure
+)
+
+// phaseAnalyzer switches between healthy, feed-failure, and engine-failure
+// outcomes so a test can drive a camera through breaker transitions.
+type phaseAnalyzer struct {
+	mu    sync.Mutex
+	mode  int
+	calls int
+}
+
+func (a *phaseAnalyzer) Analyze(ctx context.Context, cam Camera) (Verdict, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.calls++
+	switch a.mode {
+	case analyzerFeedFailure:
+		return Verdict{}, feedError{cameraID: cam.ID, reason: "snapshot timeout"}
+	case analyzerEngineFailure:
+		return Verdict{}, errors.New("cv-engine unavailable")
+	default:
+		return Verdict{
+			Severity:      SeverityClear,
+			FloodSeverity: SeverityDry,
+			Confidence:    0.9,
+			Source:        "onnx",
+		}, nil
+	}
+}
+
+func (a *phaseAnalyzer) setMode(mode int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.mode = mode
+}
+
+func (a *phaseAnalyzer) callCount() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.calls
 }
 
 func TestScheduler_CycleCounterAccuracy(t *testing.T) {
