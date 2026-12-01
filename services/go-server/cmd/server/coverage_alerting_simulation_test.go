@@ -327,6 +327,9 @@ func runHotSetSimulation(t *testing.T, cfg simRunConfig) simResult {
 	// 30-minute engine outage would leave it open for the rest of the run
 	// because the whole day executes in a few seconds of real time.
 	sched.SetCircuitBreaker(hotset.NewCircuitBreakerWithClock(3, 15*time.Second, world.Now))
+	// Per-camera breaker cooldowns must also advance on the simulated clock;
+	// otherwise a camera that fails once would stay parked for the whole day.
+	sched.SetCameraBreakerClock(world.Now)
 
 	alerts := &simAlertCollector{}
 	watchdog := hotset.NewWatchdog(

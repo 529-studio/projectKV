@@ -223,20 +223,24 @@ func (c *Coordinator) runScheduledHarvestSlot(ctx context.Context, slot string) 
 		}
 	}
 
-	count, err := c.pipeline.HarvestCameras(ctx, c.hotsetCameras, ScopeScheduled, weather)
-	slog.Info("harvester: scheduled harvest complete", "slot", slot, "harvested", count, "total", len(c.hotsetCameras))
+	report, err := c.pipeline.HarvestCamerasReport(ctx, c.hotsetCameras, ScopeScheduled, weather)
+	slog.Info("harvester: scheduled harvest complete", "slot", slot, "harvested", report.Harvested, "total", len(c.hotsetCameras), "degraded", report.Degraded)
 
 	c.stats.record(RunRecord{
-		Scope:      scope,
-		Slot:       slot,
-		StartedAt:  started,
-		DurationMs: time.Since(started).Milliseconds(),
-		Total:      len(c.hotsetCameras),
-		Harvested:  count,
-		Failed:     len(c.hotsetCameras) - count,
-		Error:      errString(err),
+		Scope:            scope,
+		Slot:             slot,
+		StartedAt:        started,
+		DurationMs:       time.Since(started).Milliseconds(),
+		Total:            len(c.hotsetCameras),
+		Harvested:        report.Harvested,
+		Failed:           len(c.hotsetCameras) - report.Harvested,
+		Degraded:         report.Degraded,
+		BreakerSkipped:   report.BreakerSkipped,
+		StaleFallbacks:   report.StaleFallbacks,
+		UnknownFallbacks: report.UnknownFallbacks,
+		Error:            errString(err),
 	})
-	return count, err
+	return report.Harvested, err
 }
 
 // RunRainHarvest triggers harvesting across the flood-prone corridor cameras immediately.
@@ -253,19 +257,23 @@ func (c *Coordinator) RunRainHarvest(ctx context.Context) (int, error) {
 func (c *Coordinator) runRainHarvestWithWeather(ctx context.Context, weather *WeatherInfo) (int, error) {
 	started := time.Now().UTC()
 	slog.Info("harvester: executing meteorological rain harvest", "cameras", len(c.rainCameras))
-	count, err := c.pipeline.HarvestCameras(ctx, c.rainCameras, ScopeRain, weather)
-	slog.Info("harvester: rain harvest complete", "harvested", count, "total", len(c.rainCameras))
+	report, err := c.pipeline.HarvestCamerasReport(ctx, c.rainCameras, ScopeRain, weather)
+	slog.Info("harvester: rain harvest complete", "harvested", report.Harvested, "total", len(c.rainCameras), "degraded", report.Degraded)
 
 	c.stats.record(RunRecord{
-		Scope:      string(ScopeRain),
-		StartedAt:  started,
-		DurationMs: time.Since(started).Milliseconds(),
-		Total:      len(c.rainCameras),
-		Harvested:  count,
-		Failed:     len(c.rainCameras) - count,
-		Error:      errString(err),
+		Scope:            string(ScopeRain),
+		StartedAt:        started,
+		DurationMs:       time.Since(started).Milliseconds(),
+		Total:            len(c.rainCameras),
+		Harvested:        report.Harvested,
+		Failed:           len(c.rainCameras) - report.Harvested,
+		Degraded:         report.Degraded,
+		BreakerSkipped:   report.BreakerSkipped,
+		StaleFallbacks:   report.StaleFallbacks,
+		UnknownFallbacks: report.UnknownFallbacks,
+		Error:            errString(err),
 	})
-	return count, err
+	return report.Harvested, err
 }
 
 // Status assembles the observability snapshot served by GET /api/harvester/status.
