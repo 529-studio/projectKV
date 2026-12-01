@@ -33,8 +33,8 @@
     "id": "662b7ce71afb9c00172dc676",
     "title": "TTH 374",
     "displayName": "Cách Mạng Tháng Tám - Bùi Thị Xuân",
-    "status": "NOT_IMAGE",
-    "isOnline": false,
+    "status": "UP",
+    "isOnline": true,
     "latitude": 10.7726452614037,
     "longitude": 106.691064834595,
     "snapshotUrl": "https://giaothong.hochiminhcity.gov.vn/render/ImageHandler.ashx?id=662b7ce71afb9c00172dc676"
@@ -1113,8 +1113,8 @@
     "id": "68a587d54e89b100173b6021",
     "title": "TTH 460.1",
     "displayName": "Tỉnh Lộ 8 - Tỉnh Lộ 15 (1)",
-    "status": "NOT_IMAGE",
-    "isOnline": false,
+    "status": "UP",
+    "isOnline": true,
     "latitude": 10.9836400150392,
     "longitude": 106.576770544052,
     "snapshotUrl": "https://giaothong.hochiminhcity.gov.vn/render/ImageHandler.ashx?id=68a587d54e89b100173b6021"
@@ -5384,8 +5384,8 @@
     "id": "5d8cdb4b766c880017188966",
     "title": "TTH 161",
     "displayName": "Hoàng Văn Thụ - Út Tịch",
-    "status": "UP",
-    "isOnline": true,
+    "status": "NOT_IMAGE",
+    "isOnline": false,
     "latitude": 10.7980555437486,
     "longitude": 106.658374071121,
     "snapshotUrl": "https://giaothong.hochiminhcity.gov.vn/render/ImageHandler.ashx?id=5d8cdb4b766c880017188966"
@@ -6834,8 +6834,8 @@
     "id": "5a8278f35058170011f6eaed",
     "title": "TTH 122.1",
     "displayName": "Nguyễn Văn Linh - Phạm Hùng 1",
-    "status": "UP",
-    "isOnline": true,
+    "status": "NOT_IMAGE",
+    "isOnline": false,
     "latitude": 10.7284488196731,
     "longitude": 106.677117347717,
     "snapshotUrl": "https://giaothong.hochiminhcity.gov.vn/render/ImageHandler.ashx?id=5a8278f35058170011f6eaed"
