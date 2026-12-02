@@ -269,7 +269,7 @@ tensors (`--allow-untrained-head` stays `UNVERIFIED`). Evidence:
 |---|---|:---:|---|---|
 | **Web Client** (`apps/web`) | Next.js 15, React 19, Tailwind CSS, Leaflet | `3001` | `edge host` | Map visualization, discrete camera marker dots, H3 hex overlays, horizontal corridor dock, bilingual UI (`vi` / `en`). |
 | **Backend API** (`services/go-server`) | Go 1.26, Gin, SQLite (WAL mode) | `3000` | `edge host` | Snapshot proxy cache, camera catalog, hotset scheduler, flood report archiver, PCU Saturation Index, SSE stream, R2 storage. |
-| **CV Engine** (`services/cv-engine`) | Python 3.11, ThreadingHTTPServer, ONNX Runtime CPUExecutionProvider, YOLOv8n ONNX | `8000` | `edge host` (`desk-srv-01`) | Vehicle detection, directional roadway assignment, water segmentation (`POST /predict`), Dual-Layer Physical Triangulation, `GET /healthz`. |
+| **CV Engine** (`services/cv-engine`) | Python 3.11, ThreadingHTTPServer, ONNX Runtime CPUExecutionProvider, YOLOv8n ONNX | `8000` | `desk-srv-04` | Vehicle detection, directional roadway assignment, water segmentation (`POST /predict`), Dual-Layer Physical Triangulation, `GET /healthz`. |
 | **Storage** | Cloudflare R2, AWS Signature V4 | `443` | Cloudflare R2 (private bucket) | S3-compatible snapshot proof repository (`warded-proofs`), Vietnam ICT (`UTC+7`) key hierarchy (`YYYY-MM-DD/<camera_id>/<unix_ts>_<reason>.jpg`). Frames reach clients only through the authenticated `GET /api/archiver/snapshots/raw` route; the bucket has no public URL. |
 
 ### Tech Stack & Core Libraries
@@ -319,10 +319,10 @@ tensors (`--allow-untrained-head` stays `UNVERIFIED`). Evidence:
 
 | Parameter | Configuration | Description |
 |---|---|---|
-| **Host** | `edge host` (`desk-srv-01`, Celeron N2930) | CPU-only; no CUDA or AVX |
+| **Host** | `desk-srv-04` | CV inference node; `desk-srv-01` keeps only a gated fallback |
 | **Model Runtime** | ONNX Runtime 1.19.2 `CPUExecutionProvider` | `yolov8n.onnx` mounted read-only at `/app/models` |
 | **Input Resolution** | 320 default (`CV_INPUT_RESOLUTION` 320/416/640) | Restart-scoped override; per-request `X-Target-Resolution` (320/416) |
-| **Resource Caps** | 1 vCPU / 512 MB RAM | Resource limits configured via Docker Compose stack |
+| **Resource Caps** | `docker-compose.cv.yml` | Staging fallback: 1 vCPU / 512 MB |
 | **API Endpoints** | `POST /predict`, `GET /healthz`, `GET /health`, `GET /info` | JPEG prediction; `/healthz` returns 200; `/info` reports compiled geometry |
 
 Operations: [Inference Capacity](docs/runbooks/inference_worker_capacity.md), [Operational Alerting](docs/runbooks/operational_alerting.md).
