@@ -306,10 +306,12 @@ jobs:
                 else "stack env assertions passed for \($names | length) names" end'
           }
 
-          # The CV engine is a service in this stack now, so the application
-          # redeploy below also restarts it: model changes go through the same
-          # PUT as backend and frontend, with MODEL_IMAGE_TAG advanced when the
-          # model image was rebuilt.
+          # CV inference is served by the dedicated stack on desk-srv-04, not by
+          # this one. The warded-model service here is profile-gated ("fallback")
+          # and this redeploy must never enable that profile: Portainer applies
+          # the compose file without a profile selection, so the local container
+          # stays absent on desk-srv-01. The model image is still published for
+          # the inference host, which advances MODEL_IMAGE_TAG itself.
           if [ "${{ needs.detect-changes.outputs.backend }}" = "true" ] || [ "${{ needs.detect-changes.outputs.frontend }}" = "true" ] || [ "${{ needs.detect-changes.outputs.model }}" = "true" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "Triggering staging application stack redeploy..."
             STACK_RES=$(curl -sS -f -X GET "${PORTAINER_URL}/api/stacks/${STACK_APP_ID}" \
@@ -394,7 +396,11 @@ jobs:
           # the PUT but leaves no running containers behind. An HTTP probe alone
           # cannot tell the difference between that and a responsive edge.
           if [ -n "${PORTAINER_KEY}" ] && [ -n "${STACK_APP_ID}" ]; then
-            echo "Waiting for warded-backend, warded-frontend and warded-model to be running..."
+            # warded-model is intentionally absent from this host: CV inference
+            # runs on desk-srv-04 and the local service is profile-gated. Waiting
+            # for it here would turn every successful deploy into a failure and
+            # invite someone to re-enable the profile just to satisfy CI.
+            echo "Waiting for warded-backend and warded-frontend to be running..."
             DEPLOY_HEALTHY=0
             for attempt in $(seq 1 12); do
               CONTAINERS=$(curl -sS -m 15 "${PORTAINER_URL}/api/endpoints/${EP_EDGE_ID}/docker/containers/json" \
@@ -408,17 +414,17 @@ jobs:
 
               SUMMARY=$(echo "$CONTAINERS" | jq -r '
                 [ .[]
-                  | select((.Names // []) | any(. == "/warded-backend" or . == "/warded-frontend" or . == "/warded-model"))
+                  | select((.Names // []) | any(. == "/warded-backend" or . == "/warded-frontend"))
                   | "\(.Names[0])=\(.State)\(if (.Status // "") | test("unhealthy") then "/unhealthy" else "" end)"
                 ] | join(" ")')
 
               echo "attempt ${attempt}/12: ${SUMMARY:-no staging containers found}"
               RUNNING=$(echo "$CONTAINERS" | jq -r '
-                [ .[] | select((.Names // []) | any(. == "/warded-backend" or . == "/warded-frontend" or . == "/warded-model")) | select(.State == "running") ] | length')
+                [ .[] | select((.Names // []) | any(. == "/warded-backend" or . == "/warded-frontend")) | select(.State == "running") ] | length')
               UNHEALTHY=$(echo "$CONTAINERS" | jq -r '
-                [ .[] | select((.Names // []) | any(. == "/warded-backend" or . == "/warded-frontend" or . == "/warded-model")) | select((.Status // "") | test("unhealthy")) ] | length')
+                [ .[] | select((.Names // []) | any(. == "/warded-backend" or . == "/warded-frontend")) | select((.Status // "") | test("unhealthy")) ] | length')
 
-              if [ "$RUNNING" = "3" ] && [ "$UNHEALTHY" = "0" ]; then
+              if [ "$RUNNING" = "2" ] && [ "$UNHEALTHY" = "0" ]; then
                 DEPLOY_HEALTHY=1
                 break
               fi
@@ -426,11 +432,11 @@ jobs:
             done
 
             if [ "$DEPLOY_HEALTHY" != "1" ]; then
-              echo "Staging deployment did not reach a healthy state: warded-backend, warded-frontend and warded-model must all be running and not unhealthy."
-              echo "Inspect the stack status in Portainer; the deployment may have failed on the compose file, the model bind mount, or a missing environment value."
+              echo "Staging deployment did not reach a healthy state: warded-backend and warded-frontend must both be running and not unhealthy."
+              echo "Inspect the stack status in Portainer; the deployment may have failed on the compose file or a missing environment value."
               exit 1
             fi
-            echo "All three staging containers are running."
+            echo "Both staging containers are running."
           else
             echo "[WARN] Portainer credentials or the stack id are not configured — skipping container verification."
           fi

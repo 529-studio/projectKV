@@ -12,6 +12,10 @@ Enforces structural and security invariants across deploy/ and compose manifests
 - docker-compose.cv.yml: the CV engine joins core-network and binds port 8000
   strictly via parameterized ${CV_BIND_ADDR:-127.0.0.1}:8000:8000 (no wildcard
   0.0.0.0 or bare 8000:8000 host bindings).
+- docker-compose.stg.yml warded-model: profile-gated behind "fallback" so a
+  staging deploy can never start a local inference container on desk-srv-01;
+  warded-backend must not depend on it, and the deploy workflow must never
+  enable the profile.
 
 Exit code 0 on pass, 1 on violations.
 """
@@ -266,6 +270,68 @@ def check_compose_ha_stack(compose_path: Path) -> list[Violation]:
     return violations
 
 
+def check_model_fallback_profile(
+    compose_path: Path, workflow_path: Path | None = None
+) -> list[Violation]:
+    """Keep the staging stack from starting a local CV container on desk-srv-01.
+
+    Inference runs on desk-srv-04. The staging copy exists only for an emergency
+    tailnet outage, so it must require an explicit `--profile fallback`. A
+    staging redeploy applies the file without a profile selection; if the
+    service were unconditional, every deploy would restart it on a host whose
+    HDD cannot sustain the thermal load (Issue #596). The backend must not
+    depend on it either, or Compose would start it implicitly.
+    """
+    violations: list[Violation] = []
+    if not compose_path.exists():
+        return [Violation(compose_path, "existence", "Compose file does not exist")]
+
+    text = compose_path.read_text(encoding="utf-8")
+
+    model = _service_block(text, "warded-model")
+    if model is None:
+        violations.append(
+            Violation(compose_path, "service", "Service 'warded-model' not defined in compose")
+        )
+    elif not re.search(r'profiles:\s*\[\s*"fallback"\s*\]', model):
+        violations.append(
+            Violation(
+                compose_path,
+                "model_profiles",
+                'Expected warded-model profiles: ["fallback"] so a staging deploy cannot start it',
+            )
+        )
+
+    backend = _service_block(text, "warded-backend")
+    if backend is not None:
+        depends_on = re.search(
+            r"^    depends_on:\n((?:      [^\n]*\n?)+)", backend, re.MULTILINE
+        )
+        if depends_on and re.search(
+            r"^\s+(?:-\s+)?warded-model\s*:?\s*$", depends_on.group(1), re.MULTILINE
+        ):
+            violations.append(
+                Violation(
+                    compose_path,
+                    "model_dependency",
+                    "warded-backend must not depend on warded-model: it would start the fallback profile implicitly",
+                )
+            )
+
+    if workflow_path is not None and workflow_path.exists():
+        workflow = workflow_path.read_text(encoding="utf-8")
+        if re.search(r"--profile[\s=]+fallback\b", workflow):
+            violations.append(
+                Violation(
+                    workflow_path,
+                    "model_profile_ci",
+                    "The deploy workflow must never pass --profile fallback",
+                )
+            )
+
+    return violations
+
+
 def check_backup_sidecar(compose_path: Path) -> list[Violation]:
     """Validate the daily SQLite backup sidecar in docker-compose.stg.yml.
 
@@ -496,11 +562,13 @@ def check_all(repo_root: Path = REPO_ROOT) -> list[Violation]:
     timer_path = repo_root / "deploy" / "systemd" / "projectkv-forecast-refit.timer"
     compose_path = repo_root / "docker-compose.stg.yml"
     cv_compose_path = repo_root / "docker-compose.cv.yml"
+    deploy_workflow_path = repo_root / ".github" / "workflows" / "docker-publish.yml"
 
     violations.extend(check_k8s_cronjob(cronjob_path))
     violations.extend(check_systemd_units(service_path, timer_path))
     violations.extend(check_compose_sidecar(compose_path))
     violations.extend(check_compose_ha_stack(compose_path))
+    violations.extend(check_model_fallback_profile(compose_path, deploy_workflow_path))
     violations.extend(check_backup_sidecar(compose_path))
     violations.extend(check_cv_compose(cv_compose_path))
     return violations
