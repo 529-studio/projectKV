@@ -627,7 +627,11 @@ class TestPredictPayload(unittest.TestCase):
 
     def _post_predict(self, extra_headers=None):
         buffer = BytesIO()
-        Image.new("RGB", (32, 32), (90, 90, 90)).save(buffer, format="JPEG")
+        # Use a textured pattern so the blackout/fog-out pre-filter treats it as a real scene.
+        arr = np.zeros((32, 32, 3), dtype=np.uint8)
+        arr[:16, :, :] = 60
+        arr[16:, :, :] = 140
+        Image.fromarray(arr).save(buffer, format="JPEG")
         headers = {"Content-Type": "image/jpeg"}
         if extra_headers:
             headers.update(extra_headers)
@@ -1487,6 +1491,132 @@ class TestIssue591CVOptimizations(unittest.TestCase):
         finally:
             httpd.shutdown()
             httpd.server_close()
+
+
+class TestIssue593PreInferenceFilter(unittest.TestCase):
+    """Tests for Issue #593: luma-diff gate, blackout/fog gate, OSD exclusion, and ROI masking."""
+
+    @staticmethod
+    def _make_textured_jpeg(top_val: int = 20, body_val_a: int = 40, body_val_b: int = 200) -> bytes:
+        arr = np.zeros((100, 100, 3), dtype=np.uint8)
+        arr[:15, :, :] = top_val  # top 15% OSD banner
+        arr[15:58, :, :] = body_val_a
+        arr[58:, :, :] = body_val_b
+        buf = BytesIO()
+        Image.fromarray(arr).save(buf, format="JPEG", quality=95)
+        return buf.getvalue()
+
+    def test_luma_diff_gate_skips_on_static_scene(self):
+        gate = server.FrameDiffGate(mae_threshold_pct=2.0, heartbeat=10)
+        jpg = self._make_textured_jpeg()
+        skip1, _ = gate.check("cam_static", jpg)
+        self.assertFalse(skip1)
+        gate.record_verdict("cam_static", {"severity": "CLEAR"})
+
+        skip2, cached = gate.check("cam_static", jpg)
+        self.assertTrue(skip2)
+        self.assertEqual(cached, {"severity": "CLEAR"})
+
+    def test_luma_diff_gate_forces_inference_on_change(self):
+        gate = server.FrameDiffGate(mae_threshold_pct=2.0, heartbeat=10)
+        jpg1 = self._make_textured_jpeg(body_val_a=40, body_val_b=200)
+        jpg2 = self._make_textured_jpeg(body_val_a=120, body_val_b=240)
+        self.assertFalse(gate.check("cam_change", jpg1)[0])
+        gate.record_verdict("cam_change", {"severity": "CLEAR"})
+        skip2, _ = gate.check("cam_change", jpg2)
+        self.assertFalse(skip2)
+
+    def test_luma_diff_gate_heartbeat_after_max_skips(self):
+        gate = server.FrameDiffGate(mae_threshold_pct=2.0, heartbeat=4)
+        jpg = self._make_textured_jpeg()
+        self.assertFalse(gate.check("cam_hb", jpg)[0])
+        gate.record_verdict("cam_hb", {"severity": "CLEAR"})
+        # Next 3 calls skip (skips 1, 2, 3); 4th call hits heartbeat=4 and forces inference.
+        for _ in range(3):
+            skip, cached = gate.check("cam_hb", jpg)
+            self.assertTrue(skip)
+            self.assertIsNotNone(cached)
+        skip_hb, _ = gate.check("cam_hb", jpg)
+        self.assertFalse(skip_hb)
+
+    def test_blackout_gate_rejects_dark_frame(self):
+        dark = np.full((64, 64), 3, dtype=np.uint8)
+        dark[0, 0] = 20  # tiny contrast, mean still < 10
+        self.assertTrue(server.is_blackout_or_fog(dark))
+
+    def test_fog_gate_rejects_low_contrast_frame(self):
+        fog = np.full((64, 64), 130, dtype=np.uint8)
+        self.assertTrue(server.is_blackout_or_fog(fog))
+
+    def test_osd_banner_excluded_from_diff(self):
+        gate = server.FrameDiffGate(mae_threshold_pct=2.0, heartbeat=10)
+        jpg1 = self._make_textured_jpeg(top_val=0, body_val_a=40, body_val_b=200)
+        jpg2 = self._make_textured_jpeg(top_val=255, body_val_a=40, body_val_b=200)
+        self.assertFalse(gate.check("cam_osd", jpg1)[0])
+        gate.record_verdict("cam_osd", {"severity": "CLEAR"})
+        skip2, _ = gate.check("cam_osd", jpg2)
+        self.assertTrue(skip2)
+
+    def test_roi_masking_fills_outside_polygon(self):
+        img = Image.fromarray(np.full((100, 100, 3), 200, dtype=np.uint8))
+        regions = [{"polygon": [[0.25, 0.25], [0.75, 0.25], [0.75, 0.75], [0.25, 0.75]]}]
+        masked = server.apply_roi_mask(img, regions)
+        arr = np.array(masked)
+        self.assertTrue(np.all(arr[5, 5] == 114))
+        self.assertTrue(np.all(arr[50, 50] == 200))
+
+    def test_http_predict_skips_static_frames_and_counts_reduction(self):
+        class CountingModel:
+            def __init__(self):
+                self.calls = 0
+
+            def input(self, _idx):
+                return type("Inp", (), {"shape": [1, 3, 416, 416]})()
+
+            def create_infer_request(self):
+                model = self
+
+                class Req:
+                    def infer(self, _feeds):
+                        model.calls += 1
+                        return [np.zeros((1, 84, 10), dtype=np.float32)]
+
+                return Req()
+
+        counting_model = CountingModel()
+        prev_model = server.compiled_model
+        prev_mode = server.resolution_mode
+        prev_shape = server.compiled_input_shape
+        server.compiled_model = counting_model
+        server.resolution_mode = "static"
+        server.compiled_input_shape = [1, 3, 416, 416]
+        httpd = CVServer(("127.0.0.1", 0), CVRequestHandler)
+        t = threading.Thread(target=httpd.serve_forever, daemon=True)
+        t.start()
+        base = f"http://127.0.0.1:{httpd.server_address[1]}"
+        try:
+            jpg = self._make_textured_jpeg()
+            cache_hits = 0
+            for _ in range(5):
+                req = urllib.request.Request(
+                    f"{base}/predict",
+                    data=jpg,
+                    headers={"Content-Type": "image/jpeg", "X-Camera-ID": "cam_593_http_e2e"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    self.assertEqual(resp.status, 200)
+                    if resp.headers.get("X-CV-Cache-Hit") == "1":
+                        cache_hits += 1
+            # 1 real inference + 4 cached skips => 80% reduction in model invocations
+            self.assertEqual(counting_model.calls, 1)
+            self.assertEqual(cache_hits, 4)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            server.compiled_model = prev_model
+            server.resolution_mode = prev_mode
+            server.compiled_input_shape = prev_shape
 
 
 if __name__ == "__main__":

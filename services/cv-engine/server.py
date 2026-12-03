@@ -1432,6 +1432,291 @@ queue_manager = InferenceQueueManager(
     concurrency_limit=CV_INFERENCE_CONCURRENCY,
 )
 
+# ---------------------------------------------------------------------------
+# Issue #593 — Pre-inference pixel diff gate (Tier C cost filter)
+#
+# Every JPEG arriving at /predict is first checked cheaply on CPU before an
+# inference slot is consumed.  Three independent gates run in sequence:
+#
+#   1. Blackout / fog-out gate  — rejects dark or featureless frames before
+#      any further processing; they carry no road-state information anyway.
+#
+#   2. Luma-MAE gate            — downsamples to 64×64 grayscale and computes
+#      the mean-absolute-error against the previous analysed frame for the
+#      same camera.  Top 15% of the frame is excluded to suppress the OSD
+#      timestamp banner that changes every second.  Frames that look static
+#      (MAE < threshold) are skipped and the cached verdict is reused.
+#      After FRAME_DIFF_HEARTBEAT consecutive skips a forced inference is
+#      executed regardless, so long-running CLEAR scenes are still verified.
+#
+#   3. Pre-inference ROI masking — pixels outside the cam.Regions polygons
+#      are filled with letterbox grey (114) prior to session.run().
+#
+# ---------------------------------------------------------------------------
+
+FRAME_DIFF_LUMA_THRESHOLD: float = float(
+    os.environ.get("FRAME_DIFF_LUMA_THRESHOLD", 10)
+)
+FRAME_DIFF_CONTRAST_THRESHOLD: float = float(
+    os.environ.get("FRAME_DIFF_CONTRAST_THRESHOLD", 5)
+)
+FRAME_DIFF_MAE_THRESHOLD_PCT: float = float(
+    os.environ.get("FRAME_DIFF_MAE_THRESHOLD_PCT", 2.0)
+)
+FRAME_DIFF_OSD_CROP_RATIO: float = float(
+    os.environ.get("FRAME_DIFF_OSD_CROP_RATIO", 0.15)
+)
+FRAME_DIFF_HEARTBEAT: int = int(
+    os.environ.get("FRAME_DIFF_HEARTBEAT", 10)
+)
+
+
+def _jpeg_to_gray64(jpeg_bytes: bytes) -> Optional["np.ndarray"]:
+    """Decode *jpeg_bytes* and return a 64×64 uint8 grayscale array, or None."""
+    if not PIL_AVAILABLE:
+        return None
+    try:
+        img = Image.open(BytesIO(jpeg_bytes)).convert("L")
+        return np.array(img.resize((64, 64), Image.BILINEAR), dtype=np.uint8)
+    except Exception:
+        return None
+
+
+def compute_luma_diff(
+    prev_gray64: "np.ndarray",
+    curr_gray64: "np.ndarray",
+    osd_crop_ratio: float = FRAME_DIFF_OSD_CROP_RATIO,
+    region_mask64: Optional["np.ndarray"] = None,
+) -> float:
+    """Return mean-absolute-error (0–255) between two 64×64 grayscale arrays.
+
+    The top *osd_crop_ratio* rows are excluded to ignore the embedded OSD
+    timestamp banner which changes every second even on a static scene.
+    When *region_mask64* (bool 64×64) is provided only pixels inside the
+    region union contribute to the MAE.
+    """
+    osd_rows = max(1, int(round(64 * osd_crop_ratio)))
+    p = prev_gray64[osd_rows:].astype(np.int16)
+    c = curr_gray64[osd_rows:].astype(np.int16)
+    diff = np.abs(p - c)
+    if region_mask64 is not None:
+        mask = region_mask64[osd_rows:]
+        valid = mask.sum()
+        if valid > 0:
+            return float(diff[mask].mean())
+    return float(diff.mean())
+
+
+def is_blackout_or_fog(
+    gray64: "np.ndarray",
+    luma_threshold: float = FRAME_DIFF_LUMA_THRESHOLD,
+    contrast_threshold: float = FRAME_DIFF_CONTRAST_THRESHOLD,
+) -> bool:
+    """Return True if the frame is too dark or too featureless to analyse."""
+    mean_luma = float(gray64.mean())
+    contrast_std = float(gray64.std())
+    return mean_luma < luma_threshold or contrast_std < contrast_threshold
+
+
+def _parse_polygon_points(reg: Dict[str, Any]) -> List[List[float]]:
+    """Extract normalized [x, y] polygon vertices from a region dict."""
+    pts_raw = reg.get("polygon") or reg.get("points") or []
+    pts: List[List[float]] = []
+    for p in pts_raw:
+        if isinstance(p, dict):
+            x = p.get("x", p.get("X", 0.0))
+            y = p.get("y", p.get("Y", 0.0))
+            pts.append([float(x), float(y)])
+        elif isinstance(p, (list, tuple)) and len(p) >= 2:
+            pts.append([float(p[0]), float(p[1])])
+    return pts
+
+
+def _build_region_union_mask(
+    regions: List[Dict[str, Any]], shape: Tuple[int, int]
+) -> Optional["np.ndarray"]:
+    """Build a boolean (H, W) union mask for all valid polygons in *regions*."""
+    if not PIL_AVAILABLE or not regions:
+        return None
+    h, w = shape
+    union: Optional["np.ndarray"] = None
+    for reg in regions:
+        pts = _parse_polygon_points(reg)
+        if len(pts) < 3:
+            continue
+        m = rasterize_polygon_mask(pts, (h, w))
+        union = m if union is None else np.logical_or(union, m)
+    if union is None or not union.any():
+        return None
+    return union
+
+
+def _build_region_mask64(regions: List[Dict[str, Any]]) -> Optional["np.ndarray"]:
+    """Build a boolean 64×64 mask where pixels inside any region polygon are True."""
+    return _build_region_union_mask(regions, (64, 64))
+
+
+def apply_roi_mask(
+    image: "Image.Image",
+    regions: Optional[List[Dict[str, Any]]],
+    fill_color: Tuple[int, int, int] = (114, 114, 114),
+) -> "Image.Image":
+    """Fill pixels outside *regions* polygons with *fill_color* (letterbox gray).
+
+    Polygon coordinates in *regions* are normalized [0, 1] relative to the
+    unpadded image dimensions, so masking runs before letterbox padding.
+    """
+    if not PIL_AVAILABLE or not regions:
+        return image
+    mask = _build_region_union_mask(regions, (image.height, image.width))
+    if mask is None:
+        return image
+    arr = np.array(image, dtype=np.uint8).copy()
+    arr[~mask] = fill_color
+    return Image.fromarray(arr)
+
+
+def _extract_image_and_regions(
+    content_type: str, post_data: bytes
+) -> Tuple[bytes, List[Dict[str, Any]]]:
+    """Extract raw image bytes and optional regions JSON from HTTP POST body."""
+    regions: List[Dict[str, Any]] = []
+    image_bytes = post_data
+    if "multipart/form-data" in content_type:
+        try:
+            from email.parser import BytesParser
+            from email.policy import default
+
+            msg = BytesParser(policy=default).parsebytes(
+                b"Content-Type: " + content_type.encode("latin1", errors="replace") + b"\r\n\r\n" + post_data
+            )
+            found_image = False
+            for part in msg.iter_parts():
+                name = part.get_param("name", header="content-disposition")
+                if name in ("frame", "image", "file", "snapshot") or (not found_image and part.get_filename()):
+                    payload = part.get_payload(decode=True)
+                    if payload:
+                        image_bytes = payload
+                        found_image = True
+                elif name in ("meta", "metadata", "regions"):
+                    raw_meta = part.get_payload(decode=True)
+                    if raw_meta:
+                        try:
+                            meta_json = json.loads(raw_meta.decode("utf-8"))
+                            if isinstance(meta_json, dict) and "regions" in meta_json:
+                                regions = meta_json["regions"]
+                            elif isinstance(meta_json, list):
+                                regions = meta_json
+                        except Exception as meta_exc:
+                            logger.warning("Failed to parse multipart meta JSON: %s", meta_exc)
+        except Exception as mp_exc:
+            logger.warning("Failed to parse multipart payload: %s", mp_exc)
+    return image_bytes, regions
+
+
+class FrameDiffGate:
+    """Thread-safe per-camera luma-diff skip gate (Issue #593 Tier C).
+
+    Maintains a lightweight 64×64 grayscale thumbnail of the most recently
+    *analysed* frame for each camera.  On each new request it computes the
+    luma MAE vs that thumbnail; if the scene looks static **and** the
+    heartbeat budget is not exhausted, it returns ``(True, cached_response)``
+    to skip CNN inference entirely.  After *heartbeat* consecutive skips a
+    forced analysis is requested regardless of the diff score.
+    """
+
+    def __init__(self, mae_threshold_pct: float = FRAME_DIFF_MAE_THRESHOLD_PCT,
+                 heartbeat: int = FRAME_DIFF_HEARTBEAT) -> None:
+        self._lock = threading.Lock()
+        self._mae_threshold_pct = mae_threshold_pct
+        self._heartbeat = heartbeat
+        # camera_id → (gray64, skip_count, cached_response_dict)
+        self._state: Dict[str, Tuple["np.ndarray", int, Optional[dict]]] = {}
+
+    def check(
+        self,
+        camera_id: str,
+        jpeg_bytes: bytes,
+        regions: Optional[List[Dict[str, Any]]] = None,
+    ) -> Tuple[bool, Optional[dict]]:
+        """Return *(skip, cached_response)*.
+
+        *skip* is True when the frame is visually identical to the previous
+        analysed frame and the heartbeat budget allows skipping.  When True,
+        *cached_response* is the last stored verdict dict (may be None on the
+        first call, in which case the caller should not skip).
+        """
+        if not PIL_AVAILABLE:
+            return False, None
+
+        curr_gray = _jpeg_to_gray64(jpeg_bytes)
+        if curr_gray is None:
+            return False, None
+
+        # Blackout / fog-out gate — before any per-camera state lookup.
+        if is_blackout_or_fog(curr_gray):
+            return False, None  # caller will reject the frame; do not update state
+
+        region_mask = _build_region_mask64(regions) if regions else None
+
+        with self._lock:
+            prev_state = self._state.get(camera_id)
+
+            if prev_state is None:
+                # First frame for this camera — cannot diff; always analyse.
+                self._state[camera_id] = (curr_gray, 0, None)
+                return False, None
+
+            prev_gray, skip_count, cached = prev_state
+
+            mae = compute_luma_diff(prev_gray, curr_gray,
+                                    region_mask64=region_mask)
+            mae_pct = mae / 255.0 * 100.0
+
+            if mae_pct >= self._mae_threshold_pct:
+                # Scene changed — reset skip counter; force inference.
+                self._state[camera_id] = (curr_gray, 0, cached)
+                return False, None
+
+            # Scene is static.  Check heartbeat.
+            if skip_count >= self._heartbeat - 1:
+                # Heartbeat: force inference this round; reset counter.
+                self._state[camera_id] = (curr_gray, 0, cached)
+                return False, None
+
+            # Skip: increment counter, keep prev_gray unchanged until real inference.
+            self._state[camera_id] = (prev_gray, skip_count + 1, cached)
+            if cached is None:
+                # No prior verdict yet — cannot serve a cache hit.
+                return False, None
+            return True, cached
+
+    def record_verdict(self, camera_id: str, response: dict) -> None:
+        """Store the most-recent successful verdict for *camera_id*."""
+        if not PIL_AVAILABLE:
+            return
+        with self._lock:
+            prev_state = self._state.get(camera_id)
+            if prev_state is not None:
+                gray, skip_count, _ = prev_state
+                self._state[camera_id] = (gray, skip_count, response)
+
+    def update_thumbnail(self, camera_id: str, jpeg_bytes: bytes) -> None:
+        """Replace the stored thumbnail after a successful inference run."""
+        if not PIL_AVAILABLE:
+            return
+        gray = _jpeg_to_gray64(jpeg_bytes)
+        if gray is None:
+            return
+        with self._lock:
+            prev_state = self._state.get(camera_id)
+            if prev_state is not None:
+                _, skip_count, cached = prev_state
+                self._state[camera_id] = (gray, skip_count, cached)
+
+
+frame_diff_gate = FrameDiffGate()
+
 
 class CVServer(ThreadingHTTPServer):
     """Multi-threaded HTTP server with resilient socket disconnect handling."""
@@ -1581,7 +1866,7 @@ class CVRequestHandler(BaseHTTPRequestHandler):
             camera_id = (self.headers.get("X-Camera-ID") or "").strip()
             is_corridor = is_corridor_request(camera_id, self.headers, CV_CORRIDOR_CAMERAS)
 
-            # S15-T5: Frame staleness detection and load shedding
+            # S15-T5: Frame staleness detection and load shedding (header-only, cheapest check)
             capture_ts = parse_capture_timestamp(self.headers)
             if capture_ts is not None:
                 age_seconds = time.time() - capture_ts
@@ -1601,6 +1886,47 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                             "age_seconds": round(age_seconds, 2),
                         }, extra_headers={"X-CV-Reject-Reason": "stale_frame_dropped"})
                         return
+
+            # Issue #593 Tier C: cheap CPU pre-filter gates.
+            # Extract image bytes & regions once so both the pre-filter and
+            # _process_predict operate on the decoded JPEG + polygon regions.
+            image_bytes, parsed_regions = _extract_image_and_regions(
+                self.headers.get("Content-Type", ""), post_data
+            )
+
+            # 1. Blackout / fog-out gate.
+            if PIL_AVAILABLE and camera_id:
+                _chk_gray = _jpeg_to_gray64(image_bytes)
+                if _chk_gray is not None and is_blackout_or_fog(_chk_gray):
+                    logger.info(
+                        "pre-filter: blackout/fog rejected frame for camera %s "
+                        "(luma=%.1f std=%.1f)",
+                        camera_id, float(_chk_gray.mean()), float(_chk_gray.std()),
+                    )
+                    self._send_json(200, {
+                        "status": "degraded",
+                        "reason": "blackout_or_fog",
+                        "camera_id": camera_id,
+                        "severity": "UNKNOWN",
+                        "flood_severity": "UNKNOWN",
+                        "source": "prefilter",
+                    }, extra_headers={"X-CV-Reject-Reason": "blackout_or_fog"})
+                    return
+
+            # 2. Luma-MAE static-scene gate (non-corridor only).
+            if camera_id and not is_corridor:
+                _skip, _cached = frame_diff_gate.check(
+                    camera_id, image_bytes, regions=parsed_regions
+                )
+                if _skip and _cached is not None:
+                    logger.info(
+                        "pre-filter: static scene skip for camera %s "
+                        "(reusing cached verdict)",
+                        camera_id,
+                    )
+                    self._send_json(200, _cached,
+                                    extra_headers={"X-CV-Cache-Hit": "1"})
+                    return
 
             # S15-T5: Queue backpressure and admission control
             admitted, shed_reason = queue_manager.check_admissibility(is_corridor=is_corridor)
@@ -1634,7 +1960,14 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                 return
 
             try:
-                self._process_predict(camera_id, is_corridor, post_data, start_t)
+                self._process_predict(
+                    camera_id,
+                    is_corridor,
+                    post_data,
+                    start_t,
+                    image_bytes=image_bytes,
+                    regions=parsed_regions,
+                )
             finally:
                 queue_manager.release_slot()
             return
@@ -1642,47 +1975,29 @@ class CVRequestHandler(BaseHTTPRequestHandler):
         self._send_json(404, {"error": "not found"})
 
     def _process_predict(
-        self, camera_id: str, is_corridor: bool, post_data: bytes, start_t: float
+        self,
+        camera_id: str,
+        is_corridor: bool,
+        post_data: bytes,
+        start_t: float,
+        image_bytes: Optional[bytes] = None,
+        regions: Optional[List[Dict[str, Any]]] = None,
     ) -> None:
-        content_type = self.headers.get("Content-Type", "")
-        regions: List[Dict[str, Any]] = []
-        image_bytes = post_data
-
-        # Ingest multipart/form-data containing frame and optional meta (ADR-012 D1)
-        if "multipart/form-data" in content_type:
-            try:
-                from email.parser import BytesParser
-                from email.policy import default
-
-                msg = BytesParser(policy=default).parsebytes(
-                    b"Content-Type: " + content_type.encode("latin1", errors="replace") + b"\r\n\r\n" + post_data
-                )
-                found_image = False
-                for part in msg.iter_parts():
-                    name = part.get_param("name", header="content-disposition")
-                    if name in ("frame", "image", "file", "snapshot") or (not found_image and part.get_filename()):
-                        payload = part.get_payload(decode=True)
-                        if payload:
-                            image_bytes = payload
-                            found_image = True
-                    elif name in ("meta", "metadata", "regions"):
-                        raw_meta = part.get_payload(decode=True)
-                        if raw_meta:
-                            try:
-                                meta_json = json.loads(raw_meta.decode("utf-8"))
-                                if isinstance(meta_json, dict) and "regions" in meta_json:
-                                    regions = meta_json["regions"]
-                                elif isinstance(meta_json, list):
-                                    regions = meta_json
-                            except Exception as meta_exc:
-                                logger.warning("Failed to parse multipart meta JSON: %s", meta_exc)
-            except Exception as mp_exc:
-                logger.warning("Failed to parse multipart payload: %s", mp_exc)
+        if image_bytes is None or regions is None:
+            parsed_bytes, parsed_regions = _extract_image_and_regions(
+                self.headers.get("Content-Type", ""), post_data
+            )
+            if image_bytes is None:
+                image_bytes = parsed_bytes
+            if regions is None:
+                regions = parsed_regions
 
         # If model is loaded and image decoding is available, execute inference
         if compiled_model is not None and PIL_AVAILABLE:
             try:
                 image = Image.open(BytesIO(image_bytes)).convert("RGB")
+                if regions:
+                    image = apply_roi_mask(image, regions)
                 # Target resolution with load-shedding support (Issue #379 / ADR-012 §1.2 F5 / S15-T5).
                 # The decision lives in resolve_input_resolution() so it is unit-testable.
                 mode, model_shape = model_input_metadata(compiled_model)
@@ -2108,6 +2423,9 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                     response_payload["regions"] = region_results
                 if load_shed_downscaled:
                     response_payload["load_shedding_downscale"] = True
+
+                if camera_id and not is_corridor:
+                    frame_diff_gate.record_verdict(camera_id, response_payload)
 
                 logger.info(
                     "Predict completed: camera=%s status=200 latency_ms=%.1f queue_depth=%d corridor=%s vehicles=%d",

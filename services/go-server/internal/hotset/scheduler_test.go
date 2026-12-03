@@ -275,3 +275,103 @@ func (a *perCameraAnalyzer) Analyze(ctx context.Context, cam Camera) (Verdict, e
 	}
 	return Verdict{}, a.failure
 }
+
+type countingAnalyzer struct {
+	mu       sync.Mutex
+	calls    map[string]int
+	severity string
+}
+
+func (a *countingAnalyzer) Analyze(ctx context.Context, cam Camera) (Verdict, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.calls == nil {
+		a.calls = make(map[string]int)
+	}
+	a.calls[cam.ID]++
+	sev := a.severity
+	if sev == "" {
+		sev = SeverityClear
+	}
+	return Verdict{CameraID: cam.ID, Severity: sev, FloodSeverity: SeverityDry, Source: "test"}, nil
+}
+
+func (a *countingAnalyzer) Count(id string) int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.calls[id]
+}
+
+func TestAdaptiveCadenceBacksOffOnSustainedClear(t *testing.T) {
+	reg := NewRegistry([]Camera{{ID: "cam_quiet"}}, 2*time.Minute)
+	analyzer := &countingAnalyzer{severity: SeverityClear}
+	sched := NewScheduler(reg, analyzer, 30*time.Second, 2, nil, nil)
+	sched.SetAdaptiveCadence(300*time.Second, 10)
+
+	now := time.Date(2026, 12, 1, 2, 0, 0, 0, time.UTC)
+	sched.SetClock(func() time.Time { return now })
+
+	// Run 10 cycles spaced by 30s (t = 0 .. 270s). With adaptive backoff,
+	// cam_quiet should NOT run on all 10 cycles.
+	for i := 0; i < 10; i++ {
+		sched.Cycle(context.Background())
+		now = now.Add(30 * time.Second)
+	}
+	calls := analyzer.Count("cam_quiet")
+	if calls >= 10 {
+		t.Fatalf("expected adaptive cadence to skip cycles on sustained CLEAR, got %d/10 calls", calls)
+	}
+	if calls < 3 {
+		t.Fatalf("expected at least 3 calls over 10 cycles, got %d", calls)
+	}
+}
+
+func TestAdaptiveCadenceResetsOnTouch(t *testing.T) {
+	cam := Camera{ID: "cam_touched"}
+	reg := NewRegistry([]Camera{cam}, 2*time.Minute)
+	analyzer := &countingAnalyzer{severity: SeverityClear}
+	sched := NewScheduler(reg, analyzer, 30*time.Second, 2, nil, nil)
+	sched.SetAdaptiveCadence(300*time.Second, 10)
+
+	now := time.Date(2026, 12, 1, 2, 0, 0, 0, time.UTC)
+	sched.SetClock(func() time.Time { return now })
+
+	// First cycle analyses cam_touched and schedules backoff (~57s).
+	sched.Cycle(context.Background())
+	if analyzer.Count("cam_touched") != 1 {
+		t.Fatalf("expected 1 call, got %d", analyzer.Count("cam_touched"))
+	}
+
+	// Next cycle at +30s would normally be skipped, unless Touch() resets cadence.
+	now = now.Add(30 * time.Second)
+	reg.Touch(cam)
+	sched.Cycle(context.Background())
+	if analyzer.Count("cam_touched") != 2 {
+		t.Fatalf("expected Touch() to reset backoff so cycle runs immediately, got %d calls", analyzer.Count("cam_touched"))
+	}
+}
+
+func TestAdaptiveCadenceCorridorAlwaysAt30s(t *testing.T) {
+	reg := NewRegistry([]Camera{
+		{ID: "cam_corridor", IsCorridor: true},
+		{ID: "cam_periph", IsCorridor: false},
+	}, 2*time.Minute)
+	analyzer := &countingAnalyzer{severity: SeverityClear}
+	sched := NewScheduler(reg, analyzer, 30*time.Second, 2, nil, nil)
+	sched.SetAdaptiveCadence(300*time.Second, 10)
+
+	now := time.Date(2026, 12, 1, 2, 0, 0, 0, time.UTC)
+	sched.SetClock(func() time.Time { return now })
+
+	for i := 0; i < 6; i++ {
+		sched.Cycle(context.Background())
+		now = now.Add(30 * time.Second)
+	}
+
+	if got := analyzer.Count("cam_corridor"); got != 6 {
+		t.Fatalf("expected corridor camera to run every 30s (6 calls), got %d", got)
+	}
+	if got := analyzer.Count("cam_periph"); got >= 6 {
+		t.Fatalf("expected non-corridor camera to back off (<6 calls), got %d", got)
+	}
+}

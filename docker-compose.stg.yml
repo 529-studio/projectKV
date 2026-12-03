@@ -48,6 +48,8 @@ services:
       - SNAPSHOT_CACHE_TTL_SECONDS=${SNAPSHOT_CACHE_TTL_SECONDS:-10}
       - HOTSET_INTERVAL_SECONDS=${HOTSET_INTERVAL_SECONDS:-30}
       - HOTSET_MAX_PARALLEL=${HOTSET_MAX_PARALLEL:-2}
+      - HOTSET_CADENCE_MAX_BACKOFF_SECONDS=${HOTSET_CADENCE_MAX_BACKOFF_SECONDS:-300}
+      - HOTSET_CADENCE_STEPS_TO_MAX=${HOTSET_CADENCE_STEPS_TO_MAX:-10}
       - HOTSET_ACTIVE_TTL_SECONDS=${HOTSET_ACTIVE_TTL_SECONDS:-120}
       # Basemap provider for the tile proxy (Issue #443 / S14-T3). The keyless OSM
       # upstream is darkened server-side before caching; CARTO is opt-in with a key.
@@ -144,6 +146,11 @@ services:
       # is_corridor_request(). A deliberate fallback run must set the real
       # 4-corridor camera IDs (Issue #591 acceptance criterion 4).
       - CV_CORRIDOR_CAMERAS=${CV_CORRIDOR_CAMERAS:-}
+      - FRAME_DIFF_LUMA_THRESHOLD=${FRAME_DIFF_LUMA_THRESHOLD:-10}
+      - FRAME_DIFF_CONTRAST_THRESHOLD=${FRAME_DIFF_CONTRAST_THRESHOLD:-5}
+      - FRAME_DIFF_MAE_THRESHOLD_PCT=${FRAME_DIFF_MAE_THRESHOLD_PCT:-2.0}
+      - FRAME_DIFF_OSD_CROP_RATIO=${FRAME_DIFF_OSD_CROP_RATIO:-0.15}
+      - FRAME_DIFF_HEARTBEAT=${FRAME_DIFF_HEARTBEAT:-10}
       - PYTHONUNBUFFERED=1
     deploy:
       resources:

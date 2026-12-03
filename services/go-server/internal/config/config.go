@@ -16,53 +16,55 @@ import (
 )
 
 type Config struct {
-	Port                          int
-	SnapshotUpstreamBaseURL       string
-	SnapshotCacheTTLSeconds       int
-	HotsetIntervalSeconds         int
-	HotsetMaxParallel             int
-	HotsetActiveTTLSeconds        int
-	TelegramBotToken              string
-	CloudVisionAPIKey             string
-	CVEngineURL                   string
-	SQLitePath                    string
-	DedupeCooldownMinutes         int
-	LogLevel                      string
-	AppEnv                        string
-	StorageDriver                 string
-	StorageLocalRoot              string
-	R2AccountID                   string
-	R2Endpoint                    string
-	R2BucketName                  string
-	R2Region                      string
-	R2AccessKeyID                 string
-	R2SecretAccessKey             string
-	ArchiveSampleIntervalSeconds  int
-	ArchiveRetentionDays          int
-	ArchiveMaxDiskMB              int64
-	ArchiveRetentionCheckInterval time.Duration
-	VerdictStaleTTLSeconds        int
-	FrozenFrameThreshold          int
-	HexResolution                 int
-	HexMinCameras                 int
-	DevAccessToken                string
-	HarvesterEnabled              bool
-	HarvesterScheduleHours        string
-	HarvesterRainCooldownMinutes  int
-	HarvesterConcurrency          int
-	HarvesterCatchupMinutes       int
-	SnapshotFetchTimeoutSeconds   int
-	AllowedOrigins                []string
-	CFAccessAudience              string
-	CFAccessCertsURL              string
-	CFAccessClientID              string
-	CFAccessClientSecret          string
-	VAPIDPublicKey                string
-	VAPIDPrivateKey               string
-	VAPIDSubject                  string
-	MetricsAuthToken              string
-	MetricsAllowedCIDRs           []string
-	TrustedProxies                []string
+	Port                           int
+	SnapshotUpstreamBaseURL        string
+	SnapshotCacheTTLSeconds        int
+	HotsetIntervalSeconds          int
+	HotsetMaxParallel              int
+	HotsetActiveTTLSeconds         int
+	HotsetCadenceMaxBackoffSeconds int
+	HotsetCadenceStepsToMax        int
+	TelegramBotToken               string
+	CloudVisionAPIKey              string
+	CVEngineURL                    string
+	SQLitePath                     string
+	DedupeCooldownMinutes          int
+	LogLevel                       string
+	AppEnv                         string
+	StorageDriver                  string
+	StorageLocalRoot               string
+	R2AccountID                    string
+	R2Endpoint                     string
+	R2BucketName                   string
+	R2Region                       string
+	R2AccessKeyID                  string
+	R2SecretAccessKey              string
+	ArchiveSampleIntervalSeconds   int
+	ArchiveRetentionDays           int
+	ArchiveMaxDiskMB               int64
+	ArchiveRetentionCheckInterval  time.Duration
+	VerdictStaleTTLSeconds         int
+	FrozenFrameThreshold           int
+	HexResolution                  int
+	HexMinCameras                  int
+	DevAccessToken                 string
+	HarvesterEnabled               bool
+	HarvesterScheduleHours         string
+	HarvesterRainCooldownMinutes   int
+	HarvesterConcurrency           int
+	HarvesterCatchupMinutes        int
+	SnapshotFetchTimeoutSeconds    int
+	AllowedOrigins                 []string
+	CFAccessAudience               string
+	CFAccessCertsURL               string
+	CFAccessClientID               string
+	CFAccessClientSecret           string
+	VAPIDPublicKey                 string
+	VAPIDPrivateKey                string
+	VAPIDSubject                   string
+	MetricsAuthToken               string
+	MetricsAllowedCIDRs            []string
+	TrustedProxies                 []string
 }
 
 // CleanEnv returns the environment variable value with surrounding whitespace and quotes (`"`, `'`) stripped.
@@ -347,38 +349,40 @@ func LoadFromEnv() (*Config, error) {
 
 	var errs []error
 	cfg := &Config{
-		Port:                          parseEnvInt("PORT", 3000, 1),
-		SnapshotCacheTTLSeconds:       parseEnvInt("SNAPSHOT_CACHE_TTL_SECONDS", 10, 1),
-		HotsetIntervalSeconds:         parseEnvInt("HOTSET_INTERVAL_SECONDS", 30, 1),
-		HotsetMaxParallel:             parseEnvInt("HOTSET_MAX_PARALLEL", 10, 1),
-		HotsetActiveTTLSeconds:        parseEnvInt("HOTSET_ACTIVE_TTL_SECONDS", 120, 1),
-		CVEngineURL:                   parseEnvString("CV_ENGINE_URL", "http://localhost:8001"),
-		SQLitePath:                    parseEnvString("SQLITE_PATH", "./data/camera-view.db"),
-		DedupeCooldownMinutes:         parseEnvInt("DEDUPE_COOLDOWN_MINUTES", 15, 1),
-		LogLevel:                      parseEnvString("LOG_LEVEL", "info"),
-		AppEnv:                        parseEnvString("APP_ENV", "dev"),
-		StorageDriver:                 parseEnvString("STORAGE_DRIVER", "local"),
-		StorageLocalRoot:              parseEnvString("STORAGE_LOCAL_ROOT", "./data/proofs"),
-		R2AccountID:                   parseEnvString("R2_ACCOUNT_ID", ""),
-		R2Endpoint:                    parseEnvString("R2_ENDPOINT", ""),
-		R2BucketName:                  parseEnvString("R2_BUCKET_NAME", "warded-proofs"),
-		R2Region:                      parseEnvString("R2_REGION", "auto"),
-		R2AccessKeyID:                 parseEnvString("R2_ACCESS_KEY_ID", ""),
-		R2SecretAccessKey:             parseEnvString("R2_SECRET_ACCESS_KEY", ""),
-		ArchiveSampleIntervalSeconds:  parseEnvInt("ARCHIVE_SAMPLE_INTERVAL_SECONDS", 300, 1),
-		ArchiveRetentionDays:          parseEnvInt("ARCHIVE_RETENTION_DAYS", 14, 1),
-		ArchiveMaxDiskMB:              parseEnvInt64("ARCHIVE_MAX_DISK_MB", 20000, 1),
-		ArchiveRetentionCheckInterval: parseEnvDuration("ARCHIVE_RETENTION_CHECK_INTERVAL", 1*time.Hour),
-		VerdictStaleTTLSeconds:        parseEnvInt("VERDICT_STALE_TTL_SECONDS", 180, 1),
-		FrozenFrameThreshold:          parseEnvInt("FROZEN_FRAME_THRESHOLD", 10, 1),
-		HexResolution:                 parseEnvInt("HEX_RESOLUTION", 7, 1),
-		HexMinCameras:                 parseEnvInt("HEX_MIN_CAMERAS", 3, 1),
-		HarvesterEnabled:              parseEnvBool("HARVESTER_ENABLED", false),
-		HarvesterScheduleHours:        parseEnvString("HARVESTER_SCHEDULE_HOURS", "7,12,17"),
-		HarvesterRainCooldownMinutes:  parseEnvInt("HARVESTER_RAIN_COOLDOWN_MINUTES", 60, 1),
-		HarvesterConcurrency:          parseEnvInt("HARVESTER_CONCURRENCY", 15, 1),
-		HarvesterCatchupMinutes:       parseEnvInt("HARVESTER_CATCHUP_MINUTES", 120, 0),
-		SnapshotFetchTimeoutSeconds:   parseEnvInt("SNAPSHOT_FETCH_TIMEOUT_SECONDS", 5, 1),
+		Port:                           parseEnvInt("PORT", 3000, 1),
+		SnapshotCacheTTLSeconds:        parseEnvInt("SNAPSHOT_CACHE_TTL_SECONDS", 10, 1),
+		HotsetIntervalSeconds:          parseEnvInt("HOTSET_INTERVAL_SECONDS", 30, 1),
+		HotsetMaxParallel:              parseEnvInt("HOTSET_MAX_PARALLEL", 10, 1),
+		HotsetActiveTTLSeconds:         parseEnvInt("HOTSET_ACTIVE_TTL_SECONDS", 120, 1),
+		HotsetCadenceMaxBackoffSeconds: parseEnvInt("HOTSET_CADENCE_MAX_BACKOFF_SECONDS", 300, 0),
+		HotsetCadenceStepsToMax:        parseEnvInt("HOTSET_CADENCE_STEPS_TO_MAX", 10, 1),
+		CVEngineURL:                    parseEnvString("CV_ENGINE_URL", "http://localhost:8001"),
+		SQLitePath:                     parseEnvString("SQLITE_PATH", "./data/camera-view.db"),
+		DedupeCooldownMinutes:          parseEnvInt("DEDUPE_COOLDOWN_MINUTES", 15, 1),
+		LogLevel:                       parseEnvString("LOG_LEVEL", "info"),
+		AppEnv:                         parseEnvString("APP_ENV", "dev"),
+		StorageDriver:                  parseEnvString("STORAGE_DRIVER", "local"),
+		StorageLocalRoot:               parseEnvString("STORAGE_LOCAL_ROOT", "./data/proofs"),
+		R2AccountID:                    parseEnvString("R2_ACCOUNT_ID", ""),
+		R2Endpoint:                     parseEnvString("R2_ENDPOINT", ""),
+		R2BucketName:                   parseEnvString("R2_BUCKET_NAME", "warded-proofs"),
+		R2Region:                       parseEnvString("R2_REGION", "auto"),
+		R2AccessKeyID:                  parseEnvString("R2_ACCESS_KEY_ID", ""),
+		R2SecretAccessKey:              parseEnvString("R2_SECRET_ACCESS_KEY", ""),
+		ArchiveSampleIntervalSeconds:   parseEnvInt("ARCHIVE_SAMPLE_INTERVAL_SECONDS", 300, 1),
+		ArchiveRetentionDays:           parseEnvInt("ARCHIVE_RETENTION_DAYS", 14, 1),
+		ArchiveMaxDiskMB:               parseEnvInt64("ARCHIVE_MAX_DISK_MB", 20000, 1),
+		ArchiveRetentionCheckInterval:  parseEnvDuration("ARCHIVE_RETENTION_CHECK_INTERVAL", 1*time.Hour),
+		VerdictStaleTTLSeconds:         parseEnvInt("VERDICT_STALE_TTL_SECONDS", 180, 1),
+		FrozenFrameThreshold:           parseEnvInt("FROZEN_FRAME_THRESHOLD", 10, 1),
+		HexResolution:                  parseEnvInt("HEX_RESOLUTION", 7, 1),
+		HexMinCameras:                  parseEnvInt("HEX_MIN_CAMERAS", 3, 1),
+		HarvesterEnabled:               parseEnvBool("HARVESTER_ENABLED", false),
+		HarvesterScheduleHours:         parseEnvString("HARVESTER_SCHEDULE_HOURS", "7,12,17"),
+		HarvesterRainCooldownMinutes:   parseEnvInt("HARVESTER_RAIN_COOLDOWN_MINUTES", 60, 1),
+		HarvesterConcurrency:           parseEnvInt("HARVESTER_CONCURRENCY", 15, 1),
+		HarvesterCatchupMinutes:        parseEnvInt("HARVESTER_CATCHUP_MINUTES", 120, 0),
+		SnapshotFetchTimeoutSeconds:    parseEnvInt("SNAPSHOT_FETCH_TIMEOUT_SECONDS", 5, 1),
 	}
 
 	cfg.SnapshotUpstreamBaseURL = parseEnvString("SNAPSHOT_UPSTREAM_BASE_URL", "")
@@ -439,76 +443,78 @@ func LoadFromEnv() (*Config, error) {
 
 // ServerConfig represents runtime configuration for the snapshot/web server.
 type ServerConfig struct {
-	Port                          string
-	CamerasFilePath               string
-	StaticWebDir                  string
-	SQLitePath                    string
-	TileCacheDir                  string
-	CacheTTL                      time.Duration
-	CacheEvictInterval            time.Duration
-	CacheMaxAge                   time.Duration
-	Analyzer                      string // "none" | "mock" | "vlm" | "onnx" (default: "none")
-	CloudVisionAPIKey             string
-	GeminiModel                   string // default: "gemini-3.5-flash-lite"
-	CVEngineURL                   string // default: "http://localhost:8000" or from CV_ENGINE_URL
-	AppEnv                        string // "dev" | "production" | "staging" (default: "dev" or read from APP_ENV)
-	DevAccessToken                string // DEV_ACCESS_TOKEN or LABELER_SECRET_TOKEN
-	TelegramBotToken              string // TELEGRAM_BOT_TOKEN
-	TelegramBotUsername           string // TELEGRAM_BOT_USERNAME (public handle, empty disables the webhook)
-	TelegramWebhookSecret         string // TELEGRAM_WEBHOOK_SECRET (secret, empty disables the webhook)
-	TelegramDebounceMinutes       int    // default: 30 (TELEGRAM_DEBOUNCE_MINUTES)
-	StorageDriver                 string // default: "local"
-	StorageLocalRoot              string // default: "./data/proofs"
-	R2AccountID                   string
-	R2Endpoint                    string
-	R2BucketName                  string
-	R2Region                      string
-	R2AccessKeyID                 string
-	R2SecretAccessKey             string
-	RateLimitRPS                  int           // default: 10
-	RateLimitBurst                int           // default: 30
-	AnalyzerDailyBudget           int           // default: 5000
-	ArchiveSampleIntervalSeconds  int           // default: 300
-	ArchiveRetentionDays          int           // default: 14
-	ArchiveMaxDiskMB              int64         // default: 20000
-	ArchiveRetentionCheckInterval time.Duration // default: 1h
-	VerdictStaleTTLSeconds        int           // default: 180
-	FrozenFrameThreshold          int           // default: 10 (5 minutes at the 30s Hot Set interval)
-	HotsetIntervalSeconds         int           // default: 30 (mock) or 60 (vlm)
-	HotsetMaxParallel             int           // default: 10 (mock) or 1 (vlm)
-	HotsetFixedMaxCameras         int           // default: 40 (mock) or 2 (vlm)
-	OpsAlertFeedDropoutThreshold  time.Duration // default: 5m (OPS_ALERT_FEED_DROPOUT_THRESHOLD)
-	OpsAlertCVEngineThreshold     time.Duration // default: 5m (OPS_ALERT_CV_ENGINE_FAILURE_THRESHOLD)
-	OpsAlertEvaluateInterval      time.Duration // default: 30s (OPS_ALERT_EVALUATE_INTERVAL)
-	HexResolution                 int           // default: 7 (HEX_RESOLUTION)
-	HexMinCameras                 int           // default: 3 (HEX_MIN_CAMERAS)
-	HexPolygonFilePath            string        // default: resolvePath("h3_hex_polygons.json")
-	PCUWeightMotorcycle           float64       // default: 0.3 (PCU_WEIGHT_MOTORCYCLE)
-	PCUWeightCar                  float64       // default: 1.0 (PCU_WEIGHT_CAR)
-	PCUWeightBus                  float64       // default: 2.5 (PCU_WEIGHT_BUS)
-	PCUWeightTruck                float64       // default: 2.0 (PCU_WEIGHT_TRUCK)
-	PCUWeightContainer            float64       // default: 2.0 (PCU_WEIGHT_CONTAINER, folded into Truck per ADR-005 T6)
-	PCUCapacityFloor              float64       // default: 15.0 (PCU_CAPACITY_FLOOR)
-	PCUThresholdModerate          float64       // default: 0.30 (PCU_THRESHOLD_MODERATE)
-	PCUThresholdHeavy             float64       // default: 0.60 (PCU_THRESHOLD_HEAVY)
-	PCUThresholdCongested         float64       // default: 0.80 (PCU_THRESHOLD_CONGESTED)
-	HarvesterEnabled              bool          // default: false (HARVESTER_ENABLED)
-	HarvesterScheduleHours        string        // default: "7,12,17" (HARVESTER_SCHEDULE_HOURS)
-	HarvesterRainCooldownMinutes  int           // default: 60 (HARVESTER_RAIN_COOLDOWN_MINUTES)
-	HarvesterConcurrency          int           // default: 15 (HARVESTER_CONCURRENCY)
-	HarvesterCatchupMinutes       int           // default: 120 (HARVESTER_CATCHUP_MINUTES; 0 disables boot-time catch-up)
-	SnapshotFetchTimeoutSeconds   int           // default: 5 (SNAPSHOT_FETCH_TIMEOUT_SECONDS; per-camera snapshot fetch budget)
-	AllowedOrigins                []string
-	CFAccessAudience              string
-	CFAccessCertsURL              string
-	CFAccessClientID              string
-	CFAccessClientSecret          string
-	VAPIDPublicKey                string
-	VAPIDPrivateKey               string
-	VAPIDSubject                  string
-	MetricsAuthToken              string
-	MetricsAllowedCIDRs           []string
-	TrustedProxies                []string
+	Port                           string
+	CamerasFilePath                string
+	StaticWebDir                   string
+	SQLitePath                     string
+	TileCacheDir                   string
+	CacheTTL                       time.Duration
+	CacheEvictInterval             time.Duration
+	CacheMaxAge                    time.Duration
+	Analyzer                       string // "none" | "mock" | "vlm" | "onnx" (default: "none")
+	CloudVisionAPIKey              string
+	GeminiModel                    string // default: "gemini-3.5-flash-lite"
+	CVEngineURL                    string // default: "http://localhost:8000" or from CV_ENGINE_URL
+	AppEnv                         string // "dev" | "production" | "staging" (default: "dev" or read from APP_ENV)
+	DevAccessToken                 string // DEV_ACCESS_TOKEN or LABELER_SECRET_TOKEN
+	TelegramBotToken               string // TELEGRAM_BOT_TOKEN
+	TelegramBotUsername            string // TELEGRAM_BOT_USERNAME (public handle, empty disables the webhook)
+	TelegramWebhookSecret          string // TELEGRAM_WEBHOOK_SECRET (secret, empty disables the webhook)
+	TelegramDebounceMinutes        int    // default: 30 (TELEGRAM_DEBOUNCE_MINUTES)
+	StorageDriver                  string // default: "local"
+	StorageLocalRoot               string // default: "./data/proofs"
+	R2AccountID                    string
+	R2Endpoint                     string
+	R2BucketName                   string
+	R2Region                       string
+	R2AccessKeyID                  string
+	R2SecretAccessKey              string
+	RateLimitRPS                   int           // default: 10
+	RateLimitBurst                 int           // default: 30
+	AnalyzerDailyBudget            int           // default: 5000
+	ArchiveSampleIntervalSeconds   int           // default: 300
+	ArchiveRetentionDays           int           // default: 14
+	ArchiveMaxDiskMB               int64         // default: 20000
+	ArchiveRetentionCheckInterval  time.Duration // default: 1h
+	VerdictStaleTTLSeconds         int           // default: 180
+	FrozenFrameThreshold           int           // default: 10 (5 minutes at the 30s Hot Set interval)
+	HotsetIntervalSeconds          int           // default: 30 (mock) or 60 (vlm)
+	HotsetMaxParallel              int           // default: 10 (mock) or 1 (vlm)
+	HotsetFixedMaxCameras          int           // default: 40 (mock) or 2 (vlm)
+	HotsetCadenceMaxBackoffSeconds int           // default: 300 (HOTSET_CADENCE_MAX_BACKOFF_SECONDS)
+	HotsetCadenceStepsToMax        int           // default: 10 (HOTSET_CADENCE_STEPS_TO_MAX)
+	OpsAlertFeedDropoutThreshold   time.Duration // default: 5m (OPS_ALERT_FEED_DROPOUT_THRESHOLD)
+	OpsAlertCVEngineThreshold      time.Duration // default: 5m (OPS_ALERT_CV_ENGINE_FAILURE_THRESHOLD)
+	OpsAlertEvaluateInterval       time.Duration // default: 30s (OPS_ALERT_EVALUATE_INTERVAL)
+	HexResolution                  int           // default: 7 (HEX_RESOLUTION)
+	HexMinCameras                  int           // default: 3 (HEX_MIN_CAMERAS)
+	HexPolygonFilePath             string        // default: resolvePath("h3_hex_polygons.json")
+	PCUWeightMotorcycle            float64       // default: 0.3 (PCU_WEIGHT_MOTORCYCLE)
+	PCUWeightCar                   float64       // default: 1.0 (PCU_WEIGHT_CAR)
+	PCUWeightBus                   float64       // default: 2.5 (PCU_WEIGHT_BUS)
+	PCUWeightTruck                 float64       // default: 2.0 (PCU_WEIGHT_TRUCK)
+	PCUWeightContainer             float64       // default: 2.0 (PCU_WEIGHT_CONTAINER, folded into Truck per ADR-005 T6)
+	PCUCapacityFloor               float64       // default: 15.0 (PCU_CAPACITY_FLOOR)
+	PCUThresholdModerate           float64       // default: 0.30 (PCU_THRESHOLD_MODERATE)
+	PCUThresholdHeavy              float64       // default: 0.60 (PCU_THRESHOLD_HEAVY)
+	PCUThresholdCongested          float64       // default: 0.80 (PCU_THRESHOLD_CONGESTED)
+	HarvesterEnabled               bool          // default: false (HARVESTER_ENABLED)
+	HarvesterScheduleHours         string        // default: "7,12,17" (HARVESTER_SCHEDULE_HOURS)
+	HarvesterRainCooldownMinutes   int           // default: 60 (HARVESTER_RAIN_COOLDOWN_MINUTES)
+	HarvesterConcurrency           int           // default: 15 (HARVESTER_CONCURRENCY)
+	HarvesterCatchupMinutes        int           // default: 120 (HARVESTER_CATCHUP_MINUTES; 0 disables boot-time catch-up)
+	SnapshotFetchTimeoutSeconds    int           // default: 5 (SNAPSHOT_FETCH_TIMEOUT_SECONDS; per-camera snapshot fetch budget)
+	AllowedOrigins                 []string
+	CFAccessAudience               string
+	CFAccessCertsURL               string
+	CFAccessClientID               string
+	CFAccessClientSecret           string
+	VAPIDPublicKey                 string
+	VAPIDPrivateKey                string
+	VAPIDSubject                   string
+	MetricsAuthToken               string
+	MetricsAllowedCIDRs            []string
+	TrustedProxies                 []string
 }
 
 // ResolvePath checks common relative paths to support running either from root or from services/go-server.
@@ -672,6 +678,9 @@ func LoadConfig() *ServerConfig {
 	}
 	hotsetFixedMaxCameras = parseEnvInt("HOTSET_FIXED_MAX_CAMERAS", hotsetFixedMaxCameras, 0)
 
+	hotsetCadenceMaxBackoffSeconds := parseEnvInt("HOTSET_CADENCE_MAX_BACKOFF_SECONDS", 300, 0)
+	hotsetCadenceStepsToMax := parseEnvInt("HOTSET_CADENCE_STEPS_TO_MAX", 10, 1)
+
 	hexResolution := parseEnvInt("HEX_RESOLUTION", 7, 1)
 	hexMinCameras := parseEnvInt("HEX_MIN_CAMERAS", 3, 1)
 	hexPolygonFilePath := parseEnvString("HEX_POLYGON_FILE_PATH", resolvePath("h3_hex_polygons.json"))
@@ -695,75 +704,77 @@ func LoadConfig() *ServerConfig {
 	snapshotFetchTimeoutSeconds := parseEnvInt("SNAPSHOT_FETCH_TIMEOUT_SECONDS", 5, 1)
 
 	return &ServerConfig{
-		Port:                          port,
-		CamerasFilePath:               camerasPath,
-		StaticWebDir:                  staticDir,
-		SQLitePath:                    sqlitePath,
-		TileCacheDir:                  tileCacheDir,
-		CacheTTL:                      10 * time.Second,
-		CacheEvictInterval:            60 * time.Second,
-		CacheMaxAge:                   15 * time.Second,
-		Analyzer:                      analyzer,
-		CloudVisionAPIKey:             cloudVisionAPIKey,
-		GeminiModel:                   geminiModel,
-		CVEngineURL:                   cvEngineURL,
-		AppEnv:                        appEnv,
-		DevAccessToken:                devAccessToken,
-		TelegramBotToken:              telegramBotToken,
-		TelegramBotUsername:           telegramBotUsername,
-		TelegramWebhookSecret:         telegramWebhookSecret,
-		TelegramDebounceMinutes:       telegramDebounceMinutes,
-		StorageDriver:                 storageDriver,
-		StorageLocalRoot:              storageLocalRoot,
-		R2AccountID:                   r2AccountID,
-		R2Endpoint:                    r2Endpoint,
-		R2BucketName:                  r2BucketName,
-		R2Region:                      r2Region,
-		R2AccessKeyID:                 r2AccessKeyID,
-		R2SecretAccessKey:             r2SecretAccessKey,
-		RateLimitRPS:                  rateLimitRPS,
-		RateLimitBurst:                rateLimitBurst,
-		AnalyzerDailyBudget:           analyzerDailyBudget,
-		ArchiveSampleIntervalSeconds:  sampleInterval,
-		ArchiveRetentionDays:          retentionDays,
-		ArchiveMaxDiskMB:              maxDiskMB,
-		ArchiveRetentionCheckInterval: retentionCheckInterval,
-		VerdictStaleTTLSeconds:        verdictStaleTTLSeconds,
-		FrozenFrameThreshold:          frozenFrameThreshold,
-		HotsetIntervalSeconds:         hotsetIntervalSeconds,
-		HotsetMaxParallel:             hotsetMaxParallel,
-		HotsetFixedMaxCameras:         hotsetFixedMaxCameras,
-		OpsAlertFeedDropoutThreshold:  opsAlertFeedDropoutThreshold,
-		OpsAlertCVEngineThreshold:     opsAlertCVEngineThreshold,
-		OpsAlertEvaluateInterval:      opsAlertEvaluateInterval,
-		HexResolution:                 hexResolution,
-		HexMinCameras:                 hexMinCameras,
-		HexPolygonFilePath:            hexPolygonFilePath,
-		PCUWeightMotorcycle:           pcuWeightMotorcycle,
-		PCUWeightCar:                  pcuWeightCar,
-		PCUWeightBus:                  pcuWeightBus,
-		PCUWeightTruck:                pcuWeightTruck,
-		PCUWeightContainer:            pcuWeightContainer,
-		PCUCapacityFloor:              pcuCapacityFloor,
-		PCUThresholdModerate:          pcuThresholdModerate,
-		PCUThresholdHeavy:             pcuThresholdHeavy,
-		PCUThresholdCongested:         pcuThresholdCongested,
-		HarvesterEnabled:              harvesterEnabled,
-		HarvesterScheduleHours:        harvesterScheduleHours,
-		HarvesterRainCooldownMinutes:  harvesterRainCooldownMinutes,
-		HarvesterConcurrency:          harvesterConcurrency,
-		HarvesterCatchupMinutes:       harvesterCatchupMinutes,
-		SnapshotFetchTimeoutSeconds:   snapshotFetchTimeoutSeconds,
-		AllowedOrigins:                allowedOrigins,
-		CFAccessAudience:              cfAccessAudience,
-		CFAccessCertsURL:              cfAccessCertsURL,
-		CFAccessClientID:              cfAccessClientID,
-		CFAccessClientSecret:          cfAccessClientSecret,
-		VAPIDPublicKey:                vapidPublicKey,
-		VAPIDPrivateKey:               vapidPrivateKey,
-		VAPIDSubject:                  vapidSubject,
-		MetricsAuthToken:              metricsAuthToken,
-		MetricsAllowedCIDRs:           metricsAllowedCIDRs,
-		TrustedProxies:                trustedProxies,
+		Port:                           port,
+		CamerasFilePath:                camerasPath,
+		StaticWebDir:                   staticDir,
+		SQLitePath:                     sqlitePath,
+		TileCacheDir:                   tileCacheDir,
+		CacheTTL:                       10 * time.Second,
+		CacheEvictInterval:             60 * time.Second,
+		CacheMaxAge:                    15 * time.Second,
+		Analyzer:                       analyzer,
+		CloudVisionAPIKey:              cloudVisionAPIKey,
+		GeminiModel:                    geminiModel,
+		CVEngineURL:                    cvEngineURL,
+		AppEnv:                         appEnv,
+		DevAccessToken:                 devAccessToken,
+		TelegramBotToken:               telegramBotToken,
+		TelegramBotUsername:            telegramBotUsername,
+		TelegramWebhookSecret:          telegramWebhookSecret,
+		TelegramDebounceMinutes:        telegramDebounceMinutes,
+		StorageDriver:                  storageDriver,
+		StorageLocalRoot:               storageLocalRoot,
+		R2AccountID:                    r2AccountID,
+		R2Endpoint:                     r2Endpoint,
+		R2BucketName:                   r2BucketName,
+		R2Region:                       r2Region,
+		R2AccessKeyID:                  r2AccessKeyID,
+		R2SecretAccessKey:              r2SecretAccessKey,
+		RateLimitRPS:                   rateLimitRPS,
+		RateLimitBurst:                 rateLimitBurst,
+		AnalyzerDailyBudget:            analyzerDailyBudget,
+		ArchiveSampleIntervalSeconds:   sampleInterval,
+		ArchiveRetentionDays:           retentionDays,
+		ArchiveMaxDiskMB:               maxDiskMB,
+		ArchiveRetentionCheckInterval:  retentionCheckInterval,
+		VerdictStaleTTLSeconds:         verdictStaleTTLSeconds,
+		FrozenFrameThreshold:           frozenFrameThreshold,
+		HotsetIntervalSeconds:          hotsetIntervalSeconds,
+		HotsetMaxParallel:              hotsetMaxParallel,
+		HotsetFixedMaxCameras:          hotsetFixedMaxCameras,
+		HotsetCadenceMaxBackoffSeconds: hotsetCadenceMaxBackoffSeconds,
+		HotsetCadenceStepsToMax:        hotsetCadenceStepsToMax,
+		OpsAlertFeedDropoutThreshold:   opsAlertFeedDropoutThreshold,
+		OpsAlertCVEngineThreshold:      opsAlertCVEngineThreshold,
+		OpsAlertEvaluateInterval:       opsAlertEvaluateInterval,
+		HexResolution:                  hexResolution,
+		HexMinCameras:                  hexMinCameras,
+		HexPolygonFilePath:             hexPolygonFilePath,
+		PCUWeightMotorcycle:            pcuWeightMotorcycle,
+		PCUWeightCar:                   pcuWeightCar,
+		PCUWeightBus:                   pcuWeightBus,
+		PCUWeightTruck:                 pcuWeightTruck,
+		PCUWeightContainer:             pcuWeightContainer,
+		PCUCapacityFloor:               pcuCapacityFloor,
+		PCUThresholdModerate:           pcuThresholdModerate,
+		PCUThresholdHeavy:              pcuThresholdHeavy,
+		PCUThresholdCongested:          pcuThresholdCongested,
+		HarvesterEnabled:               harvesterEnabled,
+		HarvesterScheduleHours:         harvesterScheduleHours,
+		HarvesterRainCooldownMinutes:   harvesterRainCooldownMinutes,
+		HarvesterConcurrency:           harvesterConcurrency,
+		HarvesterCatchupMinutes:        harvesterCatchupMinutes,
+		SnapshotFetchTimeoutSeconds:    snapshotFetchTimeoutSeconds,
+		AllowedOrigins:                 allowedOrigins,
+		CFAccessAudience:               cfAccessAudience,
+		CFAccessCertsURL:               cfAccessCertsURL,
+		CFAccessClientID:               cfAccessClientID,
+		CFAccessClientSecret:           cfAccessClientSecret,
+		VAPIDPublicKey:                 vapidPublicKey,
+		VAPIDPrivateKey:                vapidPrivateKey,
+		VAPIDSubject:                   vapidSubject,
+		MetricsAuthToken:               metricsAuthToken,
+		MetricsAllowedCIDRs:            metricsAllowedCIDRs,
+		TrustedProxies:                 trustedProxies,
 	}
 }

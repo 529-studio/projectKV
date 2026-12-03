@@ -64,6 +64,7 @@ type Camera struct {
 	BaseCapacity      float64
 	Regions           []RoadwayRegion
 	DirectionCoverage string
+	IsCorridor        bool
 }
 
 // Analyzer is the pluggable adapter interface. Concrete implementations:
@@ -159,6 +160,7 @@ type Registry struct {
 	fixed     map[string]Camera // never expires: critical choke points / flood hotspots
 	active    map[string]activeEntry
 	activeTTL time.Duration
+	onTouch   func(camID string)
 }
 
 type activeEntry struct {
@@ -178,6 +180,15 @@ func NewRegistry(fixed []Camera, activeTTL time.Duration) *Registry {
 	}
 }
 
+// SetOnTouch registers an optional callback invoked whenever Touch is called.
+// Used by Scheduler to immediately reset adaptive cadence backoff when a viewer
+// accesses a camera.
+func (r *Registry) SetOnTouch(fn func(camID string)) {
+	r.mu.Lock()
+	r.onTouch = fn
+	r.mu.Unlock()
+}
+
 // Touch marks cam as actively viewed/pinned, extending its presence in the
 // Hot Set for activeTTL from now. Call this from the HTTP handler that
 // serves a camera snapshot/view request, and separately when a camera is
@@ -186,8 +197,12 @@ func NewRegistry(fixed []Camera, activeTTL time.Duration) *Registry {
 // if that distinction matters for your traffic pattern).
 func (r *Registry) Touch(cam Camera) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	r.active[cam.ID] = activeEntry{cam: cam, expiresAt: time.Now().Add(r.activeTTL)}
+	cb := r.onTouch
+	r.mu.Unlock()
+	if cb != nil {
+		cb(cam.ID)
+	}
 }
 
 // Snapshot returns the current Hot Set: all fixed cameras plus any active
@@ -235,6 +250,12 @@ type CycleStats struct {
 	Duration         time.Duration `json:"duration"`
 }
 
+// cadenceState tracks the adaptive off-peak backoff for a single camera.
+type cadenceState struct {
+	consecutiveClear int
+	nextAnalyzeAt    time.Time
+}
+
 // Scheduler runs Analyzer.Analyze against the current Hot Set on a fixed
 // interval, with a bounded worker pool so a slow upstream (Cloud Vision API,
 // or an overloaded cv-engine) cannot cause unbounded goroutine growth.
@@ -262,23 +283,38 @@ type Scheduler struct {
 	breakerSkips  atomic.Int64
 	staleTotal    atomic.Int64
 	unknownTotal  atomic.Int64
+
+	cadenceMu         sync.Mutex
+	cadenceMaxBackoff time.Duration
+	cadenceStepsToMax int
+	cadence           map[string]cadenceState
+	corridorIDs       map[string]bool
+	nowFn             func() time.Time
 }
 
 func NewScheduler(registry *Registry, analyzer Analyzer, interval time.Duration, maxParallel int, onVerdict OnVerdict, log *slog.Logger) *Scheduler {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Scheduler{
-		registry:      registry,
-		analyzer:      analyzer,
-		interval:      interval,
-		maxParallel:   maxParallel,
-		onVerdict:     onVerdict,
-		breaker:       NewCircuitBreaker(3, 15*time.Second),
-		log:           log,
-		cameraBreaker: newCameraBreaker(DefaultCameraFailureThreshold, DefaultCameraBreakerCooldown, time.Now),
-		lastGood:      newVerdictStaleCache(DefaultStaleFallbackWindow, time.Now),
+	s := &Scheduler{
+		registry:          registry,
+		analyzer:          analyzer,
+		interval:          interval,
+		maxParallel:       maxParallel,
+		onVerdict:         onVerdict,
+		breaker:           NewCircuitBreaker(3, 15*time.Second),
+		log:               log,
+		cameraBreaker:     newCameraBreaker(DefaultCameraFailureThreshold, DefaultCameraBreakerCooldown, time.Now),
+		lastGood:          newVerdictStaleCache(DefaultStaleFallbackWindow, time.Now),
+		cadenceStepsToMax: 10,
+		cadence:           make(map[string]cadenceState),
+		corridorIDs:       make(map[string]bool),
+		nowFn:             time.Now,
 	}
+	if registry != nil {
+		registry.SetOnTouch(s.ResetCameraCadence)
+	}
+	return s
 }
 
 // SetCameraBreakerClock injects the clock used by per-camera breaker cooldowns.
@@ -363,6 +399,116 @@ func (s *Scheduler) SetDispatchDelay(d time.Duration) {
 	s.dispatchDelay = d
 }
 
+// SetAdaptiveCadence enables per-camera polling backoff during sustained CLEAR
+// windows (Issue #593). Non-corridor cameras back off linearly from s.interval
+// up to maxBackoff over stepsToMax consecutive CLEAR verdicts. Passing
+// maxBackoff <= s.interval disables adaptive backoff.
+func (s *Scheduler) SetAdaptiveCadence(maxBackoff time.Duration, stepsToMax int) {
+	s.cadenceMu.Lock()
+	defer s.cadenceMu.Unlock()
+	s.cadenceMaxBackoff = maxBackoff
+	if stepsToMax <= 0 {
+		stepsToMax = 10
+	}
+	s.cadenceStepsToMax = stepsToMax
+}
+
+// SetCorridorCameras marks the given camera IDs as priority corridor cameras
+// that must remain on the base polling interval regardless of CLEAR streaks.
+func (s *Scheduler) SetCorridorCameras(ids []string) {
+	s.cadenceMu.Lock()
+	defer s.cadenceMu.Unlock()
+	m := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if id != "" {
+			m[id] = true
+		}
+	}
+	s.corridorIDs = m
+}
+
+// now returns the scheduler clock, defaulting to wall time when a Scheduler
+// was built without NewScheduler (mostly zero-value test fixtures).
+func (s *Scheduler) now() time.Time {
+	s.cadenceMu.Lock()
+	fn := s.nowFn
+	s.cadenceMu.Unlock()
+	if fn == nil {
+		return time.Now()
+	}
+	return fn()
+}
+
+// SetClock overrides the clock used for adaptive cadence scheduling (for tests).
+func (s *Scheduler) SetClock(fn func() time.Time) {
+	s.cadenceMu.Lock()
+	defer s.cadenceMu.Unlock()
+	if fn == nil {
+		s.nowFn = time.Now
+		return
+	}
+	s.nowFn = fn
+}
+
+// ResetCameraCadence immediately clears adaptive backoff for camID so it is
+// analysed on the very next cycle (e.g. when a viewer touches the camera).
+func (s *Scheduler) ResetCameraCadence(camID string) {
+	s.cadenceMu.Lock()
+	defer s.cadenceMu.Unlock()
+	delete(s.cadence, camID)
+}
+
+// ResetAllCadence clears adaptive backoff for all cameras (e.g. on rain/tide
+// triggers).
+func (s *Scheduler) ResetAllCadence() {
+	s.cadenceMu.Lock()
+	defer s.cadenceMu.Unlock()
+	clear(s.cadence)
+}
+
+func (s *Scheduler) isCameraDue(cam Camera, now time.Time) bool {
+	s.cadenceMu.Lock()
+	defer s.cadenceMu.Unlock()
+	if s.cadenceMaxBackoff <= s.interval {
+		return true
+	}
+	if cam.IsCorridor || s.corridorIDs[cam.ID] {
+		return true
+	}
+	st, ok := s.cadence[cam.ID]
+	if !ok || st.nextAnalyzeAt.IsZero() {
+		return true
+	}
+	return !now.Before(st.nextAnalyzeAt)
+}
+
+func (s *Scheduler) recordCadenceOutcome(cam Camera, v Verdict, now time.Time) {
+	s.cadenceMu.Lock()
+	defer s.cadenceMu.Unlock()
+	if s.cadenceMaxBackoff <= s.interval {
+		return
+	}
+	if cam.IsCorridor || s.corridorIDs[cam.ID] {
+		return
+	}
+	isClear := v.Severity == SeverityClear &&
+		(v.FloodSeverity == "" || v.FloodSeverity == SeverityDry) &&
+		!v.Stale
+	if !isClear {
+		delete(s.cadence, cam.ID)
+		return
+	}
+	st := s.cadence[cam.ID]
+	st.consecutiveClear++
+	step := st.consecutiveClear
+	if step > s.cadenceStepsToMax {
+		step = s.cadenceStepsToMax
+	}
+	delay := s.interval + (s.cadenceMaxBackoff-s.interval)*time.Duration(step)/time.Duration(s.cadenceStepsToMax)
+	st.nextAnalyzeAt = now.Add(delay)
+	s.cadence[cam.ID] = st
+}
+
 // Watchdog returns the attached operational alert watchdog, or nil.
 func (s *Scheduler) Watchdog() *Watchdog {
 	return s.watchdog
@@ -412,12 +558,19 @@ func (s *Scheduler) runOnce(ctx context.Context) {
 		s.watchdog.SetHotSet(ids)
 	}
 
+	now := s.now()
+	dueCameras := make([]Camera, 0, len(cameras))
+	for _, cam := range cameras {
+		if s.isCameraDue(cam, now) {
+			dueCameras = append(dueCameras, cam)
+		}
+	}
 	cycleStarted := time.Now()
 	sem := make(chan struct{}, s.maxParallel)
 	var wg sync.WaitGroup
 	var analyzed, degraded, breakerSkipped, staleFallbacks, unknownFallbacks int64
 
-	for idx, cam := range cameras {
+	for idx, cam := range dueCameras {
 		if s.dispatchDelay > 0 && idx > 0 {
 			select {
 			case <-ctx.Done():
@@ -531,6 +684,7 @@ func (s *Scheduler) runOnce(ctx context.Context) {
 			if s.watchdog != nil {
 				s.watchdog.ObserveCameraSuccess(cam.ID)
 			}
+			s.recordCadenceOutcome(cam, verdict, s.now())
 
 			if verdict.ObservedAt.IsZero() {
 				verdict.ObservedAt = time.Now()
