@@ -243,8 +243,8 @@ func (h *Handler) GetFloodStatus(c *gin.Context) {
 }
 
 // GetHotsetStatus godoc
-// @Summary Get latest 50 Hot Set traffic status and Saturation Index
-// @Description Returns cached traffic severity, saturation index, and PCU counts for the 50 Hot Set priority arterial cameras with sub-5ms latency.
+// @Summary Get latest Hot Set traffic status
+// @Description Returns cached traffic severity and confidence for the Hot Set priority arterial cameras with sub-5ms latency.
 // @Tags Cameras, Traffic
 // @Produce json
 // @Success 200 {object} hotset.HotsetStatusResponse
@@ -293,7 +293,7 @@ func (h *Handler) GetHotsetStatus(c *gin.Context) {
 
 // GetHistoryCoverage godoc
 // @Summary      Get Hot Set time-series data accumulation and bin coverage
-// @Description  Reports observation bounds, 10m bin counts, coverage ratio, longest gap, and per-horizon prediction eligibility across a trailing window (default 72h).
+// @Description  Reports observation bounds, 10m bin counts, coverage ratio, longest gap, and total observations across a trailing window (default 72h).
 // @Tags         Traffic
 // @Produce      json
 // @Param        camera_id query string false "Camera ID (empty for aggregate across all cameras)"

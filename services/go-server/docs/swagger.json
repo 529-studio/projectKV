@@ -1209,7 +1209,7 @@
         },
         "/api/v1/cameras/hotset/status": {
             "get": {
-                "description": "Returns cached traffic severity, saturation index, and PCU counts for the 50 Hot Set priority arterial cameras with sub-5ms latency.",
+                "description": "Returns cached traffic severity and confidence for the Hot Set priority arterial cameras with sub-5ms latency.",
                 "produces": [
                     "application/json"
                 ],
@@ -1217,7 +1217,7 @@
                     "Cameras",
                     "Traffic"
                 ],
-                "summary": "Get latest 50 Hot Set traffic status and Saturation Index",
+                "summary": "Get latest Hot Set traffic status",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -1286,7 +1286,7 @@
         },
         "/api/v1/hotset/history/coverage": {
             "get": {
-                "description": "Reports observation bounds, 10m bin counts, coverage ratio, longest gap, and per-horizon prediction eligibility across a trailing window (default 72h).",
+                "description": "Reports observation bounds, 10m bin counts, coverage ratio, longest gap, and total observations across a trailing window (default 72h).",
                 "produces": [
                     "application/json"
                 ],
