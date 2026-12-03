@@ -91,9 +91,8 @@ hcm-traffic-cameras/
 │   │       ├── store/                 # SQLite (pure Go, no cgo) — subscriptions, dedupe, verdicts
 │   │       └── tilecache/             # Offline/local map tile proxy and caching
 │   │
-│   └── cv-engine/                     # [ML PLANE — Python] Model inference on inference worker
-│       ├── models/                    # YOLO / ONNX / OpenVINO IR FP16 weights
-│       └── api.py                     # Multi-threaded OpenVINO detection endpoint (:8000)
+│   └── cv-engine/                     # [ML PLANE — Python] ONNX Runtime CPU inference worker
+│       └── server.py                  # /predict v2; test_server.py and Dockerfile pin the contract
 │
 ├── tools/
 │   ├── harvester/                     # [HARVESTER] 24/7 autonomous soak & frame capture daemon
