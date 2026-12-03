@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"mime/multipart"
 	"net"
 	"net/http"
 	"strings"
@@ -51,139 +50,23 @@ type cvRejectPayload struct {
 }
 
 type cachedFrameEntry struct {
-	hash        [32]byte
-	regionCount int
-	skips       int
-	verdict     hotset.Verdict
+	hash    [32]byte
+	skips   int
+	verdict hotset.Verdict
 }
 
-// cvPredictRegion represents per-direction inference metrics returned by cv-engine (ADR-012 D1).
-type cvPredictRegion struct {
-	RegionID         string        `json:"region_id"`
-	Direction        string        `json:"direction"`
-	CapacityShare    float64       `json:"capacity_share"`
-	VehicleCounts    VehicleCounts `json:"vehicle_counts"`
-	VehiclesDetected int           `json:"vehicles_detected"`
-	WaterRatio       float64       `json:"water_ratio"`
-}
-
-// cvPredictResponse is the JSON payload returned by POST /predict when the
-// OpenVINO model is loaded and inference succeeds.
+// cvPredictResponse is the JSON payload returned by POST /predict v2.
 type cvPredictResponse struct {
-	TrafficSeverity  string        `json:"traffic_severity"`
-	FloodSeverity    string        `json:"flood_severity,omitempty"`
-	Confidence       float64       `json:"confidence"`
-	VehiclesDetected int           `json:"vehicles_detected"`
-	VehicleCounts    VehicleCounts `json:"vehicle_counts,omitempty"`
-	LatencyMs        float64       `json:"latency_ms"`
-	Model            string        `json:"model"`
+	SchemaVersion   int     `json:"schema_version"`
+	Status          string  `json:"status"`
+	TrafficSeverity string  `json:"traffic_severity"`
+	Confidence      float64 `json:"confidence"`
 	// Source is present only on standby responses; non-empty means no-model.
-	Source  string            `json:"source"`
-	Mode    string            `json:"mode"`
-	Regions []cvPredictRegion `json:"regions,omitempty"`
-
-	// Physical hazard layer (Issue #401, spec §5.1/§5.3). Every field is optional:
-	// an image from before #401 omits them, and `DepthEstimatedCm` is the only
-	// legacy key the rolling-deploy fallback may read. Pointers keep "absent"
-	// distinguishable from a measured 0.0 (AC13).
-	DepthEstimatedCm     *float64 `json:"depth_estimated_cm"`
-	FloodDepthCm         *float64 `json:"flood_depth_cm"`
-	FloodHazardLevel     *int     `json:"flood_hazard_level"`
-	FloodHazardBasis     string   `json:"flood_hazard_basis"`
-	FloodDepthConfidence string   `json:"flood_depth_confidence"`
-	// cv-engine publishes `calibration_ref`; the API key is `flood_calibration_ref`
-	// (§5.2), so this decode tag and the hotset field deliberately differ.
-	CalibrationRef string `json:"calibration_ref"`
-}
-
-// Hazard basis and confidence vocabularies published by cv-engine (spec §5.1).
-// The Go layer never invents a value outside these literals.
-const (
-	hazardBasisDepthMeasured = "DEPTH_MEASURED"
-
-	hazardDepthConfidenceInferred = "INFERRED"
-)
-
-// Hazard bands in centimetres (spec §2.3). 20.0 is inclusive into level 3 because
-// the exhaust outlet sits at the waterline; the values are classified unrounded.
-const (
-	hazardLevelTwoMinCm   = 10.0
-	hazardLevelThreeMinCm = 20.0
-)
-
-// hazardLevelFromDepthCm derives a level from a centimetre depth. It exists only
-// for the rolling-deploy fallback described in spec §5.3: when cv-engine reports
-// `depth_estimated_cm` but not the hazard block.
-func hazardLevelFromDepthCm(depthCm float64) int {
-	switch {
-	case depthCm < hazardLevelTwoMinCm:
-		return 1
-	case depthCm < hazardLevelThreeMinCm:
-		return 2
-	default:
-		return 3
-	}
-}
-
-// resolveHazardFields applies the §5.3 pass-through contract.
-//
-//   - A published level is carried verbatim, with every companion field exactly
-//     as the engine sent it (no clamping, no re-classification).
-//   - Level absent, the whole hazard block absent, and `depth_estimated_cm` present
-//     (older cv-engine image during a rolling deploy) derives the level from that
-//     measured depth, labelled DEPTH_MEASURED/INFERRED so the UI can tell it from a
-//     measured level.
-//   - Both absent (VLM, mock, unknownVerdict) yields nil pointers and empty
-//     strings, keeping the legacy flood badge rendering (AC14).
-//   - A current cv-engine image that explicitly declines to measure (level null with
-//     basis `NONE` and confidence `UNMEASURED`) is carried verbatim: nil stays nil.
-//
-// `water_ratio` is never an input: without a calibrated scale it is an area
-// ratio, not a depth, and deriving a level from it is the defect being fixed.
-func resolveHazardFields(
-	resp *cvPredictResponse,
-) (depthCm *float64, level *int, basis, confidence, calibrationRef string) {
-	level = resp.FloodHazardLevel
-	depthCm = resp.FloodDepthCm
-	basis = resp.FloodHazardBasis
-	confidence = resp.FloodDepthConfidence
-	calibrationRef = resp.CalibrationRef
-
-	if level == nil && resp.DepthEstimatedCm != nil && hazardBlockAbsent(resp) {
-		derived := hazardLevelFromDepthCm(*resp.DepthEstimatedCm)
-		level = &derived
-		verbatimDepth := *resp.DepthEstimatedCm
-		depthCm = &verbatimDepth
-		basis = hazardBasisDepthMeasured
-		confidence = hazardDepthConfidenceInferred
-	}
-	return depthCm, level, basis, confidence, calibrationRef
-}
-
-// hazardBlockAbsent reports whether resp carries no §5.1 hazard block at all.
-//
-// The rolling-deploy fallback exists for one situation only: a cv-engine image that
-// predates the hazard contract and therefore sends `depth_estimated_cm` without any
-// of the companion keys. A current image always publishes the block, so a level of
-// null together with a published basis, confidence and calibration reference is an
-// explicit "not measured" verdict (an avoidance frame or a frame with no reference
-// object) and must be preserved as nil. Deriving a level there would turn the
-// engine's deliberate silence into a fabricated 0 cm reading (AC10/AC13).
-func hazardBlockAbsent(resp *cvPredictResponse) bool {
-	return resp.FloodHazardBasis == "" &&
-		resp.FloodDepthConfidence == "" &&
-		resp.CalibrationRef == ""
+	Source string `json:"source"`
 }
 
 // CVEngineOption configures an optional parameter for CVEngineAnalyzer.
 type CVEngineOption func(*CVEngineAnalyzer)
-
-// WithPCUCalculator configures a custom PCUCalculator on CVEngineAnalyzer.
-func WithPCUCalculator(calc *PCUCalculator) CVEngineOption {
-	return func(a *CVEngineAnalyzer) {
-		a.calculator = calc
-	}
-}
 
 // WithPredictRetry overrides the retry policy used when POST /predict fails at
 // the transport layer (connection refused, reset, timeout). Non-positive values
@@ -213,7 +96,7 @@ func WithFrameDedup(maxSkips int) CVEngineOption {
 	}
 }
 
-// CVEngineAnalyzer calls the self-hosted OpenVINO cv-engine microservice at
+// CVEngineAnalyzer calls the self-hosted ONNX Runtime cv-engine microservice at
 // url (CV_ENGINE_URL). It implements hotset.Analyzer.
 //
 // Protocol:
@@ -222,11 +105,10 @@ func WithFrameDedup(maxSkips int) CVEngineOption {
 //  3. HTTP 503 with source=="standby_dummy" / reason=="no_model" → error (no model loaded);
 //     HTTP 429 or 503 with reason=="queue_timeout" → EngineShedError (overloaded).
 //  4. Non-200 → error.
-//  5. 200 → parse JSON → calculate PCU Saturation Index → hotset.Verdict{Source: "onnx"}.
+//  5. 200 → parse the v2 contract → hotset.Verdict{Source: "onnx"}.
 type CVEngineAnalyzer struct {
 	url           string
 	client        *http.Client
-	calculator    *PCUCalculator
 	attempts      int
 	backoff       time.Duration
 	maxFrameSkips int
@@ -239,8 +121,7 @@ type CVEngineAnalyzer struct {
 var _ hotset.Analyzer = (*CVEngineAnalyzer)(nil)
 
 // NewCVEngineAnalyzer constructs a CVEngineAnalyzer pointing at url.
-// If client is nil, SharedClient is used. If WithPCUCalculator is omitted,
-// a default PCUCalculator with baseline weights (ADR-004 §9 D15) is initialized.
+// If client is nil, SharedClient is used.
 func NewCVEngineAnalyzer(url string, client *http.Client, opts ...CVEngineOption) *CVEngineAnalyzer {
 	if client == nil {
 		client = SharedClient
@@ -248,7 +129,6 @@ func NewCVEngineAnalyzer(url string, client *http.Client, opts ...CVEngineOption
 	a := &CVEngineAnalyzer{
 		url:           url,
 		client:        client,
-		calculator:    NewPCUCalculator(DefaultPCUConfig()),
 		attempts:      defaultPredictAttempts,
 		backoff:       defaultPredictBackoff,
 		maxFrameSkips: defaultMaxFrameSkips,
@@ -272,8 +152,8 @@ func (a *CVEngineAnalyzer) FrameDedupSkips() uint64 {
 // Health statuses reported by CVEngineAnalyzer.ProbeHealth. They describe the
 // cv-engine process itself, never a camera feed (see FeedError for that).
 const (
-	// CVEngineStatusHealthy means the engine answered 200 and has an OpenVINO
-	// model loaded, so POST /predict can serve real inference.
+	// CVEngineStatusHealthy means the engine answered 200 with a model loaded,
+	// so POST /predict can serve real inference.
 	CVEngineStatusHealthy = "healthy"
 	// CVEngineStatusDegraded means the engine answered 200 but reports
 	// model_loaded=false: it is up in standby mode and cannot serve inference.
@@ -303,9 +183,8 @@ type CVEngineHealth struct {
 	// Service is the service name reported by /health, defaulting to
 	// "cv-engine" when the payload omits it.
 	Service string `json:"service"`
-	// OpenVINOAvailable reports whether the engine can access its OpenVINO
-	// runtime.
-	OpenVINOAvailable bool `json:"openvino_available"`
+	// Backend is the inference runtime reported by the engine (e.g. "ort").
+	Backend string `json:"backend"`
 	// ModelLoaded reports whether an inference model is loaded. False means
 	// the engine is running in standby.
 	ModelLoaded bool `json:"model_loaded"`
@@ -322,10 +201,10 @@ type CVEngineHealth struct {
 // cvHealthResponse is the subset of the cv-engine GET /health payload the API
 // consumes. Unknown keys are ignored so the engine may add diagnostics freely.
 type cvHealthResponse struct {
-	Service           string `json:"service"`
-	OpenVINOAvailable bool   `json:"openvino_available"`
-	ModelLoaded       bool   `json:"model_loaded"`
-	Error             string `json:"error,omitempty"`
+	Service     string `json:"service"`
+	Backend     string `json:"backend"`
+	ModelLoaded bool   `json:"model_loaded"`
+	Error       string `json:"error,omitempty"`
 }
 
 // ProbeHealth performs GET url+"/health" and maps the response onto
@@ -370,7 +249,7 @@ func (a *CVEngineAnalyzer) ProbeHealth(ctx context.Context) (CVEngineHealth, err
 	if payload.Service != "" {
 		health.Service = payload.Service
 	}
-	health.OpenVINOAvailable = payload.OpenVINOAvailable
+	health.Backend = payload.Backend
 	health.ModelLoaded = payload.ModelLoaded
 	health.Error = payload.Error
 
@@ -403,39 +282,6 @@ func unknownVerdict(camID string) hotset.Verdict {
 		Timestamp:     now,
 		ObservedAt:    now,
 	}
-}
-
-// buildMultipartBody constructs a multipart/form-data payload containing the
-// frame image bytes and directional roadway regions metadata (ADR-012 D1).
-func buildMultipartBody(jpeg []byte, regions []hotset.RoadwayRegion) ([]byte, string, error) {
-	var b bytes.Buffer
-	w := multipart.NewWriter(&b)
-
-	part, err := w.CreateFormFile("frame", "frame.jpg")
-	if err != nil {
-		return nil, "", fmt.Errorf("create frame form file: %w", err)
-	}
-	if _, err := part.Write(jpeg); err != nil {
-		return nil, "", fmt.Errorf("write frame bytes: %w", err)
-	}
-
-	metaJSON, err := json.Marshal(map[string]any{"regions": regions})
-	if err != nil {
-		return nil, "", fmt.Errorf("marshal regions metadata: %w", err)
-	}
-	metaPart, err := w.CreateFormField("meta")
-	if err != nil {
-		return nil, "", fmt.Errorf("create meta form field: %w", err)
-	}
-	if _, err := metaPart.Write(metaJSON); err != nil {
-		return nil, "", fmt.Errorf("write meta bytes: %w", err)
-	}
-
-	if err := w.Close(); err != nil {
-		return nil, "", fmt.Errorf("close multipart writer: %w", err)
-	}
-
-	return b.Bytes(), w.FormDataContentType(), nil
 }
 
 // FeedError marks a failure that originated in the camera feed (fetching or
@@ -487,9 +333,8 @@ func newFeedError(camID, snapshotURL string, err error) *FeedError {
 }
 
 // Analyze fetches the camera snapshot via cam.SnapshotURL, then POSTs the
-// frame bytes to the cv-engine /predict endpoint and maps the response to
-// a hotset.Verdict. When cam has registered directional regions, it forwards
-// them via multipart metadata and pins overall severity to the worst direction.
+// frame bytes to the cv-engine /predict endpoint and maps the v2 response to
+// a hotset.Verdict.
 //
 // Every failure while obtaining the frame is returned as a *FeedError; failures
 // from /predict are plain errors, so a caller can distinguish a broken camera
@@ -530,7 +375,7 @@ func (a *CVEngineAnalyzer) Analyze(ctx context.Context, cam hotset.Camera) (hots
 		frameHash = sha256.Sum256(jpegBytes)
 		a.frameCacheMu.Lock()
 		entry, ok := a.frameCache[cam.ID]
-		if ok && entry.hash == frameHash && entry.regionCount == len(cam.Regions) && entry.skips < a.maxFrameSkips {
+		if ok && entry.hash == frameHash && entry.skips < a.maxFrameSkips {
 			firstSkip := entry.skips == 0
 			entry.skips++
 			a.frameCache[cam.ID] = entry
@@ -551,21 +396,9 @@ func (a *CVEngineAnalyzer) Analyze(ctx context.Context, cam hotset.Camera) (hots
 		a.frameCacheMu.Unlock()
 	}
 
-	// Step 2: POST bytes to /predict. If cam carries directional regions, send
-	// multipart metadata; otherwise keep legacy application/octet-stream body.
+	// Step 2: POST the raw JPEG bytes to /predict.
 	predictURL := a.url + "/predict"
-	var predResp *http.Response
-	if len(cam.Regions) > 0 {
-		var mpBody []byte
-		var contentType string
-		mpBody, contentType, err = buildMultipartBody(jpegBytes, cam.Regions)
-		if err != nil {
-			return unknownVerdict(cam.ID), err
-		}
-		predResp, err = a.postPredict(ctx, predictURL, mpBody, contentType, cam.ID)
-	} else {
-		predResp, err = a.postPredict(ctx, predictURL, jpegBytes, "application/octet-stream", cam.ID)
-	}
+	predResp, err := a.postPredict(ctx, predictURL, jpegBytes, cam.ID)
 	if err != nil {
 		return unknownVerdict(cam.ID), err
 	}
@@ -606,7 +439,7 @@ func (a *CVEngineAnalyzer) Analyze(ctx context.Context, cam hotset.Camera) (hots
 		return unknownVerdict(cam.ID), fmt.Errorf("cv-engine /predict: status %d", predResp.StatusCode)
 	}
 
-	// Step 4: parse JSON verdict.
+	// Step 4: parse the v2 JSON verdict.
 	var resp cvPredictResponse
 	if err := json.NewDecoder(predResp.Body).Decode(&resp); err != nil {
 		return unknownVerdict(cam.ID), fmt.Errorf("cv-engine: decode predict response: %w", err)
@@ -616,109 +449,40 @@ func (a *CVEngineAnalyzer) Analyze(ctx context.Context, cam hotset.Camera) (hots
 	if resp.Source == "standby_dummy" {
 		return unknownVerdict(cam.ID), fmt.Errorf("cv-engine standby: source=standby_dummy, no model loaded")
 	}
-
-	// Step 5: Compute PCU-weighted Saturation Index severity.
-	severity := resp.TrafficSeverity
-	var pcuTotal float64
-	var saturationIndex float64
-	var directions []hotset.DirectionalVerdict
-
-	// Issue #608 P0 honesty guard: a frame with no detections is the absence of a
-	// measurement, not free-flowing traffic. The PCU calculator maps zero counts to
-	// CLEAR by construction, so letting it run here would overwrite the engine's
-	// explicit UNKNOWN and persist a fabricated CLEAR into the verdict store,
-	// history and SSE feed. Skip the calculator entirely and keep the engine verdict.
-	hasDetections := resp.VehiclesDetected > 0 || resp.VehicleCounts.Total() > 0
-
-	if hasDetections && len(resp.Regions) > 0 && a.calculator != nil {
-		dirInputs := make([]DirectionalInput, len(resp.Regions))
-		for i, r := range resp.Regions {
-			share := r.CapacityShare
-			if share <= 0 {
-				for _, cr := range cam.Regions {
-					if cr.RegionID == r.RegionID || cr.Direction == r.Direction {
-						share = cr.CapacityShare
-						break
-					}
-				}
-			}
-			dirInputs[i] = DirectionalInput{
-				RegionID:      r.RegionID,
-				Direction:     r.Direction,
-				CapacityShare: share,
-				Counts:        r.VehicleCounts,
-				WaterRatio:    r.WaterRatio,
-			}
-		}
-		dirOut := a.calculator.CalculateDirectional(cam.ID, cam.BaseCapacity, dirInputs)
-		if dirOut.WorstSeverity != "" {
-			severity = dirOut.WorstSeverity
-		}
-		saturationIndex = dirOut.WorstSI
-		pcuTotal = dirOut.TotalPCU
-		directions = dirOut.Directions
-	} else if hasDetections && a.calculator != nil {
-		if cam.BaseCapacity > 0 && a.calculator.GetBaseCapacity(cam.ID) == a.calculator.CapacityFloor() {
-			a.calculator.SetBaseCapacity(cam.ID, cam.BaseCapacity)
-		}
-		pcuSev, pcuTot, satIdx := a.calculator.Calculate(cam.ID, resp.VehicleCounts, resp.VehiclesDetected)
-		if pcuSev != "" {
-			severity = pcuSev
-		}
-		pcuTotal = pcuTot
-		saturationIndex = satIdx
+	if resp.SchemaVersion != 0 && resp.SchemaVersion != 2 {
+		return unknownVerdict(cam.ID), fmt.Errorf("cv-engine: unsupported predict schema_version %d", resp.SchemaVersion)
 	}
-
-	floodSev := resp.FloodSeverity
-	if floodSev == "" {
-		floodSev = hotset.SeverityUnknown
-	}
-
-	hazardDepthCm, hazardLevel, hazardBasis, hazardConfidence, hazardCalibrationRef := resolveHazardFields(&resp)
 
 	now := time.Now()
 	verdict := hotset.Verdict{
-		CameraID:             cam.ID,
-		Severity:             severity,
-		FloodSeverity:        floodSev,
-		Confidence:           resp.Confidence,
-		Source:               "onnx",
-		Timestamp:            now,
-		ObservedAt:           now,
-		RawFrame:             jpegBytes,
-		SaturationIndex:      saturationIndex,
-		PCUTotal:             pcuTotal,
-		Directions:           directions,
-		FloodDepthCm:         hazardDepthCm,
-		FloodHazardLevel:     hazardLevel,
-		FloodHazardBasis:     hazardBasis,
-		FloodDepthConfidence: hazardConfidence,
-		FloodCalibrationRef:  hazardCalibrationRef,
+		CameraID:      cam.ID,
+		Severity:      resp.TrafficSeverity,
+		FloodSeverity: hotset.SeverityUnknown,
+		Confidence:    resp.Confidence,
+		Source:        "onnx",
+		Timestamp:     now,
+		ObservedAt:    now,
+		RawFrame:      jpegBytes,
 	}
 	if a.maxFrameSkips > 0 && cam.ID != "" {
 		a.frameCacheMu.Lock()
 		a.frameCache[cam.ID] = cachedFrameEntry{
-			hash:        frameHash,
-			regionCount: len(cam.Regions),
-			skips:       0,
-			verdict:     verdict,
+			hash:    frameHash,
+			skips:   0,
+			verdict: verdict,
 		}
 		a.frameCacheMu.Unlock()
 	}
 	return verdict, nil
 }
 
-// postPredict sends body to the predict endpoint with contentType, retrying
-// only transport-level failures with linear backoff. `cameraID` travels as
-// X-Camera-ID so cv-engine can apply that camera's operator calibration
-// (spec §2.2); an empty id simply falls back to the raw scale.
-func (a *CVEngineAnalyzer) postPredict(ctx context.Context, url string, body []byte, contentType, cameraID string) (*http.Response, error) {
+// postPredict sends the JPEG body to the predict endpoint with
+// application/octet-stream, retrying only transport-level failures with linear
+// backoff. `cameraID` travels as X-Camera-ID for engine-side correlation.
+func (a *CVEngineAnalyzer) postPredict(ctx context.Context, url string, body []byte, cameraID string) (*http.Response, error) {
 	attempts := a.attempts
 	if attempts < 1 {
 		attempts = 1
-	}
-	if contentType == "" {
-		contentType = "application/octet-stream"
 	}
 
 	var lastErr error
@@ -727,7 +491,7 @@ func (a *CVEngineAnalyzer) postPredict(ctx context.Context, url string, body []b
 		if err != nil {
 			return nil, fmt.Errorf("cv-engine: build predict request: %w", err)
 		}
-		req.Header.Set("Content-Type", contentType)
+		req.Header.Set("Content-Type", "application/octet-stream")
 		if cameraID != "" {
 			req.Header.Set("X-Camera-ID", cameraID)
 		}

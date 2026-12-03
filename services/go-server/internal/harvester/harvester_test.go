@@ -95,8 +95,7 @@ func (m *mockVisionPredictor) Predict(ctx context.Context, cam harvester.Camera,
 			Motorcycle: 10,
 			Car:        5,
 		},
-		SaturationIndex: 0.25,
-		LatencyMs:       20.0,
+		LatencyMs: 20.0,
 	}, nil
 }
 
@@ -357,25 +356,34 @@ func TestDetermineWaterlineDepth(t *testing.T) {
 }
 
 func TestDetermineTrafficSeverity(t *testing.T) {
-	t.Run("Saturation Index fallbacks", func(t *testing.T) {
-		sev, qr := harvester.DetermineTrafficSeverity(&harvester.PredictionResult{SaturationIndex: 0.20})
-		if sev != "CLEAR" || qr != "free_flow" {
-			t.Errorf("expected CLEAR/free_flow, got %s/%s", sev, qr)
+	t.Run("engine label is authoritative", func(t *testing.T) {
+		cases := []struct {
+			label   string
+			wantSev string
+			wantQR  string
+		}{
+			{label: "CLEAR", wantSev: "CLEAR", wantQR: "free_flow"},
+			{label: "MODERATE", wantSev: "MODERATE", wantQR: "free_flow"},
+			{label: "HEAVY", wantSev: "HEAVY", wantQR: "bottleneck"},
+			{label: "CONGESTED", wantSev: "CONGESTED", wantQR: "bottleneck"},
+			{label: "UNKNOWN", wantSev: "UNKNOWN", wantQR: "unknown"},
 		}
-
-		sev, qr = harvester.DetermineTrafficSeverity(&harvester.PredictionResult{SaturationIndex: 0.45})
-		if sev != "MODERATE" || qr != "free_flow" {
-			t.Errorf("expected MODERATE/free_flow, got %s/%s", sev, qr)
+		for _, tc := range cases {
+			sev, qr := harvester.DetermineTrafficSeverity(&harvester.PredictionResult{TrafficSeverity: tc.label})
+			if sev != tc.wantSev || qr != tc.wantQR {
+				t.Errorf("label %q: got %s/%s, want %s/%s", tc.label, sev, qr, tc.wantSev, tc.wantQR)
+			}
 		}
+	})
 
-		sev, qr = harvester.DetermineTrafficSeverity(&harvester.PredictionResult{SaturationIndex: 0.70})
-		if sev != "HEAVY" || qr != "bottleneck" {
-			t.Errorf("expected HEAVY/bottleneck, got %s/%s", sev, qr)
+	t.Run("missing label is UNKNOWN", func(t *testing.T) {
+		sev, qr := harvester.DetermineTrafficSeverity(&harvester.PredictionResult{})
+		if sev != "UNKNOWN" || qr != "unknown" {
+			t.Errorf("expected UNKNOWN/unknown, got %s/%s", sev, qr)
 		}
-
-		sev, qr = harvester.DetermineTrafficSeverity(&harvester.PredictionResult{SaturationIndex: 0.90})
-		if sev != "CONGESTED" || qr != "bottleneck" {
-			t.Errorf("expected CONGESTED/bottleneck, got %s/%s", sev, qr)
+		sev, qr = harvester.DetermineTrafficSeverity(nil)
+		if sev != "UNKNOWN" || qr != "unknown" {
+			t.Errorf("nil result: expected UNKNOWN/unknown, got %s/%s", sev, qr)
 		}
 	})
 }

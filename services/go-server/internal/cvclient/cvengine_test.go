@@ -91,33 +91,11 @@ func TestCVEngineAnalyzer_Analyze_Success(t *testing.T) {
 	}
 }
 
-func TestCVEngineAnalyzer_Analyze_PCUCalculation(t *testing.T) {
-	// 20 motorcycles * 0.3 = 6.0 PCU. With default floor 15.0, SI = 6.0 / 15.0 = 0.40 -> MODERATE.
-	// Even if server sends raw traffic_severity="CLEAR", Go PCU business logic re-maps to MODERATE.
-	predictBody := `{"traffic_severity":"CLEAR","confidence":0.92,"vehicles_detected":20,"vehicle_counts":{"motorcycle":20,"car":0,"bus":0,"truck":0,"container":0}}`
-	srv, analyzer := makeCVEngineTestServer(t, http.StatusOK, http.StatusOK, predictBody)
-
-	cam := hotset.Camera{
-		ID:          "cam-pcu-test",
-		SnapshotURL: srv.URL + "/snapshot/cam-pcu-test.jpg",
-	}
-
-	v, err := analyzer.Analyze(context.Background(), cam)
-	if err != nil {
-		t.Fatalf("expected no error, got: %v", err)
-	}
-	if v.Severity != hotset.SeverityModerate {
-		t.Errorf("expected PCU re-mapped severity MODERATE, got %q", v.Severity)
-	}
-}
-
-// Issue #608 P0: the engine reports zero detections as UNKNOWN/0.0. The PCU
-// calculator must not remap that to CLEAR, or a blind frame is published as
-// free-flowing traffic and recorded in verdict history as a real observation.
+// Issue #608: the engine's severity label is authoritative. A blind frame must
+// stay UNKNOWN with zero confidence and must never be remapped to CLEAR.
 func TestCVEngineAnalyzer_Analyze_ZeroDetectionsKeepsUnknown(t *testing.T) {
-	predictBody := `{"traffic_severity":"UNKNOWN","confidence":0.0,"vehicles_detected":0,"vehicle_counts":{"motorcycle":0,"car":0,"bus":0,"truck":0,"container":0}}`
+	predictBody := `{"schema_version":2,"traffic_severity":"UNKNOWN","confidence":0.0,"vehicles_detected":0,"vehicle_counts":{"motorcycle":0,"car":0,"bus":0,"truck":0}}`
 	srv, analyzer := makeCVEngineTestServer(t, http.StatusOK, http.StatusOK, predictBody)
-	analyzer.calculator = NewPCUCalculator(PCUConfig{})
 
 	cam := hotset.Camera{
 		ID:          "cam-zero-det",
@@ -133,9 +111,6 @@ func TestCVEngineAnalyzer_Analyze_ZeroDetectionsKeepsUnknown(t *testing.T) {
 	}
 	if v.Confidence != 0.0 {
 		t.Errorf("expected confidence 0.0 for zero detections, got %f", v.Confidence)
-	}
-	if v.PCUTotal != 0 || v.SaturationIndex != 0 {
-		t.Errorf("expected no PCU series for zero detections, got pcu=%f si=%f", v.PCUTotal, v.SaturationIndex)
 	}
 }
 
@@ -374,8 +349,8 @@ func newCVHealthServer(t *testing.T, status int, body string) (*httptest.Server,
 // TestCVEngineAnalyzer_ProbeHealth_Healthy covers the 200 + model_loaded=true
 // case: the engine can serve real inference.
 func TestCVEngineAnalyzer_ProbeHealth_Healthy(t *testing.T) {
-	const body = `{"status":"ok","service":"cv-engine","openvino_available":true,` +
-		`"model_loaded":true,"device":"CPU","model":"yolov8n_openvino_320"}`
+	const body = `{"status":"ok","service":"cv-engine","backend":"ort",` +
+		`"model_loaded":true,"model":"yolov8n_640"}`
 	srv, paths := newCVHealthServer(t, http.StatusOK, body)
 	analyzer := NewCVEngineAnalyzer(srv.URL, srv.Client())
 
@@ -393,8 +368,8 @@ func TestCVEngineAnalyzer_ProbeHealth_Healthy(t *testing.T) {
 	if h.Service != "cv-engine" {
 		t.Errorf("expected service %q, got %q", "cv-engine", h.Service)
 	}
-	if !h.OpenVINOAvailable {
-		t.Error("expected openvino_available=true to be reported")
+	if h.Backend != "ort" {
+		t.Errorf("expected backend %q, got %q", "ort", h.Backend)
 	}
 	if !h.ModelLoaded {
 		t.Error("expected model_loaded=true to be reported")
@@ -416,7 +391,7 @@ func TestCVEngineAnalyzer_ProbeHealth_Healthy(t *testing.T) {
 // TestCVEngineAnalyzer_ProbeHealth_Degraded covers a reachable engine that is
 // up but has no model loaded: it must never be reported healthy.
 func TestCVEngineAnalyzer_ProbeHealth_Degraded(t *testing.T) {
-	const body = `{"status":"standby","service":"cv-engine","openvino_available":true,` +
+	const body = `{"status":"standby","service":"cv-engine","backend":"ort",` +
 		`"model_loaded":false,"mode":"standby_ready"}`
 	srv, _ := newCVHealthServer(t, http.StatusOK, body)
 	analyzer := NewCVEngineAnalyzer(srv.URL, srv.Client())
@@ -431,8 +406,8 @@ func TestCVEngineAnalyzer_ProbeHealth_Degraded(t *testing.T) {
 	if h.ModelLoaded {
 		t.Error("expected model_loaded=false to be reported")
 	}
-	if !h.OpenVINOAvailable {
-		t.Error("expected openvino_available=true to still be reported")
+	if h.Backend != "ort" {
+		t.Error("expected backend=ort to still be reported")
 	}
 	if h.CheckedAt.IsZero() {
 		t.Error("expected non-zero CheckedAt")
@@ -668,24 +643,6 @@ func TestCVEngineAnalyzer_Analyze_PredictFailuresAreNotFeedErrors(t *testing.T) 
 // TestCVEngineAnalyzer_Analyze_DirectionalRegionsPredictFailureNoPanic ensures
 // that if predict fails on a camera with directional regions, the error is returned
 // without panicking on nil predResp (Issue #452 / shadowing bug regression).
-func TestCVEngineAnalyzer_Analyze_DirectionalRegionsPredictFailureNoPanic(t *testing.T) {
-	srv, analyzer := makeCVEngineTestServer(t, http.StatusOK, http.StatusInternalServerError, `{"error":"inference failed"}`)
-	cam := hotset.Camera{
-		ID:          "cam-directional-err",
-		SnapshotURL: srv.URL + "/snapshot/cam-directional-err.jpg",
-		Regions: []hotset.RoadwayRegion{
-			{RegionID: "r1", Direction: "EB", CapacityShare: 0.5},
-		},
-	}
-
-	verdict, err := analyzer.Analyze(context.Background(), cam)
-	if err == nil {
-		t.Fatal("expected an error when predict fails")
-	}
-	if verdict.Severity != hotset.SeverityUnknown {
-		t.Errorf("expected unknown severity on error, got %s", verdict.Severity)
-	}
-}
 
 func TestCVEngineAnalyzer_DistinguishesQueueTimeoutShedFromStandby(t *testing.T) {
 	cases := []struct {

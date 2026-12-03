@@ -43,8 +43,8 @@ type CVEngineHealth struct {
 	Configured bool `json:"configured"`
 	// Service is the service name reported by the engine's /health endpoint.
 	Service string `json:"service,omitempty"`
-	// OpenVINOAvailable reports whether the engine can access its runtime.
-	OpenVINOAvailable bool `json:"openvino_available"`
+	// Backend is the inference runtime reported by the engine (e.g. "ort").
+	Backend string `json:"backend"`
 	// ModelLoaded reports whether an inference model is loaded.
 	ModelLoaded bool `json:"model_loaded"`
 	// LatencyMs is the round-trip duration of the probe in milliseconds.

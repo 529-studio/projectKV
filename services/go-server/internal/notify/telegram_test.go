@@ -117,14 +117,11 @@ func TestTelegramChannel_Send_MockServer(t *testing.T) {
 }
 
 func TestFormatTelegramCorridorMessage_ZeroEmojiAndBilingual(t *testing.T) {
-	depth := 35.0
 	alert := CorridorAlert{
 		RoadKey:            "vo_van_kiet",
 		RoadName:           "Đại lộ Võ Văn Kiệt & Ký Con",
 		Passability:        "IMPASSABLE",
 		WorstFloodSeverity: "FLOODED_DEEP",
-		MaxDepthCm:         &depth,
-		PeakLocation:       "Cầu Rạch Chiếc",
 		EstimatedDelayMin:  25,
 		ObservedAt:         time.Date(2026, 11, 16, 10, 0, 0, 0, time.UTC),
 		RouteWebURL:        "https://warded.529studio.site/roads/vo_van_kiet",
@@ -150,8 +147,7 @@ func TestFormatTelegramCorridorMessage_ZeroEmojiAndBilingual(t *testing.T) {
 		"Tuyến đường / Corridor:",
 		"Đại lộ Võ Văn Kiệt &amp; Ký Con", // properly HTML escaped &
 		"Trạng thái / Passability:",
-		"[NGẬP SÂU - ÙN TẮC / IMPASSABLE]",
-		"35 cm tại Cầu Rạch Chiếc",
+		"[NGẬP SÂU - KHÔNG THỂ ĐI QUA / IMPASSABLE]",
 		"+25 phút / +25 mins",
 		"17:00 16/11/2026 (ICT)", // 10:00 UTC + 7 = 17:00 ICT
 		"<a href=\"https://warded.529studio.site/roads/vo_van_kiet\">",
@@ -190,12 +186,10 @@ func TestTelegramChannel_SendCorridor_MockServer(t *testing.T) {
 		WithBaseURL(server.URL),
 	)
 
-	depth := 22.0
 	alert := CorridorAlert{
 		RoadKey:     "mai_chi_tho",
 		RoadName:    "Đường Mai Chí Thọ",
 		Passability: "CAUTION",
-		MaxDepthCm:  &depth,
 	}
 
 	err := ch.SendCorridor(context.Background(), alert)
@@ -209,7 +203,7 @@ func TestTelegramChannel_SendCorridor_MockServer(t *testing.T) {
 	if receivedRequests[0].ChatID != "chat-corr-1" || receivedRequests[1].ChatID != "chat-corr-2" {
 		t.Errorf("unexpected recipients: %+v", receivedRequests)
 	}
-	if !strings.Contains(receivedRequests[0].Text, "Đường Mai Chí Thọ") || !strings.Contains(receivedRequests[0].Text, "22 cm") {
+	if !strings.Contains(receivedRequests[0].Text, "Đường Mai Chí Thọ") || !strings.Contains(receivedRequests[0].Text, "CẢNH BÁO / CAUTION") {
 		t.Errorf("unexpected message text:\n%s", receivedRequests[0].Text)
 	}
 }

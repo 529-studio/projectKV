@@ -233,18 +233,15 @@ func TestCorridorAlertIntegration_Rule10Scenarios(t *testing.T) {
 	}
 
 	// -------------------------------------------------------------------------
-	// Scenario 3: Trigger simulated high flood depth event (>20 cm) on corridor;
-	// verify alert message dispatches with correct peak depth (cm) and no emojis.
+	// Scenario 3: Trigger simulated deep-flood event on corridor; verify the
+	// alert dispatches with severity only and no emojis.
 	// -------------------------------------------------------------------------
 	t0 := time.Date(2026, 11, 16, 8, 0, 0, 0, time.UTC)
-	peakDepth := 35.0
 	hazardAlert1 := notify.BuildCorridorAlert(
 		"vo_van_kiet",
 		corridor.ArterialCorridors["vo_van_kiet"].DisplayName,
 		"IMPASSABLE",
 		"FLOODED_DEEP",
-		&peakDepth,
-		"Cầu Rạch Chiếc",
 		25,
 		t0,
 		"https://warded.529studio.site/roads/vo_van_kiet",
@@ -267,8 +264,7 @@ func TestCorridorAlertIntegration_Rule10Scenarios(t *testing.T) {
 	for _, expected := range []string{
 		"[CẢNH BÁO TUYẾN ĐƯỜNG / CORRIDOR HAZARD ALERT]",
 		"Đại lộ Võ Văn Kiệt",
-		"[NGẬP SÂU - ÙN TẮC / IMPASSABLE]",
-		"35 cm tại Cầu Rạch Chiếc",
+		"[NGẬP SÂU - KHÔNG THỂ ĐI QUA / IMPASSABLE]",
 		"+25 phút / +25 mins",
 		"https://warded.529studio.site/roads/vo_van_kiet",
 	} {
@@ -293,8 +289,6 @@ func TestCorridorAlertIntegration_Rule10Scenarios(t *testing.T) {
 		corridor.ArterialCorridors["vo_van_kiet"].DisplayName,
 		"IMPASSABLE",
 		"FLOODED_DEEP",
-		&peakDepth,
-		"Cầu Rạch Chiếc",
 		30,
 		t0.Add(2*time.Minute),
 		"https://warded.529studio.site/roads/vo_van_kiet",

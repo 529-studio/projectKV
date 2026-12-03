@@ -340,7 +340,6 @@ func TestRenderersHTMLEscaping(t *testing.T) {
 // TestAllRenderersAreEmojiFree walks every renderer once more through a single
 // table so a new renderer cannot be added without joining the guard.
 func TestAllRenderersAreEmojiFree(t *testing.T) {
-	d35 := 35.0
 	outputs := map[string]string{
 		"RenderWelcome":                      RenderWelcome(0, testBotUsername),
 		"RenderHelp":                         RenderHelp(defaultWebURL),
@@ -356,8 +355,8 @@ func TestAllRenderersAreEmojiFree(t *testing.T) {
 		"RenderSubUsage":                     RenderSubUsage(),
 		"RenderUnsubUsage":                   RenderUnsubUsage(),
 		"RenderUnsubscribed":                 RenderUnsubscribed(Target{Type: targetTypeCorridor, ID: "vo_van_kiet"}, "Đại lộ Võ Văn Kiệt"),
-		"RenderCorridorReport":               RenderCorridorReport("Đại lộ Võ Văn Kiệt", "IMPASSABLE", &d35, "https://warded.529studio.site/roads/vo_van_kiet"),
-		"RenderSubscribedWithCorridorStatus": RenderSubscribedWithCorridorStatus(Target{Type: targetTypeCorridor, ID: "vo_van_kiet"}, "Đại lộ Võ Văn Kiệt", "CAUTION", &d35, "https://warded.529studio.site/roads/vo_van_kiet"),
+		"RenderCorridorReport":               RenderCorridorReport("Đại lộ Võ Văn Kiệt", "IMPASSABLE", "https://warded.529studio.site/roads/vo_van_kiet"),
+		"RenderSubscribedWithCorridorStatus": RenderSubscribedWithCorridorStatus(Target{Type: targetTypeCorridor, ID: "vo_van_kiet"}, "Đại lộ Võ Văn Kiệt", "CAUTION", "https://warded.529studio.site/roads/vo_van_kiet"),
 	}
 	for name, out := range outputs {
 		if strings.TrimSpace(out) == "" {

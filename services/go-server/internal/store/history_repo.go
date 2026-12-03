@@ -9,23 +9,19 @@ import (
 )
 
 // VerdictHistory is one append-only Hot Set observation for a camera. It maps
-// 1-to-1 with a row in hotset_verdict_history. The store layer deliberately
-// carries plain values instead of importing hotset, preserving the modulith
-// dependency direction (internal/store is a leaf package).
+// 1-to-1 with a row in hotset_verdict_history_v2. The #608 P2 contract keeps
+// only the severity label, confidence, and provenance; PCU, saturation index,
+// direction, region, depth, and hazard are not part of the observation.
 type VerdictHistory struct {
-	CameraID        string
-	Direction       string // "a", "b", or "" for frame-wide (ADR-012 D1)
-	RegionID        string // runtime geometry polygon ID
-	PCUTotal        float64
-	SaturationIndex float64
-	Severity        string
-	Confidence      float64
-	Source          string
-	ObservedAt      time.Time
+	CameraID   string
+	Severity   string
+	Confidence float64
+	Source     string
+	ObservedAt time.Time
 }
 
-// VerdictHistoryRepo appends Hot Set verdicts to hotset_verdict_history using
-// hand-written SQL (no ORM, per docs/GO_BACKEND_ARCHITECTURE.md).
+// VerdictHistoryRepo appends Hot Set verdicts to hotset_verdict_history_v2
+// using hand-written SQL (no ORM, per docs/GO_BACKEND_ARCHITECTURE.md).
 type VerdictHistoryRepo struct {
 	db *sql.DB
 }
@@ -42,10 +38,7 @@ const TimestampFixedLayout = "2006-01-02T15:04:05.000000000Z"
 
 // Record inserts one observation. Duplicate (camera_id, observed_at) pairs are
 // ignored so a restart, a retried fan-out, or a pre-seed cannot inflate the
-// time series. Timestamps are bound as explicit RFC3339Nano UTC strings: the
-// modernc.org/sqlite driver otherwise persists time.Time through its Go
-// String() representation, which includes a monotonic-clock suffix and is not
-// portable to the Python feature extractor or to SQLite date functions.
+// time series. Timestamps are bound as explicit RFC3339Nano UTC strings.
 func (r *VerdictHistoryRepo) Record(ctx context.Context, h VerdictHistory) error {
 	if r == nil || r.db == nil {
 		return fmt.Errorf("verdict history repo db is nil")
@@ -62,16 +55,12 @@ func (r *VerdictHistoryRepo) Record(ctx context.Context, h VerdictHistory) error
 	}
 
 	query := fmt.Sprintf(`INSERT INTO %s
-		(camera_id, direction, region_id, pcu_total, saturation_index, severity, confidence, source, observed_at, recorded_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(camera_id, direction, observed_at) DO NOTHING`, TableHotsetVerdictHistory)
+		(camera_id, severity, confidence, source, observed_at, recorded_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT(camera_id, observed_at) DO NOTHING`, TableHotsetVerdictHistoryV2)
 
 	_, err := r.db.ExecContext(ctx, query,
 		h.CameraID,
-		h.Direction,
-		h.RegionID,
-		h.PCUTotal,
-		h.SaturationIndex,
 		h.Severity,
 		h.Confidence,
 		h.Source,
@@ -84,145 +73,25 @@ func (r *VerdictHistoryRepo) Record(ctx context.Context, h VerdictHistory) error
 	return nil
 }
 
-// GetRecentByCamera retrieves recent frame-wide observations for cameraID within window prior to now,
-// ordered descending by observed_at (newest first). If window <= 0, no lower time cutoff is applied.
-// If limit <= 0, limit defaults to 2000. If limit > 10000, limit is capped at 10000.
-func (r *VerdictHistoryRepo) GetRecentByCamera(ctx context.Context, cameraID string, window time.Duration, limit int) ([]VerdictHistory, error) {
-	return r.GetRecentByCameraBefore(ctx, cameraID, time.Now().UTC(), window, limit)
-}
-
-// GetRecentByCameraBefore retrieves recent frame-wide observations (direction = ”) for cameraID
-// observed at or before before. Preserves 100% backward compatibility for downstream time-series consumers.
-func (r *VerdictHistoryRepo) GetRecentByCameraBefore(ctx context.Context, cameraID string, before time.Time, window time.Duration, limit int) ([]VerdictHistory, error) {
-	return r.GetRecentByCameraAndDirection(ctx, cameraID, "", before, window, limit)
-}
-
-// GetRecentByCameraAndDirection retrieves observations for cameraID and direction observed at or before
-// before, within window prior to before. If direction is empty, frame-wide observations are returned.
-func (r *VerdictHistoryRepo) GetRecentByCameraAndDirection(ctx context.Context, cameraID string, direction string, before time.Time, window time.Duration, limit int) ([]VerdictHistory, error) {
-	if r == nil || r.db == nil {
-		return nil, fmt.Errorf("verdict history repo db is nil")
-	}
-	if cameraID == "" {
-		return nil, fmt.Errorf("verdict history camera id is empty")
-	}
-	if before.IsZero() {
-		before = time.Now().UTC()
-	}
-	if limit <= 0 {
-		limit = 2000
-	} else if limit > 10000 {
-		limit = 10000
-	}
-
-	var query string
-	var args []any
-
-	if window > 0 {
-		since := before.Add(-window)
-		query = fmt.Sprintf(`SELECT camera_id, direction, region_id, pcu_total, saturation_index, severity, confidence, source, observed_at
-			FROM %s
-			WHERE camera_id = ? AND direction = ? AND observed_at <= ? AND observed_at >= ? AND saturation_index IS NOT NULL
-			ORDER BY observed_at DESC
-			LIMIT ?`, TableHotsetVerdictHistory)
-		args = []any{
-			cameraID,
-			direction,
-			before.UTC().Format(TimestampFixedLayout),
-			since.UTC().Format(TimestampFixedLayout),
-			limit,
-		}
-	} else {
-		query = fmt.Sprintf(`SELECT camera_id, direction, region_id, pcu_total, saturation_index, severity, confidence, source, observed_at
-			FROM %s
-			WHERE camera_id = ? AND direction = ? AND observed_at <= ? AND saturation_index IS NOT NULL
-			ORDER BY observed_at DESC
-			LIMIT ?`, TableHotsetVerdictHistory)
-		args = []any{
-			cameraID,
-			direction,
-			before.UTC().Format(TimestampFixedLayout),
-			limit,
-		}
-	}
-
-	rows, err := r.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, fmt.Errorf("query verdict history for %s (dir %q): %w", cameraID, direction, err)
-	}
-	defer rows.Close()
-
-	var results []VerdictHistory
-	for rows.Next() {
-		var (
-			camID  string
-			dir    string
-			regID  string
-			pcu    sql.NullFloat64
-			si     sql.NullFloat64
-			sev    string
-			conf   float64
-			src    string
-			obsStr string
-		)
-		if err := rows.Scan(&camID, &dir, &regID, &pcu, &si, &sev, &conf, &src, &obsStr); err != nil {
-			return nil, fmt.Errorf("scan verdict history row: %w", err)
-		}
-
-		// A missing or non-finite saturation index must never be interpreted as 0.0 (CLEAR)
-		if !si.Valid || math.IsNaN(si.Float64) || math.IsInf(si.Float64, 0) {
-			continue
-		}
-
-		obsTime, err := time.Parse(time.RFC3339Nano, obsStr)
-		if err != nil {
-			obsTime, err = time.Parse(time.RFC3339, obsStr)
-			if err != nil {
-				return nil, fmt.Errorf("parse observed_at timestamp %q: %w", obsStr, err)
-			}
-		}
-
-		results = append(results, VerdictHistory{
-			CameraID:        camID,
-			Direction:       dir,
-			RegionID:        regID,
-			PCUTotal:        pcu.Float64,
-			SaturationIndex: si.Float64,
-			Severity:        sev,
-			Confidence:      conf,
-			Source:          src,
-			ObservedAt:      obsTime.UTC(),
-		})
-	}
-
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate verdict history rows: %w", err)
-	}
-
-	return results, nil
-}
-
 // ObservationBounds holds the boundary timestamps for an observation window.
 type ObservationBounds struct {
 	Earliest *time.Time `json:"earliest,omitempty"`
 	Latest   *time.Time `json:"latest,omitempty"`
 }
 
-// CoverageReport represents the continuous data accumulation and bin coverage statistics (ADR-012 D2).
+// CoverageReport represents the continuous data accumulation and bin coverage statistics.
 type CoverageReport struct {
-	CameraID             string            `json:"camera_id,omitempty"`
-	Window               string            `json:"window"`
-	BinIntervalMinutes   int               `json:"bin_interval_minutes"`
-	ExpectedBins         int               `json:"expected_bins"`
-	ObservedBins         int               `json:"observed_bins"`
-	CoverageRatio        float64           `json:"coverage_ratio"`
-	TotalObservations    int               `json:"total_observations"`
-	ObservationBounds    ObservationBounds `json:"observation_bounds"`
-	LongestGapSeconds    int64             `json:"longest_gap_seconds"`
-	HorizonEligibility   map[string]bool   `json:"horizon_eligibility"`
-	HistoryCoverageHours float64           `json:"history_coverage_hours"`
-	Status               string            `json:"status"`
-	CamerasCount         int               `json:"cameras_count,omitempty"`
+	CameraID           string            `json:"camera_id,omitempty"`
+	Window             string            `json:"window"`
+	BinIntervalMinutes int               `json:"bin_interval_minutes"`
+	ExpectedBins       int               `json:"expected_bins"`
+	ObservedBins       int               `json:"observed_bins"`
+	CoverageRatio      float64           `json:"coverage_ratio"`
+	TotalObservations  int               `json:"total_observations"`
+	ObservationBounds  ObservationBounds `json:"observation_bounds"`
+	LongestGapSeconds  int64             `json:"longest_gap_seconds"`
+	Status             string            `json:"status"`
+	CamerasCount       int               `json:"cameras_count,omitempty"`
 }
 
 // GetCoverage evaluates continuous time-series history for cameraID (or all cameras if empty)
@@ -244,14 +113,13 @@ func (r *VerdictHistoryRepo) GetCoverage(ctx context.Context, cameraID string, w
 		expectedBins = 1
 	}
 	since := now.Add(-window)
-
 	sinceStr := since.UTC().Format(TimestampFixedLayout)
 	nowStr := now.UTC().Format(TimestampFixedLayout)
 
 	if cameraID != "" {
 		query := fmt.Sprintf(`SELECT observed_at FROM %s
-			WHERE camera_id = ? AND direction = '' AND observed_at >= ? AND observed_at <= ? AND saturation_index IS NOT NULL
-			ORDER BY observed_at ASC`, TableHotsetVerdictHistory)
+			WHERE camera_id = ? AND observed_at >= ? AND observed_at <= ?
+			ORDER BY observed_at ASC`, TableHotsetVerdictHistoryV2)
 
 		rows, err := r.db.QueryContext(ctx, query, cameraID, sinceStr, nowStr)
 		if err != nil {
@@ -265,11 +133,7 @@ func (r *VerdictHistoryRepo) GetCoverage(ctx context.Context, cameraID string, w
 			if err := rows.Scan(&obsStr); err != nil {
 				return nil, fmt.Errorf("scan coverage timestamp: %w", err)
 			}
-			t, err := time.Parse(time.RFC3339Nano, obsStr)
-			if err != nil {
-				t, err = time.Parse(time.RFC3339, obsStr)
-			}
-			if err == nil {
+			if t, ok := parseHistoryTime(obsStr); ok {
 				timestamps = append(timestamps, t.UTC())
 			}
 		}
@@ -277,13 +141,13 @@ func (r *VerdictHistoryRepo) GetCoverage(ctx context.Context, cameraID string, w
 			return nil, fmt.Errorf("iterate coverage timestamps: %w", err)
 		}
 
-		return calculateCameraCoverage(cameraID, window, binIntervalMinutes, expectedBins, since, now, timestamps), nil
+		return calculateCameraCoverage(cameraID, window, binIntervalMinutes, expectedBins, since, timestamps), nil
 	}
 
-	// Aggregate across all cameras
+	// Aggregate across all cameras.
 	query := fmt.Sprintf(`SELECT camera_id, observed_at FROM %s
-		WHERE direction = '' AND observed_at >= ? AND observed_at <= ? AND saturation_index IS NOT NULL
-		ORDER BY observed_at ASC`, TableHotsetVerdictHistory)
+		WHERE observed_at >= ? AND observed_at <= ?
+		ORDER BY observed_at ASC`, TableHotsetVerdictHistoryV2)
 
 	rows, err := r.db.QueryContext(ctx, query, sinceStr, nowStr)
 	if err != nil {
@@ -297,11 +161,7 @@ func (r *VerdictHistoryRepo) GetCoverage(ctx context.Context, cameraID string, w
 		if err := rows.Scan(&camID, &obsStr); err != nil {
 			return nil, fmt.Errorf("scan aggregate coverage timestamp: %w", err)
 		}
-		t, err := time.Parse(time.RFC3339Nano, obsStr)
-		if err != nil {
-			t, err = time.Parse(time.RFC3339, obsStr)
-		}
-		if err == nil {
+		if t, ok := parseHistoryTime(obsStr); ok {
 			byCam[camID] = append(byCam[camID], t.UTC())
 		}
 	}
@@ -314,20 +174,11 @@ func (r *VerdictHistoryRepo) GetCoverage(ctx context.Context, cameraID string, w
 			Window:             window.String(),
 			BinIntervalMinutes: binIntervalMinutes,
 			ExpectedBins:       expectedBins,
-			ObservedBins:       0,
 			CoverageRatio:      0.0,
 			TotalObservations:  0,
 			LongestGapSeconds:  int64(window.Seconds()),
-			HorizonEligibility: map[string]bool{
-				"10m":              false,
-				"20m":              false,
-				"30m":              false,
-				"serving_eligible": false,
-				"refit_eligible":   false,
-			},
-			HistoryCoverageHours: 0.0,
-			Status:               "insufficient_history",
-			CamerasCount:         0,
+			Status:             "insufficient_history",
+			CamerasCount:       0,
 		}, nil
 	}
 
@@ -336,18 +187,14 @@ func (r *VerdictHistoryRepo) GetCoverage(ctx context.Context, cameraID string, w
 	sumBins := 0
 	var globalEarliest, globalLatest *time.Time
 	maxGap := int64(0)
-	servingCount := 0
 
 	for camID, tsList := range byCam {
-		rep := calculateCameraCoverage(camID, window, binIntervalMinutes, expectedBins, since, now, tsList)
+		rep := calculateCameraCoverage(camID, window, binIntervalMinutes, expectedBins, since, tsList)
 		totalObs += rep.TotalObservations
 		sumRatio += rep.CoverageRatio
 		sumBins += rep.ObservedBins
 		if rep.LongestGapSeconds > maxGap {
 			maxGap = rep.LongestGapSeconds
-		}
-		if rep.HorizonEligibility["serving_eligible"] {
-			servingCount++
 		}
 		if rep.ObservationBounds.Earliest != nil {
 			if globalEarliest == nil || rep.ObservationBounds.Earliest.Before(*globalEarliest) {
@@ -364,21 +211,8 @@ func (r *VerdictHistoryRepo) GetCoverage(ctx context.Context, cameraID string, w
 	camCount := len(byCam)
 	avgRatio := sumRatio / float64(camCount)
 	avgBins := int(math.Round(float64(sumBins) / float64(camCount)))
-
-	historyHours := 0.0
-	if globalEarliest != nil && globalLatest != nil {
-		span := globalLatest.Sub(*globalEarliest).Hours()
-		if span > window.Hours() {
-			span = window.Hours()
-		}
-		historyHours = span
-	}
-
-	servingEligible := avgRatio >= 0.80 && servingCount >= int(float64(camCount)*0.75)
-	refitEligible := window >= 72*time.Hour && avgRatio >= 0.70 && totalObs >= 30*camCount
-
 	status := "ok"
-	if !servingEligible {
+	if avgRatio < 0.80 {
 		status = "insufficient_history"
 	}
 
@@ -391,22 +225,24 @@ func (r *VerdictHistoryRepo) GetCoverage(ctx context.Context, cameraID string, w
 		TotalObservations:  totalObs,
 		ObservationBounds:  ObservationBounds{Earliest: globalEarliest, Latest: globalLatest},
 		LongestGapSeconds:  maxGap,
-		HorizonEligibility: map[string]bool{
-			"10m":              servingEligible,
-			"20m":              servingEligible && historyHours >= 0.5,
-			"30m":              servingEligible && historyHours >= 0.75,
-			"serving_eligible": servingEligible,
-			"refit_eligible":   refitEligible,
-		},
-		HistoryCoverageHours: math.Round(historyHours*100) / 100,
-		Status:               status,
-		CamerasCount:         camCount,
+		Status:             status,
+		CamerasCount:       camCount,
 	}, nil
 }
 
+func parseHistoryTime(raw string) (time.Time, bool) {
+	t, err := time.Parse(time.RFC3339Nano, raw)
+	if err != nil {
+		t, err = time.Parse(time.RFC3339, raw)
+		if err != nil {
+			return time.Time{}, false
+		}
+	}
+	return t, true
+}
+
 // DefaultCoverageBinInterval is the fixed bin width the coverage endpoint
-// reports (ADR-012 D2). Ten minutes resolves a forecast horizon while keeping a
-// 24h window at 144 comparable bins.
+// reports. Ten minutes keeps a 24h window at 144 comparable bins.
 const DefaultCoverageBinInterval = 10 * time.Minute
 
 // BinCoverage summarises how many equal-width bins of a window contain at least
@@ -437,12 +273,6 @@ func (c BinCoverage) Ratio() float64 {
 
 // MeasureBinCoverage counts the bins of [since, since+window) that contain at
 // least one observation.
-//
-// It is a pure function so the production coverage endpoint and offline
-// verification harnesses (such as the 24h Hot Set coverage simulation for
-// Issue #441) share one definition of "continuous coverage". A simulation that
-// reimplemented the bin math could claim 95% while the endpoint reported
-// something else.
 func MeasureBinCoverage(timestamps []time.Time, since time.Time, window, binInterval time.Duration) BinCoverage {
 	if binInterval <= 0 {
 		binInterval = DefaultCoverageBinInterval
@@ -473,31 +303,21 @@ func MeasureBinCoverage(timestamps []time.Time, since time.Time, window, binInte
 	}
 }
 
-func calculateCameraCoverage(cameraID string, window time.Duration, binIntervalMinutes int, expectedBins int, since time.Time, now time.Time, timestamps []time.Time) *CoverageReport {
+func calculateCameraCoverage(cameraID string, window time.Duration, binIntervalMinutes int, expectedBins int, since time.Time, timestamps []time.Time) *CoverageReport {
 	if len(timestamps) == 0 {
 		return &CoverageReport{
 			CameraID:           cameraID,
 			Window:             window.String(),
 			BinIntervalMinutes: binIntervalMinutes,
 			ExpectedBins:       expectedBins,
-			ObservedBins:       0,
 			CoverageRatio:      0.0,
 			TotalObservations:  0,
 			LongestGapSeconds:  int64(window.Seconds()),
-			HorizonEligibility: map[string]bool{
-				"10m":              false,
-				"20m":              false,
-				"30m":              false,
-				"serving_eligible": false,
-				"refit_eligible":   false,
-			},
-			HistoryCoverageHours: 0.0,
-			Status:               "insufficient_history",
+			Status:             "insufficient_history",
 		}
 	}
 
 	binCov := MeasureBinCoverage(timestamps, since, window, time.Duration(binIntervalMinutes)*time.Minute)
-	observedBins := binCov.ObservedBins
 	coverageRatio := binCov.Ratio()
 
 	longestGap := int64(0)
@@ -510,30 +330,9 @@ func calculateCameraCoverage(cameraID string, window time.Duration, binIntervalM
 
 	earliest := timestamps[0]
 	latest := timestamps[len(timestamps)-1]
-	spanHours := latest.Sub(earliest).Hours()
-	if spanHours > window.Hours() {
-		spanHours = window.Hours()
-	}
-
-	// Trailing 60-minute coverage evaluation (ADR-012 D2: >= 80% coverage over trailing 60m and >= 15m valid history)
-	trailing60mSince := now.Add(-60 * time.Minute)
-	trailingBins := make(map[int]bool)
-	for _, t := range timestamps {
-		if !t.Before(trailing60mSince) && !t.After(now) {
-			tb := int(t.Sub(trailing60mSince).Minutes() / float64(binIntervalMinutes))
-			if tb >= 0 && tb < 6 {
-				trailingBins[tb] = true
-			}
-		}
-	}
-	trailingRatio := float64(len(trailingBins)) / 6.0
-	validSpanMinutes := latest.Sub(earliest).Minutes()
-
-	servingEligible := trailingRatio >= 0.80 && validSpanMinutes >= 15.0
-	refitEligible := window >= 72*time.Hour && coverageRatio >= 0.70 && len(timestamps) >= 30
 
 	status := "ok"
-	if !servingEligible {
+	if coverageRatio < 0.80 {
 		status = "insufficient_history"
 	}
 
@@ -542,24 +341,16 @@ func calculateCameraCoverage(cameraID string, window time.Duration, binIntervalM
 		Window:             window.String(),
 		BinIntervalMinutes: binIntervalMinutes,
 		ExpectedBins:       expectedBins,
-		ObservedBins:       observedBins,
+		ObservedBins:       binCov.ObservedBins,
 		CoverageRatio:      math.Round(coverageRatio*10000) / 10000,
 		TotalObservations:  len(timestamps),
 		ObservationBounds:  ObservationBounds{Earliest: &earliest, Latest: &latest},
 		LongestGapSeconds:  longestGap,
-		HorizonEligibility: map[string]bool{
-			"10m":              servingEligible,
-			"20m":              servingEligible && validSpanMinutes >= 30.0,
-			"30m":              servingEligible && validSpanMinutes >= 45.0,
-			"serving_eligible": servingEligible,
-			"refit_eligible":   refitEligible,
-		},
-		HistoryCoverageHours: math.Round(spanHours*100) / 100,
-		Status:               status,
+		Status:             status,
 	}
 }
 
-// PurgeOlderThan deletes observations older than cutoff in chunks of batchSize to avoid long table locks (ADR-012 D2).
+// PurgeOlderThan deletes observations older than cutoff in chunks of batchSize to avoid long table locks.
 // Returns the total number of deleted rows.
 func (r *VerdictHistoryRepo) PurgeOlderThan(ctx context.Context, cutoff time.Time, batchSize int) (int64, error) {
 	if r == nil || r.db == nil {
@@ -576,21 +367,18 @@ func (r *VerdictHistoryRepo) PurgeOlderThan(ctx context.Context, cutoff time.Tim
 	var totalDeleted int64
 
 	for {
-		// Use rowid limit batching to avoid long SQLite write transactions
 		query := fmt.Sprintf(`DELETE FROM %s WHERE rowid IN (
 			SELECT rowid FROM %s WHERE observed_at < ? LIMIT ?
-		)`, TableHotsetVerdictHistory, TableHotsetVerdictHistory)
+		)`, TableHotsetVerdictHistoryV2, TableHotsetVerdictHistoryV2)
 
 		res, err := r.db.ExecContext(ctx, query, cutoffStr, batchSize)
 		if err != nil {
 			return totalDeleted, fmt.Errorf("purge batch: %w", err)
 		}
-
 		rowsAffected, err := res.RowsAffected()
 		if err != nil {
 			return totalDeleted, fmt.Errorf("rows affected: %w", err)
 		}
-
 		totalDeleted += rowsAffected
 		if rowsAffected < int64(batchSize) {
 			break

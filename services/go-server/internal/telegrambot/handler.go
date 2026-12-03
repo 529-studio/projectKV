@@ -77,7 +77,7 @@ type Taxonomy interface {
 
 // CorridorConditionReporter optionally provides current status for corridor onboarding.
 type CorridorConditionReporter interface {
-	CorridorCondition(roadKey string) (status string, maxDepthCm *float64, ok bool)
+	CorridorCondition(roadKey string) (status string, ok bool)
 }
 
 // Config controls the bot runtime. Zero numeric fields take the spec defaults.
@@ -434,9 +434,9 @@ func (h *Handler) handleStart(chatID string, numericChatID int64, arg string) {
 	}
 
 	if target.Type == targetTypeCorridor {
-		if status, maxDepthCm, ok := h.corridorCondition(target.ID); ok {
+		if status, ok := h.corridorCondition(target.ID); ok {
 			webURL := fmt.Sprintf("%s/roads/%s", h.cfg.WebURL, target.ID)
-			h.reply(numericChatID, RenderSubscribedWithCorridorStatus(target, label, status, maxDepthCm, webURL))
+			h.reply(numericChatID, RenderSubscribedWithCorridorStatus(target, label, status, webURL))
 			return
 		}
 	}
@@ -505,9 +505,9 @@ func (h *Handler) handleSub(chatID string, numericChatID int64, arg string) {
 	}
 
 	if target.Type == targetTypeCorridor {
-		if status, maxDepthCm, ok := h.corridorCondition(target.ID); ok {
+		if status, ok := h.corridorCondition(target.ID); ok {
 			webURL := fmt.Sprintf("%s/roads/%s", h.cfg.WebURL, target.ID)
-			h.reply(numericChatID, RenderSubscribedWithCorridorStatus(target, label, status, maxDepthCm, webURL))
+			h.reply(numericChatID, RenderSubscribedWithCorridorStatus(target, label, status, webURL))
 			return
 		}
 	}
@@ -556,11 +556,11 @@ func (h *Handler) handleUnsub(chatID string, numericChatID int64, arg string) {
 	h.reply(numericChatID, RenderUnsubscribed(target, label))
 }
 
-func (h *Handler) corridorCondition(roadKey string) (string, *float64, bool) {
+func (h *Handler) corridorCondition(roadKey string) (string, bool) {
 	if rep, ok := h.taxonomy.(CorridorConditionReporter); ok && rep != nil {
 		return rep.CorridorCondition(roadKey)
 	}
-	return "", nil, false
+	return "", false
 }
 
 func (h *Handler) handleStatus(chatID string, numericChatID int64) {

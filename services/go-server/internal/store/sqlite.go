@@ -161,16 +161,12 @@ var CriticalTables = []TableSchemaSpec{
 		Columns:   []string{"version", "applied_at"},
 	},
 	{
-		TableName: "hotset_verdict_history",
-		Columns:   []string{"camera_id", "direction", "region_id", "pcu_total", "saturation_index", "severity", "observed_at"},
+		TableName: "hotset_verdict_history_v2",
+		Columns:   []string{"camera_id", "severity", "confidence", "source", "observed_at"},
 	},
 	{
 		TableName: "camera_verdicts",
-		Columns:   []string{"camera_id", "observed_at", "severity", "flood_severity", "flood_depth_cm", "flood_hazard_level", "flood_hazard_basis", "flood_depth_confidence", "flood_calibration_ref"},
-	},
-	{
-		TableName: "camera_capacities",
-		Columns:   []string{"camera_id", "learned_max"},
+		Columns:   []string{"camera_id", "observed_at", "severity", "flood_severity"},
 	},
 	{
 		TableName: "flood_subscriptions",
@@ -182,7 +178,7 @@ var CriticalTables = []TableSchemaSpec{
 	},
 	{
 		TableName: "flood_verdict_history",
-		Columns:   []string{"camera_id", "flood_depth_cm", "flood_hazard_level", "flood_severity", "observed_at"},
+		Columns:   []string{"camera_id", "flood_severity", "observed_at"},
 	},
 }
 

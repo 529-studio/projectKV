@@ -203,12 +203,11 @@ func (m *Manager) DispatchCorridor(ctx context.Context, alert CorridorAlert) err
 		tr = m.stateTracker.RecordCorridor(alert.RoadKey, alert.Passability, alert.ObservedAt)
 	}
 
-	// 2. Only dispatch actionable hazard conditions (IMPASSABLE, CAUTION, or depth >= 15 cm)
+	// 2. Only dispatch actionable hazard conditions (IMPASSABLE, CAUTION, or a flood label)
 	isHazard := strings.EqualFold(alert.Passability, "IMPASSABLE") ||
 		strings.EqualFold(alert.Passability, "CAUTION") ||
 		alert.WorstFloodSeverity == "FLOODED_SHALLOW" ||
-		alert.WorstFloodSeverity == "FLOODED_DEEP" ||
-		(alert.MaxDepthCm != nil && *alert.MaxDepthCm >= 15.0)
+		alert.WorstFloodSeverity == "FLOODED_DEEP"
 
 	if !isHazard {
 		m.log.Debug("notify: skipping non-hazard corridor status", "road_key", alert.RoadKey, "passability", alert.Passability)

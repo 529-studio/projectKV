@@ -65,7 +65,6 @@ type PredictionResult struct {
 	Confidence       float64       `json:"confidence"`
 	VehiclesDetected int           `json:"vehicles_detected"`
 	VehicleCounts    VehicleCounts `json:"vehicle_counts,omitempty"`
-	SaturationIndex  float64       `json:"saturation_index,omitempty"`
 	LatencyMs        float64       `json:"latency_ms,omitempty"`
 }
 

@@ -184,12 +184,10 @@ func TestManager_DispatchCorridor_FilteringAndDebounce(t *testing.T) {
 
 	t0 := time.Date(2026, 11, 16, 7, 0, 0, 0, time.UTC)
 
-	// 1. Non-hazard status (CLEAR, 5cm depth) MUST be skipped
-	d5 := 5.0
+	// 1. Non-hazard status (CLEAR) MUST be skipped
 	clearAlert := CorridorAlert{
 		RoadKey:     "vo_van_kiet",
 		Passability: "CLEAR",
-		MaxDepthCm:  &d5,
 		ObservedAt:  t0,
 	}
 	if err := mgr.DispatchCorridor(context.Background(), clearAlert); err != nil {
@@ -199,14 +197,12 @@ func TestManager_DispatchCorridor_FilteringAndDebounce(t *testing.T) {
 		t.Fatalf("expected 0 corridor dispatches for CLEAR, got %d", ch.SentCorridorCount())
 	}
 
-	// 2. Actionable hazard status (IMPASSABLE, 35cm depth) at t0 MUST be dispatched
-	d35 := 35.0
+	// 2. Actionable hazard status (IMPASSABLE) at t0 MUST be dispatched
 	hazardAlert1 := CorridorAlert{
 		RoadKey:            "vo_van_kiet",
 		RoadName:           "Đại lộ Võ Văn Kiệt",
 		Passability:        "IMPASSABLE",
 		WorstFloodSeverity: "FLOODED_DEEP",
-		MaxDepthCm:         &d35,
 		ObservedAt:         t0,
 	}
 	if err := mgr.DispatchCorridor(context.Background(), hazardAlert1); err != nil {
@@ -222,7 +218,6 @@ func TestManager_DispatchCorridor_FilteringAndDebounce(t *testing.T) {
 		RoadName:           "Đại lộ Võ Văn Kiệt",
 		Passability:        "IMPASSABLE",
 		WorstFloodSeverity: "FLOODED_DEEP",
-		MaxDepthCm:         &d35,
 		ObservedAt:         t0.Add(2 * time.Minute),
 	}
 	if err := mgr.DispatchCorridor(context.Background(), hazardAlert2); err != nil {
@@ -233,13 +228,11 @@ func TestManager_DispatchCorridor_FilteringAndDebounce(t *testing.T) {
 	}
 
 	// 4. Event for a different corridor (mai_chi_tho) at t0 + 3m: MUST be dispatched
-	d25 := 25.0
 	diffCorridorAlert := CorridorAlert{
 		RoadKey:            "mai_chi_tho",
 		RoadName:           "Đường Mai Chí Thọ",
 		Passability:        "CAUTION",
 		WorstFloodSeverity: "FLOODED_SHALLOW",
-		MaxDepthCm:         &d25,
 		ObservedAt:         t0.Add(3 * time.Minute),
 	}
 	if err := mgr.DispatchCorridor(context.Background(), diffCorridorAlert); err != nil {
@@ -255,7 +248,6 @@ func TestManager_DispatchCorridor_FilteringAndDebounce(t *testing.T) {
 		RoadName:           "Đại lộ Võ Văn Kiệt",
 		Passability:        "IMPASSABLE",
 		WorstFloodSeverity: "FLOODED_DEEP",
-		MaxDepthCm:         &d35,
 		ObservedAt:         t0.Add(16 * time.Minute),
 	}
 	if err := mgr.DispatchCorridor(context.Background(), hazardAlert3); err != nil {

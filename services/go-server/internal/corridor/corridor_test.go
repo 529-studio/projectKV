@@ -1,7 +1,6 @@
 package corridor
 
 import (
-	"context"
 	"encoding/json"
 	"math"
 	"net/http"
@@ -403,21 +402,18 @@ func TestHandler_HTTPRoutes(t *testing.T) {
 func TestGetRoute_PassableAndGeoJSON(t *testing.T) {
 	now := time.Now()
 	cameras := sampleCameras()
-	depthZero := 0.0
 	verdicts := []hotset.Verdict{
 		{
-			CameraID:     "cam-1",
-			Severity:     "CLEAR",
-			FloodDepthCm: &depthZero,
-			ObservedAt:   now.Add(-20 * time.Second),
-			Source:       "onnx",
+			CameraID:   "cam-1",
+			Severity:   "CLEAR",
+			ObservedAt: now.Add(-20 * time.Second),
+			Source:     "onnx",
 		},
 		{
-			CameraID:     "cam-2",
-			Severity:     "CLEAR",
-			FloodDepthCm: &depthZero,
-			ObservedAt:   now.Add(-10 * time.Second),
-			Source:       "onnx",
+			CameraID:   "cam-2",
+			Severity:   "CLEAR",
+			ObservedAt: now.Add(-10 * time.Second),
+			Source:     "onnx",
 		},
 	}
 
@@ -460,17 +456,13 @@ func TestGetRoute_PassableAndGeoJSON(t *testing.T) {
 func TestGetRoute_ImpassableFlood(t *testing.T) {
 	now := time.Now()
 	cameras := sampleCameras()
-	depthDeep := 26.5
-	hazardLvl := 3
 	verdicts := []hotset.Verdict{
 		{
-			CameraID:         "cam-1",
-			Severity:         "CONGESTED",
-			FloodSeverity:    "FLOODED_DEEP",
-			FloodDepthCm:     &depthDeep,
-			FloodHazardLevel: &hazardLvl,
-			ObservedAt:       now.Add(-15 * time.Second),
-			Source:           "onnx",
+			CameraID:      "cam-1",
+			Severity:      "CONGESTED",
+			FloodSeverity: "FLOODED_DEEP",
+			ObservedAt:    now.Add(-15 * time.Second),
+			Source:        "onnx",
 		},
 	}
 
@@ -608,81 +600,9 @@ func TestArterialCorridors_GeometryInvariants(t *testing.T) {
 	}
 }
 
-func TestVehicleClearanceProfiles(t *testing.T) {
-	// 1. Normalization tests
-	if NormalizeVehicleType("scooter") != VehicleScooter {
-		t.Errorf("expected scooter, got %s", NormalizeVehicleType("scooter"))
-	}
-	if NormalizeVehicleType("motorbike") != VehicleMotorbike || NormalizeVehicleType("xe_so") != VehicleMotorbike {
-		t.Errorf("expected motorbike normalization")
-	}
-	if NormalizeVehicleType("sedan") != VehicleSedan || NormalizeVehicleType("car") != VehicleSedan {
-		t.Errorf("expected sedan normalization")
-	}
-	if NormalizeVehicleType("suv") != VehicleSUV || NormalizeVehicleType("ban_tai") != VehicleSUV {
-		t.Errorf("expected suv normalization")
-	}
-	if NormalizeVehicleType("unknown_profile") != VehicleScooter {
-		t.Errorf("expected fallback to scooter")
-	}
-
-	// 2. Dynamic divergence test at 22.0 cm flood
-	now := time.Now()
-	floodDepth := 22.0
-	cameras := sampleCameras()
-	verdicts := []hotset.Verdict{
-		{
-			CameraID:      "cam-1",
-			Severity:      "CLEAR",
-			FloodSeverity: "FLOODED_SHALLOW",
-			FloodDepthCm:  &floodDepth,
-			ObservedAt:    now.Add(-10 * time.Second),
-			Source:        "onnx",
-		},
-	}
-
-	camProv := &mockCameraProvider{cameras: cameras}
-	verdProv := &mockVerdictProvider{verdicts: verdicts}
-	svc := NewService(camProv, verdProv, "production", 180*time.Second)
-
-	// Scooter: 22cm >= 20cm => IMPASSABLE
-	_, scooterSummary, ok := svc.GetRoute("vo_van_kiet", VehicleScooter)
-	if !ok || scooterSummary.PassabilityVerdict != PassabilityImpassable {
-		t.Errorf("expected scooter to be IMPASSABLE at 22cm, got %s", scooterSummary.PassabilityVerdict)
-	}
-	if scooterSummary.StatusColor != "#ef4444" {
-		t.Errorf("expected red for scooter, got %s", scooterSummary.StatusColor)
-	}
-
-	// Motorbike: 22cm is between 15cm and 28cm => CAUTION
-	_, motorbikeSummary, ok := svc.GetRoute("vo_van_kiet", VehicleMotorbike)
-	if !ok || motorbikeSummary.PassabilityVerdict != PassabilityCaution {
-		t.Errorf("expected motorbike to be CAUTION at 22cm, got %s", motorbikeSummary.PassabilityVerdict)
-	}
-	if motorbikeSummary.StatusColor != "#eab308" {
-		t.Errorf("expected amber for motorbike, got %s", motorbikeSummary.StatusColor)
-	}
-
-	// Sedan: 22cm is between 15cm and 25cm => CAUTION
-	_, sedanSummary, ok := svc.GetRoute("vo_van_kiet", VehicleSedan)
-	if !ok || sedanSummary.PassabilityVerdict != PassabilityCaution {
-		t.Errorf("expected sedan to be CAUTION at 22cm, got %s", sedanSummary.PassabilityVerdict)
-	}
-
-	// SUV: 22cm < 25cm => PASSABLE
-	_, suvSummary, ok := svc.GetRoute("vo_van_kiet", VehicleSUV)
-	if !ok || suvSummary.PassabilityVerdict != PassabilityPassable {
-		t.Errorf("expected SUV to be PASSABLE at 22cm, got %s", suvSummary.PassabilityVerdict)
-	}
-	if suvSummary.StatusColor != "#22c55e" {
-		t.Errorf("expected green for SUV, got %s", suvSummary.StatusColor)
-	}
-}
-
 func TestEvaluateCommute_MultiCorridorAndDetour(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	now := time.Now()
-	floodDepth := 25.0 // 25cm flood on Nguyen Huu Canh
 
 	cams := []camera.Camera{
 		{
@@ -704,7 +624,6 @@ func TestEvaluateCommute_MultiCorridorAndDetour(t *testing.T) {
 			CameraID:      "cam-nhc-1",
 			Severity:      "CONGESTED",
 			FloodSeverity: "FLOODED_DEEP",
-			FloodDepthCm:  &floodDepth,
 			ObservedAt:    now.Add(-10 * time.Second),
 			Source:        "onnx",
 		},
@@ -721,39 +640,30 @@ func TestEvaluateCommute_MultiCorridorAndDetour(t *testing.T) {
 	verdProv := &mockVerdictProvider{verdicts: verdicts}
 	svc := NewService(camProv, verdProv, "production", 180*time.Second)
 
-	// 1. Commute evaluating only Nguyen Huu Canh for Scooter
-	scooterEval := svc.EvaluateCommute([]string{"nguyen_huu_canh"}, VehicleScooter)
-	if scooterEval.PassabilityVerdict != PassabilityImpassable {
-		t.Errorf("expected scooter to be IMPASSABLE on Nguyen Huu Canh at 25cm, got %s", scooterEval.PassabilityVerdict)
+	// 1. Commute evaluating only Nguyen Huu Canh.
+	eval := svc.EvaluateCommute([]string{"nguyen_huu_canh"})
+	if eval.PassabilityVerdict != PassabilityImpassable {
+		t.Errorf("expected Nguyen Huu Canh to be IMPASSABLE on FLOODED_DEEP, got %s", eval.PassabilityVerdict)
 	}
-	if scooterEval.WorstBottleneck == nil {
+	if eval.WorstBottleneck == nil {
 		t.Fatalf("expected worst bottleneck to be populated")
 	}
-	if scooterEval.WorstBottleneck.CameraID != "cam-nhc-1" {
-		t.Errorf("expected bottleneck cam-nhc-1, got %s", scooterEval.WorstBottleneck.CameraID)
-	}
-	if scooterEval.WorstBottleneck.FloodDepthCm == nil || *scooterEval.WorstBottleneck.FloodDepthCm != 25.0 {
-		t.Errorf("expected depth 25cm, got %v", scooterEval.WorstBottleneck.FloodDepthCm)
+	if eval.WorstBottleneck.CameraID != "cam-nhc-1" {
+		t.Errorf("expected bottleneck cam-nhc-1, got %s", eval.WorstBottleneck.CameraID)
 	}
 
 	// Detour check: Nguyen Huu Canh impassable -> suggests Dien Bien Phu!
-	if scooterEval.Detour == nil {
+	if eval.Detour == nil {
 		t.Fatalf("expected detour suggestion to Dien Bien Phu, got nil")
 	}
-	if scooterEval.Detour.DetourCorridorKey != "dien_bien_phu" {
-		t.Errorf("expected detour key dien_bien_phu, got %s", scooterEval.Detour.DetourCorridorKey)
+	if eval.Detour.DetourCorridorKey != "dien_bien_phu" {
+		t.Errorf("expected detour key dien_bien_phu, got %s", eval.Detour.DetourCorridorKey)
 	}
-	if scooterEval.Detour.PassabilityVerdict != PassabilityPassable {
-		t.Errorf("expected detour to be PASSABLE, got %s", scooterEval.Detour.PassabilityVerdict)
-	}
-
-	// 2. SUV on same route: 25cm is CAUTION (threshold 25cm), not IMPASSABLE (threshold 40cm)
-	suvEval := svc.EvaluateCommute([]string{"nguyen_huu_canh"}, VehicleSUV)
-	if suvEval.PassabilityVerdict != PassabilityCaution {
-		t.Errorf("expected SUV to be CAUTION on 25cm, got %s", suvEval.PassabilityVerdict)
+	if eval.Detour.PassabilityVerdict != PassabilityPassable {
+		t.Errorf("expected detour to be PASSABLE, got %s", eval.Detour.PassabilityVerdict)
 	}
 
-	// 3. HTTP handler test
+	// 2. HTTP handler test
 	handler := NewHandler(svc)
 	router := gin.New()
 	handler.RegisterRoutes(router.Group("/api"))
@@ -767,7 +677,7 @@ func TestEvaluateCommute_MultiCorridorAndDetour(t *testing.T) {
 	}
 
 	// Valid corridors -> 200
-	req200 := httptest.NewRequest(http.MethodGet, "/api/corridors/commute-eval?corridors=nguyen_huu_canh&vehicle=scooter", nil)
+	req200 := httptest.NewRequest(http.MethodGet, "/api/corridors/commute-eval?corridors=nguyen_huu_canh", nil)
 	w200 := httptest.NewRecorder()
 	router.ServeHTTP(w200, req200)
 	if w200.Code != http.StatusOK {
@@ -791,8 +701,6 @@ func TestEvaluateCommute_MultiCorridorAndDetour(t *testing.T) {
 
 func TestEvaluateCommute_MultiPointRankedDetours(t *testing.T) {
 	now := time.Now()
-	d30 := 30.0 // impassable for scooter (>= 20cm)
-	d12 := 12.0 // caution for scooter (>= 10cm, < 20cm)
 
 	cams := []camera.Camera{
 		{ID: "cam-nhc", DisplayName: "NHC", RoadKey: "nguyen_huu_canh", RoadKeys: []string{"nguyen_huu_canh"}},
@@ -803,10 +711,10 @@ func TestEvaluateCommute_MultiPointRankedDetours(t *testing.T) {
 	}
 
 	verdicts := []hotset.Verdict{
-		{CameraID: "cam-nhc", Severity: "CONGESTED", FloodSeverity: "FLOODED_DEEP", FloodDepthCm: &d30, ObservedAt: now.Add(-10 * time.Second)},
-		{CameraID: "cam-dbp", Severity: "MODERATE", FloodSeverity: "FLOODED_SHALLOW", FloodDepthCm: &d12, ObservedAt: now.Add(-10 * time.Second)},
+		{CameraID: "cam-nhc", Severity: "CONGESTED", FloodSeverity: "FLOODED_DEEP", ObservedAt: now.Add(-10 * time.Second)},
+		{CameraID: "cam-dbp", Severity: "MODERATE", FloodSeverity: "FLOODED_SHALLOW", ObservedAt: now.Add(-10 * time.Second)},
 		{CameraID: "cam-pvd", Severity: "CLEAR", FloodSeverity: "DRY", ObservedAt: now.Add(-10 * time.Second)},
-		{CameraID: "cam-vvk", Severity: "CONGESTED", FloodSeverity: "FLOODED_DEEP", FloodDepthCm: &d30, ObservedAt: now.Add(-10 * time.Second)},
+		{CameraID: "cam-vvk", Severity: "CONGESTED", FloodSeverity: "FLOODED_DEEP", ObservedAt: now.Add(-10 * time.Second)},
 		{CameraID: "cam-nvl", Severity: "CLEAR", FloodSeverity: "DRY", ObservedAt: now.Add(-10 * time.Second)},
 	}
 
@@ -814,8 +722,8 @@ func TestEvaluateCommute_MultiPointRankedDetours(t *testing.T) {
 
 	// Multi-corridor hazardous route (NHC + VVK):
 	// - VVK has direct 1-hop DRY detour: nguyen_van_linh (PASSABLE)
-	// - NHC has 1-hop CAUTION safer fallback: dien_bien_phu (12cm < 30cm), and 2-hop chain dien_bien_phu -> pham_van_dong
-	res := svc.EvaluateCommute([]string{"nguyen_huu_canh", "vo_van_kiet"}, VehicleScooter)
+	// - NHC has 1-hop CAUTION safer fallback: dien_bien_phu (shallower flood), and 2-hop chain dien_bien_phu -> pham_van_dong
+	res := svc.EvaluateCommute([]string{"nguyen_huu_canh", "vo_van_kiet"})
 	if len(res.Detours) < 2 {
 		t.Fatalf("expected at least 2 ranked detours across hazardous corridors, got %d (%+v)", len(res.Detours), res.Detours)
 	}
@@ -834,198 +742,12 @@ func TestEvaluateCommute_MultiPointRankedDetours(t *testing.T) {
 	}
 }
 
-type mockFloodHistoryProvider struct {
-	records []FloodHistoryObservation
-}
-
-func (m *mockFloodHistoryProvider) GetRecentByCameraIDs(ctx context.Context, cameraIDs []string, start, end time.Time) ([]FloodHistoryObservation, error) {
-	var out []FloodHistoryObservation
-	for _, r := range m.records {
-		matchedCam := false
-		for _, cid := range cameraIDs {
-			if r.CameraID == cid {
-				matchedCam = true
-				break
-			}
-		}
-		if matchedCam && (r.ObservedAt.Equal(start) || r.ObservedAt.After(start)) && r.ObservedAt.Before(end) {
-			out = append(out, r)
-		}
-	}
-	return out, nil
-}
-
 type mockTidePredictor struct {
 	fixedHeight float64
 }
 
 func (m *mockTidePredictor) PredictTide(station string, t time.Time) float64 {
 	return m.fixedHeight
-}
-
-func TestService_GetHistory_DownsamplingAndTide(t *testing.T) {
-	cams := []camera.Camera{
-		{ID: "cam-vk-1", RoadKey: "vo_van_kiet"},
-		{ID: "cam-vk-2", RoadKey: "vo_van_kiet"},
-	}
-
-	fixedNow := time.Date(2026, 11, 24, 18, 0, 0, 0, time.UTC)
-	// Window: [yesterday 19:00, today 19:00] for 24 hours
-	t1 := fixedNow.Add(-2 * time.Hour).Add(10 * time.Minute) // 16:10 (bucket 16:00-17:00)
-	t2 := fixedNow.Add(-2 * time.Hour).Add(30 * time.Minute) // 16:30 (bucket 16:00-17:00)
-
-	depth10 := 10.0
-	depth30 := 30.0
-
-	floodMock := &mockFloodHistoryProvider{
-		records: []FloodHistoryObservation{
-			{CameraID: "cam-vk-1", FloodDepthCm: &depth10, ObservedAt: t1},
-			{CameraID: "cam-vk-2", FloodDepthCm: &depth30, ObservedAt: t2},
-		},
-	}
-	tideMock := &mockTidePredictor{fixedHeight: 1.55}
-
-	svc := NewService(
-		&mockCameraProvider{cameras: cams},
-		&mockVerdictProvider{},
-		"test",
-		60*time.Second,
-		WithFloodHistory(floodMock),
-		WithTidePredictor(tideMock),
-		WithNowFunc(func() time.Time { return fixedNow }),
-	)
-
-	// 1. Valid 24h query
-	res, ok := svc.GetHistory("vo_van_kiet", 24)
-	if !ok {
-		t.Fatalf("expected GetHistory to succeed for vo_van_kiet")
-	}
-
-	if res.RoadKey != "vo_van_kiet" || res.Hours != 24 || res.Station != "phu_an" {
-		t.Errorf("unexpected metadata: road=%s hours=%d station=%s", res.RoadKey, res.Hours, res.Station)
-	}
-
-	if len(res.Timeline) != 24 {
-		t.Fatalf("expected 24 timeline items, got %d", len(res.Timeline))
-	}
-
-	// Verify downsampled 16:00 bucket (2 hours before 18:00 is index 21 of 24, from 19:00 yesterday to 19:00 today)
-	// Let's find bucket at 16:00
-	var bucket16 *HourlyHistoryItem
-	for i := range res.Timeline {
-		if res.Timeline[i].Time.Hour() == 16 && res.Timeline[i].Time.Day() == 24 {
-			bucket16 = &res.Timeline[i]
-			break
-		}
-	}
-
-	if bucket16 == nil {
-		t.Fatalf("bucket 16:00 not found in timeline")
-	}
-
-	if bucket16.AvgDepthCm != 20.0 {
-		t.Errorf("expected avg depth 20.0cm, got %f", bucket16.AvgDepthCm)
-	}
-	if bucket16.MaxDepthCm != 30.0 {
-		t.Errorf("expected max depth 30.0cm, got %f", bucket16.MaxDepthCm)
-	}
-	if bucket16.HazardLevel != "IMPASSABLE" {
-		t.Errorf("expected IMPASSABLE on 30cm, got %s", bucket16.HazardLevel)
-	}
-	if bucket16.TideAlertLevel != "LEVEL_2" {
-		t.Errorf("expected LEVEL_2 for 1.55m tide, got %s", bucket16.TideAlertLevel)
-	}
-
-	// Verify peak metrics in summary
-	if res.Summary.MaxDepthCm != 30.0 {
-		t.Errorf("expected summary peak depth 30.0cm, got %f", res.Summary.MaxDepthCm)
-	}
-	if res.Summary.PeakTideLevelM != 1.55 {
-		t.Errorf("expected summary peak tide 1.55m, got %f", res.Summary.PeakTideLevelM)
-	}
-	if res.Summary.Headline["vi"] == "" || res.Summary.Headline["en"] == "" {
-		t.Errorf("expected non-empty bilingual headlines")
-	}
-
-	// 2. Hour clamping: <= 0 clamps to 24, > 72 clamps to 72
-	resClamped0, _ := svc.GetHistory("vo_van_kiet", 0)
-	if resClamped0.Hours != 24 || len(resClamped0.Timeline) != 24 {
-		t.Errorf("expected 0 to clamp to 24 hours, got %d", resClamped0.Hours)
-	}
-
-	resClamped100, _ := svc.GetHistory("vo_van_kiet", 100)
-	if resClamped100.Hours != 72 || len(resClamped100.Timeline) != 72 {
-		t.Errorf("expected 100 to clamp to 72 hours, got %d", resClamped100.Hours)
-	}
-
-	// 3. Station mapping: huynh_tan_phat -> nha_be
-	camsNhaBe := []camera.Camera{
-		{ID: "cam-htp-1", RoadKey: "huynh_tan_phat"},
-	}
-	svcHTP := NewService(
-		&mockCameraProvider{cameras: camsNhaBe},
-		&mockVerdictProvider{},
-		"test",
-		60*time.Second,
-	)
-	resHTP, okHTP := svcHTP.GetHistory("huynh_tan_phat", 12)
-	if !okHTP || resHTP.Station != "nha_be" {
-		t.Errorf("expected huynh_tan_phat to map to nha_be, got station=%s, ok=%t", resHTP.Station, okHTP)
-	}
-
-	// 4. Unknown road -> false
-	_, okUnknown := svc.GetHistory("non_existent_road", 24)
-	if okUnknown {
-		t.Errorf("expected non_existent_road to return false")
-	}
-}
-
-func TestHandler_GetHistory_HTTP(t *testing.T) {
-	cams := []camera.Camera{
-		{ID: "cam-1", RoadKey: "vo_van_kiet"},
-	}
-	svc := NewService(
-		&mockCameraProvider{cameras: cams},
-		&mockVerdictProvider{},
-		"test",
-		60*time.Second,
-	)
-
-	handler := NewHandler(svc)
-	router := gin.New()
-	handler.RegisterRoutes(router.Group("/api"))
-
-	// 1. Success on /api/roads/:road_key/history
-	req1 := httptest.NewRequest(http.MethodGet, "/api/roads/vo_van_kiet/history?hours=12", nil)
-	w1 := httptest.NewRecorder()
-	router.ServeHTTP(w1, req1)
-	if w1.Code != http.StatusOK {
-		t.Fatalf("expected 200 on /api/roads/vo_van_kiet/history, got %d", w1.Code)
-	}
-
-	var resp1 CorridorHistoryResponse
-	if err := json.Unmarshal(w1.Body.Bytes(), &resp1); err != nil {
-		t.Fatalf("failed to parse response JSON: %v", err)
-	}
-	if resp1.RoadKey != "vo_van_kiet" || resp1.Hours != 12 || len(resp1.Timeline) != 12 {
-		t.Errorf("unexpected HTTP response data: %+v", resp1)
-	}
-
-	// 2. Success on alias /api/corridors/:road_key/history
-	req2 := httptest.NewRequest(http.MethodGet, "/api/corridors/vo_van_kiet/history", nil)
-	w2 := httptest.NewRecorder()
-	router.ServeHTTP(w2, req2)
-	if w2.Code != http.StatusOK {
-		t.Fatalf("expected 200 on /api/corridors/vo_van_kiet/history, got %d", w2.Code)
-	}
-
-	// 3. 404 for unknown road
-	req404 := httptest.NewRequest(http.MethodGet, "/api/roads/unknown_street/history", nil)
-	w404 := httptest.NewRecorder()
-	router.ServeHTTP(w404, req404)
-	if w404.Code != http.StatusNotFound {
-		t.Fatalf("expected 404 for unknown road, got %d", w404.Code)
-	}
 }
 
 func TestTidalGatesEvaluation(t *testing.T) {

@@ -15,14 +15,12 @@ func TestStore_SetAndGet(t *testing.T) {
 
 	now := time.Now()
 	v := hotset.Verdict{
-		CameraID:        "cam-01",
-		Severity:        hotset.SeverityModerate,
-		Confidence:      0.85,
-		Source:          "onnx",
-		ObservedAt:      now,
-		Timestamp:       now,
-		SaturationIndex: 0.45,
-		PCUTotal:        28.5,
+		CameraID:   "cam-01",
+		Severity:   hotset.SeverityModerate,
+		Confidence: 0.85,
+		Source:     "onnx",
+		ObservedAt: now,
+		Timestamp:  now,
 	}
 
 	st.Set(v)
@@ -33,9 +31,6 @@ func TestStore_SetAndGet(t *testing.T) {
 	}
 	if got.CameraID != "cam-01" || got.Severity != hotset.SeverityModerate {
 		t.Errorf("unexpected verdict: %+v", got)
-	}
-	if got.SaturationIndex != 0.45 || got.PCUTotal != 28.5 {
-		t.Errorf("expected SI=0.45, PCU=28.5, got SI=%f, PCU=%f", got.SaturationIndex, got.PCUTotal)
 	}
 	if got.Stale {
 		t.Errorf("expected fresh verdict (stale=false), got true")
@@ -50,12 +45,10 @@ func TestStore_Staleness(t *testing.T) {
 
 	oldTime := time.Now().Add(-100 * time.Millisecond)
 	v := hotset.Verdict{
-		CameraID:        "cam-old",
-		Severity:        hotset.SeverityClear,
-		ObservedAt:      oldTime,
-		Timestamp:       oldTime,
-		SaturationIndex: 0.15,
-		PCUTotal:        10.0,
+		CameraID:   "cam-old",
+		Severity:   hotset.SeverityClear,
+		ObservedAt: oldTime,
+		Timestamp:  oldTime,
 	}
 
 	st.Set(v)
@@ -87,14 +80,12 @@ func TestStore_ConcurrentAccess(t *testing.T) {
 			defer wg.Done()
 			now := time.Now()
 			st.Set(hotset.Verdict{
-				CameraID:        id,
-				Severity:        hotset.SeverityHeavy,
-				Confidence:      0.9,
-				Source:          "onnx",
-				ObservedAt:      now,
-				Timestamp:       now,
-				SaturationIndex: float64(idx) / 100.0,
-				PCUTotal:        float64(idx * 2),
+				CameraID:   id,
+				Severity:   hotset.SeverityHeavy,
+				Confidence: 0.9,
+				Source:     "onnx",
+				ObservedAt: now,
+				Timestamp:  now,
 			})
 		}(camID, i)
 	}
@@ -123,14 +114,12 @@ type mockAnalyzerWithSI struct{}
 func (m *mockAnalyzerWithSI) Analyze(ctx context.Context, cam hotset.Camera) (hotset.Verdict, error) {
 	now := time.Now()
 	return hotset.Verdict{
-		CameraID:        cam.ID,
-		Severity:        hotset.SeverityClear,
-		Confidence:      0.95,
-		Source:          "onnx",
-		ObservedAt:      now,
-		Timestamp:       now,
-		SaturationIndex: 0.25,
-		PCUTotal:        18.0,
+		CameraID:   cam.ID,
+		Severity:   hotset.SeverityClear,
+		Confidence: 0.95,
+		Source:     "onnx",
+		ObservedAt: now,
+		Timestamp:  now,
 	}, nil
 }
 
@@ -154,7 +143,7 @@ func TestScheduler_WithStore(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected camera verdict to be recorded in store")
 	}
-	if v.SaturationIndex != 0.25 || v.PCUTotal != 18.0 {
-		t.Errorf("expected SI=0.25, PCU=18.0, got SI=%f, PCU=%f", v.SaturationIndex, v.PCUTotal)
+	if v.Severity != hotset.SeverityClear {
+		t.Errorf("expected CLEAR verdict, got %q", v.Severity)
 	}
 }

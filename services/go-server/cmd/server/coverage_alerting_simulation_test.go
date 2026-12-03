@@ -204,15 +204,13 @@ func (a *simAnalyzer) Analyze(ctx context.Context, cam hotset.Camera) (hotset.Ve
 		return hotset.Verdict{}, fmt.Errorf("cv-engine /predict: %s", detail)
 	}
 	return hotset.Verdict{
-		CameraID:        cam.ID,
-		Severity:        hotset.SeverityModerate,
-		FloodSeverity:   hotset.SeverityDry,
-		Confidence:      0.9,
-		Source:          "onnx",
-		PCUTotal:        18.5,
-		SaturationIndex: 0.42,
-		ObservedAt:      now,
-		Timestamp:       now,
+		CameraID:      cam.ID,
+		Severity:      hotset.SeverityModerate,
+		FloodSeverity: hotset.SeverityDry,
+		Confidence:    0.9,
+		Source:        "onnx",
+		ObservedAt:    now,
+		Timestamp:     now,
 	}, nil
 }
 

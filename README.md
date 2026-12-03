@@ -213,7 +213,7 @@ make export-seg
 ```
 *   **Dataset v3**: `make materialize-seg DATASET_DATES=...` pairs every label to its own frame by exact `snapshot_key` and freezes the camera/date split. Camera-only pairing, duplicate pixels and a different `--seed` are refused. Detail: [`docs/runbooks/sam_prelabeling.md`](docs/runbooks/sam_prelabeling.md).
 *   **Standard YOLO Polygon Labels**: Normalizes polygon vertices into standard Ultralytics YOLO segmentation `.txt` format (`0: roadway`) split into train/val partitions.
-*   **Directional Roadway Sidecars**: Emits `roadway_regions.json` alongside masks, preserving exact coordinates and lane flow (`a`/`b`) for downstream forecasting.
+*   **Directional Roadway Sidecars**: Emits `roadway_regions.json` alongside masks, preserving exact coordinates and lane-flow geometry for static road ROI filtering.
 
 #### Step 3: Off-Box Training & OpenVINO Deployment
 ```bash
@@ -239,10 +239,9 @@ tensors (`--allow-untrained-head` stays `UNVERIFIED`). Evidence:
 [`docs/reports/seg_eval_v3.md`](docs/reports/seg_eval_v3.md). Container details:
 [`deploy/benchmark/README.md`](deploy/benchmark/README.md).
 
-### 2.4. Verification, Forecast & Evidence Integrity Gates
+### 2.4. Verification & Evidence Integrity Gates
 
 * **Evidence Integrity Gate**: Run `make evidence-lint` (`tools/ci/check_evidence_integrity.py`) and `make test-ci` to enforce anti-spoofing, temporal invariants, and synthetic data prohibition across all release artifacts (ADR-013 D1).
-* **Forecast Pipeline**: Run `make test-forecast` for suite, `make train-forecast` to refit, and `make train-forecast-daemon` for daemon scheduling. Provenance: [`docs/reports/forecast_prototype_v1.md`](docs/reports/forecast_prototype_v1.md).
 * **Database Backup & Recovery**: `warded-backup` runs daily `sqlite3 .backup` to `r2:homelab-backup/warded/` (7d retention). See [`docs/runbooks/sqlite_backup_restore.md`](docs/runbooks/sqlite_backup_restore.md).
 
 ## 3. Key Highlights
@@ -310,7 +309,6 @@ tensors (`--allow-untrained-head` stays `UNVERIFIED`). Evidence:
 | `HARVESTER_RAIN_COOLDOWN_MINUTES` | `60` | Sliding window cooldown for rain watcher triggers (in minutes) |
 | `HARVESTER_CONCURRENCY` | `15` | Worker pool concurrency for frame ingestion & R2 streaming |
 | `HARVESTER_CATCHUP_MINUTES` | `120` | Boot-time catch-up for missed slots (0 disables) |
-| `ENABLE_FORECAST` / `ENABLE_UNVALIDATED_FLOOD_FIELDS` | `false` | Issue #608 P0 retractions (forecast API; CV depth/hazard) |
 | `BACKUP_BUCKET_NAME` | `homelab-backup` | R2 backup bucket (prefix `warded/`) |
 | `BACKUP_KEEP_DAYS` | `7` | Retention days (`rclone delete`) |
 | `BACKUP_CPU_LIMIT` / `BACKUP_MEMORY_LIMIT` | `0.10` / `128M` | Backup sidecar cgroup limits |

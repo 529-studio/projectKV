@@ -272,14 +272,13 @@ func (f *fakeTaxonomy) CanonicalCorridor(id string) (string, bool) {
 	return "", false
 }
 
-func (f *fakeTaxonomy) CorridorCondition(roadKey string) (string, *float64, bool) {
+func (f *fakeTaxonomy) CorridorCondition(roadKey string) (string, bool) {
 	key := strings.ToLower(strings.TrimSpace(roadKey))
 	key = strings.ReplaceAll(key, "-", "_")
 	if _, ok := f.corridors[key]; ok {
-		depth := 0.0
-		return "CLEAR", &depth, true
+		return "CLEAR", true
 	}
-	return "", nil, false
+	return "", false
 }
 
 func (f *fakeTaxonomy) Label(t Target) string {

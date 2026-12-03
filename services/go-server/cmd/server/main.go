@@ -117,13 +117,9 @@ func main() {
 
 	var corridorService *corridor.Service
 	if camCatalog != nil {
-		corridorOpts := make([]corridor.Option, 0, 2)
-		if floodHistoryRepo != nil {
-			corridorOpts = append(corridorOpts, corridor.WithFloodHistory(&corridorFloodHistoryAdapter{repo: floodHistoryRepo}))
-		}
-		corridorOpts = append(corridorOpts, corridor.WithTidePredictor(&corridorTidePredictorAdapter{}))
+		corridorOpts := []corridor.Option{corridor.WithTidePredictor(&corridorTidePredictorAdapter{})}
 		corridorService = corridor.NewService(
-			camCatalog, &verdictStoreAdapter{repo: verdictRepo, disableUnvalidatedFloodFields: !cfg.EnableUnvalidatedFloodFields}, cfg.AppEnv, time.Duration(cfg.VerdictStaleTTLSeconds)*time.Second,
+			camCatalog, &verdictStoreAdapter{repo: verdictRepo}, cfg.AppEnv, time.Duration(cfg.VerdictStaleTTLSeconds)*time.Second,
 			corridorOpts...,
 		)
 	}
@@ -184,7 +180,7 @@ func main() {
 	dispatchFloodAlert := makeFloodAlertDispatcher(camCatalog, chokepointMap, notifyManager, corridorService)
 
 	// 6. Analyzer selection & Core Handlers (Hotset, Corridor, Forecast, Weather)
-	analyzer, analysisEnabled := initAnalyzer(cfg, camCatalog, db)
+	analyzer, analysisEnabled := initAnalyzer(cfg, camCatalog)
 	healthChecker := initCVEngineHealthChecker(analyzer)
 	opsWatchdog := hotset.NewWatchdog(
 		hotset.WithFeedDropoutThreshold(cfg.OpsAlertFeedDropoutThreshold),
@@ -205,8 +201,8 @@ func main() {
 		corridorHandler = corridor.NewHandler(corridorService)
 	}
 
-	forecastHandler := initForecastHandler(appCtx, cfg, camCatalog, verdictHistoryRepo, weatherRepo)
-	weatherService := weather.NewService()
+	var weatherService *weather.Service
+	weatherService = weather.NewService()
 	weatherHandler := weather.NewHandler(weatherService)
 	startWeatherSamplerJob(appCtx, weather.NewSampler(weatherService, &weatherStoreAdapter{repo: weatherRepo}, slog.Default()), 10*time.Minute)
 
@@ -221,7 +217,7 @@ func main() {
 
 	hexAggregator, floodHexAggregator := initHexAggregators(cfg, camCatalog, liveHub)
 	startFloodHexReaper(appCtx, floodHexAggregator)
-	preseedHotsetFromStore(verdictRepo, hotsetStore, hexAggregator, floodHexAggregator, time.Duration(cfg.VerdictStaleTTLSeconds)*time.Second, !cfg.EnableUnvalidatedFloodFields)
+	preseedHotsetFromStore(verdictRepo, hotsetStore, hexAggregator, floodHexAggregator, time.Duration(cfg.VerdictStaleTTLSeconds)*time.Second)
 
 	// 8. Decoupled Multimodal Flood Pipeline & Storage/Archiver
 	floodHandler := initFloodPipeline(appCtx, cfg, camCatalog, weatherService, floodChokepoints, verdictRepo, floodHistoryRepo, floodHexAggregator, liveHub, dispatchFloodAlert)
@@ -260,7 +256,6 @@ func main() {
 			hotsetStore: hotsetStore, liveHub: liveHub, hexAggregator: hexAggregator,
 			floodHexAggregator: floodHexAggregator, dispatchFloodAlert: dispatchFloodAlert,
 			verdictRepo: verdictRepo, verdictHistoryRepo: verdictHistoryRepo, floodHistoryRepo: floodHistoryRepo, arch: arch, analyzerMode: cfg.Analyzer,
-			disableUnvalidatedFloodFields: !cfg.EnableUnvalidatedFloodFields,
 		})
 		sched := hotset.NewScheduler(hotsetRegistry, analyzer, time.Duration(cfg.HotsetIntervalSeconds)*time.Second, cfg.HotsetMaxParallel, onVerdict, nil)
 		sched.SetStore(hotsetStore)
@@ -347,7 +342,7 @@ func main() {
 	// 10. Gin Router & HTTP Server
 	router := setupRouter(routerConfig{
 		cfg: cfg, camCatalogHandler: camCatalogHandler, proxyHandler: proxyHandler,
-		hotsetHandler: hotsetHandler, corridorHandler: corridorHandler, forecastHandler: forecastHandler,
+		hotsetHandler: hotsetHandler, corridorHandler: corridorHandler,
 		weatherHandler: weatherHandler, tideHandler: tideHandler, tileHandler: tileHandler, floodHandler: floodHandler,
 		subHandler: subHandler, pushHandler: pushHandler, archiverHandler: archiverHandler, harvesterCoord: harvesterCoord,
 		feedbackHandler: feedbackHandler, reportsHandler: reportsHandler, wsHub: wsHub, liveHub: liveHub, botHandler: botHandler,

@@ -361,99 +361,6 @@ func TestLoadFromEnv_Hex_DefaultsAndCustom(t *testing.T) {
 	}
 }
 
-func TestLoadConfig_PCU_Defaults(t *testing.T) {
-	_ = os.Unsetenv("PCU_WEIGHT_MOTORCYCLE")
-	_ = os.Unsetenv("PCU_WEIGHT_CAR")
-	_ = os.Unsetenv("PCU_WEIGHT_BUS")
-	_ = os.Unsetenv("PCU_WEIGHT_TRUCK")
-	_ = os.Unsetenv("PCU_WEIGHT_CONTAINER")
-	_ = os.Unsetenv("PCU_CAPACITY_FLOOR")
-	_ = os.Unsetenv("PCU_THRESHOLD_MODERATE")
-	_ = os.Unsetenv("PCU_THRESHOLD_HEAVY")
-	_ = os.Unsetenv("PCU_THRESHOLD_CONGESTED")
-
-	cfg := config.LoadConfig()
-	if cfg.PCUWeightMotorcycle != 0.3 {
-		t.Errorf("expected default PCUWeightMotorcycle=0.3, got %f", cfg.PCUWeightMotorcycle)
-	}
-	if cfg.PCUWeightCar != 1.0 {
-		t.Errorf("expected default PCUWeightCar=1.0, got %f", cfg.PCUWeightCar)
-	}
-	if cfg.PCUWeightBus != 2.5 {
-		t.Errorf("expected default PCUWeightBus=2.5, got %f", cfg.PCUWeightBus)
-	}
-	if cfg.PCUWeightTruck != 2.0 {
-		t.Errorf("expected default PCUWeightTruck=2.0, got %f", cfg.PCUWeightTruck)
-	}
-	if cfg.PCUWeightContainer != 2.0 {
-		t.Errorf("expected default PCUWeightContainer=2.0, got %f", cfg.PCUWeightContainer)
-	}
-	if cfg.PCUCapacityFloor != 15.0 {
-		t.Errorf("expected default PCUCapacityFloor=15.0, got %f", cfg.PCUCapacityFloor)
-	}
-	if cfg.PCUThresholdModerate != 0.30 {
-		t.Errorf("expected default PCUThresholdModerate=0.30, got %f", cfg.PCUThresholdModerate)
-	}
-	if cfg.PCUThresholdHeavy != 0.60 {
-		t.Errorf("expected default PCUThresholdHeavy=0.60, got %f", cfg.PCUThresholdHeavy)
-	}
-	if cfg.PCUThresholdCongested != 0.80 {
-		t.Errorf("expected default PCUThresholdCongested=0.80, got %f", cfg.PCUThresholdCongested)
-	}
-}
-
-func TestLoadConfig_PCU_Custom(t *testing.T) {
-	_ = os.Setenv("PCU_WEIGHT_MOTORCYCLE", "0.25")
-	_ = os.Setenv("PCU_WEIGHT_CAR", "1.1")
-	_ = os.Setenv("PCU_WEIGHT_BUS", "2.2")
-	_ = os.Setenv("PCU_WEIGHT_TRUCK", "2.5")
-	_ = os.Setenv("PCU_WEIGHT_CONTAINER", "3.5")
-	_ = os.Setenv("PCU_CAPACITY_FLOOR", "30.0")
-	_ = os.Setenv("PCU_THRESHOLD_MODERATE", "0.40")
-	_ = os.Setenv("PCU_THRESHOLD_HEAVY", "0.75")
-	_ = os.Setenv("PCU_THRESHOLD_CONGESTED", "0.95")
-	defer func() {
-		_ = os.Unsetenv("PCU_WEIGHT_MOTORCYCLE")
-		_ = os.Unsetenv("PCU_WEIGHT_CAR")
-		_ = os.Unsetenv("PCU_WEIGHT_BUS")
-		_ = os.Unsetenv("PCU_WEIGHT_TRUCK")
-		_ = os.Unsetenv("PCU_WEIGHT_CONTAINER")
-		_ = os.Unsetenv("PCU_CAPACITY_FLOOR")
-		_ = os.Unsetenv("PCU_THRESHOLD_MODERATE")
-		_ = os.Unsetenv("PCU_THRESHOLD_HEAVY")
-		_ = os.Unsetenv("PCU_THRESHOLD_CONGESTED")
-	}()
-
-	cfg := config.LoadConfig()
-	if cfg.PCUWeightMotorcycle != 0.25 {
-		t.Errorf("expected PCUWeightMotorcycle=0.25, got %f", cfg.PCUWeightMotorcycle)
-	}
-	if cfg.PCUWeightCar != 1.1 {
-		t.Errorf("expected PCUWeightCar=1.1, got %f", cfg.PCUWeightCar)
-	}
-	if cfg.PCUWeightBus != 2.2 {
-		t.Errorf("expected PCUWeightBus=2.2, got %f", cfg.PCUWeightBus)
-	}
-	if cfg.PCUWeightTruck != 2.5 {
-		t.Errorf("expected PCUWeightTruck=2.5, got %f", cfg.PCUWeightTruck)
-	}
-	if cfg.PCUWeightContainer != 3.5 {
-		t.Errorf("expected PCUWeightContainer=3.5, got %f", cfg.PCUWeightContainer)
-	}
-	if cfg.PCUCapacityFloor != 30.0 {
-		t.Errorf("expected PCUCapacityFloor=30.0, got %f", cfg.PCUCapacityFloor)
-	}
-	if cfg.PCUThresholdModerate != 0.40 {
-		t.Errorf("expected PCUThresholdModerate=0.40, got %f", cfg.PCUThresholdModerate)
-	}
-	if cfg.PCUThresholdHeavy != 0.75 {
-		t.Errorf("expected PCUThresholdHeavy=0.75, got %f", cfg.PCUThresholdHeavy)
-	}
-	if cfg.PCUThresholdCongested != 0.95 {
-		t.Errorf("expected PCUThresholdCongested=0.95, got %f", cfg.PCUThresholdCongested)
-	}
-}
-
 func TestLoadConfig_R2_Defaults(t *testing.T) {
 	_ = os.Unsetenv("STORAGE_DRIVER")
 	_ = os.Unsetenv("R2_ACCOUNT_ID")
@@ -669,15 +576,6 @@ func TestLoadConfig_SanitizationAndQuotedVariables(t *testing.T) {
 		"FROZEN_FRAME_THRESHOLD":           " 5 ",
 		"HEX_RESOLUTION":                   " 8 ",
 		"HEX_MIN_CAMERAS":                  " 4 ",
-		"PCU_WEIGHT_MOTORCYCLE":            " '0.35' ",
-		"PCU_WEIGHT_CAR":                   " \"1.2\" ",
-		"PCU_WEIGHT_BUS":                   " '3.0' ",
-		"PCU_WEIGHT_TRUCK":                 " 2.2 ",
-		"PCU_WEIGHT_CONTAINER":             " \"2.5\" ",
-		"PCU_CAPACITY_FLOOR":               " 18.5 ",
-		"PCU_THRESHOLD_MODERATE":           " '0.35' ",
-		"PCU_THRESHOLD_HEAVY":              " \"0.65\" ",
-		"PCU_THRESHOLD_CONGESTED":          " '0.85' ",
 		"TELEGRAM_DEBOUNCE_MINUTES":        " 45 ",
 		"STORAGE_DRIVER":                   " \"r2\" ",
 		"STORAGE_LOCAL_ROOT":               " '/custom/path' ",
@@ -749,33 +647,6 @@ func TestLoadConfig_SanitizationAndQuotedVariables(t *testing.T) {
 	if cfg.HexMinCameras != 4 {
 		t.Errorf("expected HexMinCameras=4, got %d", cfg.HexMinCameras)
 	}
-	if cfg.PCUWeightMotorcycle != 0.35 {
-		t.Errorf("expected PCUWeightMotorcycle=0.35, got %f", cfg.PCUWeightMotorcycle)
-	}
-	if cfg.PCUWeightCar != 1.2 {
-		t.Errorf("expected PCUWeightCar=1.2, got %f", cfg.PCUWeightCar)
-	}
-	if cfg.PCUWeightBus != 3.0 {
-		t.Errorf("expected PCUWeightBus=3.0, got %f", cfg.PCUWeightBus)
-	}
-	if cfg.PCUWeightTruck != 2.2 {
-		t.Errorf("expected PCUWeightTruck=2.2, got %f", cfg.PCUWeightTruck)
-	}
-	if cfg.PCUWeightContainer != 2.5 {
-		t.Errorf("expected PCUWeightContainer=2.5, got %f", cfg.PCUWeightContainer)
-	}
-	if cfg.PCUCapacityFloor != 18.5 {
-		t.Errorf("expected PCUCapacityFloor=18.5, got %f", cfg.PCUCapacityFloor)
-	}
-	if cfg.PCUThresholdModerate != 0.35 {
-		t.Errorf("expected PCUThresholdModerate=0.35, got %f", cfg.PCUThresholdModerate)
-	}
-	if cfg.PCUThresholdHeavy != 0.65 {
-		t.Errorf("expected PCUThresholdHeavy=0.65, got %f", cfg.PCUThresholdHeavy)
-	}
-	if cfg.PCUThresholdCongested != 0.85 {
-		t.Errorf("expected PCUThresholdCongested=0.85, got %f", cfg.PCUThresholdCongested)
-	}
 	if cfg.TelegramDebounceMinutes != 45 {
 		t.Errorf("expected TelegramDebounceMinutes=45, got %d", cfg.TelegramDebounceMinutes)
 	}
@@ -826,9 +697,6 @@ func TestLoadConfig_InvalidInputsTriggerFallbackDefaults(t *testing.T) {
 		"ARCHIVE_MAX_DISK_MB":              "bad_mb",
 		"ARCHIVE_RETENTION_CHECK_INTERVAL": "invalid_duration",
 		"RATE_LIMIT_RPS":                   "abc",
-		"PCU_WEIGHT_MOTORCYCLE":            "nan",
-		"PCU_CAPACITY_FLOOR":               "-5.0",
-		"PCU_THRESHOLD_MODERATE":           "invalid_float",
 		"HARVESTER_ENABLED":                "neither_true_nor_false",
 		"HEX_MIN_CAMERAS":                  "-2",
 	}
@@ -865,15 +733,6 @@ func TestLoadConfig_InvalidInputsTriggerFallbackDefaults(t *testing.T) {
 	}
 	if cfg.RateLimitRPS != 10 {
 		t.Errorf("expected fallback RateLimitRPS=10, got %d", cfg.RateLimitRPS)
-	}
-	if cfg.PCUWeightMotorcycle != 0.3 {
-		t.Errorf("expected fallback PCUWeightMotorcycle=0.3, got %f", cfg.PCUWeightMotorcycle)
-	}
-	if cfg.PCUCapacityFloor != 15.0 {
-		t.Errorf("expected fallback PCUCapacityFloor=15.0, got %f", cfg.PCUCapacityFloor)
-	}
-	if cfg.PCUThresholdModerate != 0.30 {
-		t.Errorf("expected fallback PCUThresholdModerate=0.30, got %f", cfg.PCUThresholdModerate)
 	}
 	if cfg.HarvesterEnabled != false {
 		t.Errorf("expected fallback HarvesterEnabled=false, got %v", cfg.HarvesterEnabled)

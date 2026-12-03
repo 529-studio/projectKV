@@ -33,19 +33,17 @@ type ObservationBounds struct {
 
 // CoverageReport represents the continuous data accumulation and bin coverage statistics (ADR-012 D2).
 type CoverageReport struct {
-	CameraID             string            `json:"camera_id,omitempty"`
-	Window               string            `json:"window"`
-	BinIntervalMinutes   int               `json:"bin_interval_minutes"`
-	ExpectedBins         int               `json:"expected_bins"`
-	ObservedBins         int               `json:"observed_bins"`
-	CoverageRatio        float64           `json:"coverage_ratio"`
-	TotalObservations    int               `json:"total_observations"`
-	ObservationBounds    ObservationBounds `json:"observation_bounds"`
-	LongestGapSeconds    int64             `json:"longest_gap_seconds"`
-	HorizonEligibility   map[string]bool   `json:"horizon_eligibility"`
-	HistoryCoverageHours float64           `json:"history_coverage_hours"`
-	Status               string            `json:"status"`
-	CamerasCount         int               `json:"cameras_count,omitempty"`
+	CameraID           string            `json:"camera_id,omitempty"`
+	Window             string            `json:"window"`
+	BinIntervalMinutes int               `json:"bin_interval_minutes"`
+	ExpectedBins       int               `json:"expected_bins"`
+	ObservedBins       int               `json:"observed_bins"`
+	CoverageRatio      float64           `json:"coverage_ratio"`
+	TotalObservations  int               `json:"total_observations"`
+	ObservationBounds  ObservationBounds `json:"observation_bounds"`
+	LongestGapSeconds  int64             `json:"longest_gap_seconds"`
+	Status             string            `json:"status"`
+	CamerasCount       int               `json:"cameras_count,omitempty"`
 }
 
 // TrafficStatusResponse represents the response payload for GET /api/traffic-status.

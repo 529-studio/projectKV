@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,7 +10,6 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
-	"os"
 	"sort"
 	"strings"
 	"time"
@@ -22,7 +20,6 @@ import (
 	"github.com/529-studio/projectKV/services/go-server/internal/cvclient"
 	"github.com/529-studio/projectKV/services/go-server/internal/feedback"
 	"github.com/529-studio/projectKV/services/go-server/internal/flood"
-	"github.com/529-studio/projectKV/services/go-server/internal/forecast"
 	"github.com/529-studio/projectKV/services/go-server/internal/harvester"
 	"github.com/529-studio/projectKV/services/go-server/internal/hotset"
 	"github.com/529-studio/projectKV/services/go-server/internal/httpserver"
@@ -42,29 +39,19 @@ import (
 // (Dependency Inversion Principle: consumer package hotset defines the interface,
 // composition root adapts the persistent store).
 type verdictStoreAdapter struct {
-	repo                          *store.VerdictRepo
-	disableUnvalidatedFloodFields bool
+	repo *store.VerdictRepo
 }
 
 // hotsetVerdictFromStore converts a persisted verdict into the in-memory/API shape.
-//
-// It is the single mapping used both by the GET endpoints (verdictStoreAdapter) and by
-// the boot-time hydration of the in-memory store. Duplicating that mapping is how a new
-// column silently reaches SQLite and never reaches the wire (Issue #401 AC11).
 func hotsetVerdictFromStore(v store.Verdict) hotset.Verdict {
 	return hotset.Verdict{
-		CameraID:             v.CameraID,
-		Severity:             v.Severity,
-		FloodSeverity:        v.FloodSeverity,
-		Confidence:           v.Confidence,
-		Source:               v.Source,
-		ObservedAt:           v.ObservedAt,
-		Timestamp:            v.Timestamp,
-		FloodDepthCm:         v.FloodDepthCm,
-		FloodHazardLevel:     v.FloodHazardLevel,
-		FloodHazardBasis:     v.FloodHazardBasis,
-		FloodDepthConfidence: v.FloodDepthConfidence,
-		FloodCalibrationRef:  v.FloodCalibrationRef,
+		CameraID:      v.CameraID,
+		Severity:      v.Severity,
+		FloodSeverity: v.FloodSeverity,
+		Confidence:    v.Confidence,
+		Source:        v.Source,
+		ObservedAt:    v.ObservedAt,
+		Timestamp:     v.Timestamp,
 	}
 }
 
@@ -80,71 +67,8 @@ func (a *verdictStoreAdapter) GetLatest() []hotset.Verdict {
 	out := make([]hotset.Verdict, len(verdicts))
 	for i, v := range verdicts {
 		out[i] = hotsetVerdictFromStore(v)
-		if a.disableUnvalidatedFloodFields {
-			stripUnvalidatedFloodFields(&out[i])
-		}
 	}
 	return out
-}
-
-// forecastHistoryAdapter adapts *store.VerdictHistoryRepo to forecast.HistoryReader
-// (Dependency Inversion Principle: consumer package forecast defines the interface,
-// composition root adapts the persistent store).
-type forecastHistoryAdapter struct {
-	repo *store.VerdictHistoryRepo
-}
-
-func (a *forecastHistoryAdapter) GetRecentByCamera(ctx context.Context, cameraID string, window time.Duration, limit int) ([]forecast.Observation, error) {
-	return a.GetRecentByCameraBefore(ctx, cameraID, time.Now().UTC(), window, limit)
-}
-
-func (a *forecastHistoryAdapter) GetRecentByCameraBefore(ctx context.Context, cameraID string, before time.Time, window time.Duration, limit int) ([]forecast.Observation, error) {
-	if a == nil || a.repo == nil {
-		return nil, fmt.Errorf("verdict history repo is nil")
-	}
-	rows, err := a.repo.GetRecentByCameraBefore(ctx, cameraID, before, window, limit)
-	if err != nil {
-		return nil, err
-	}
-	obs := make([]forecast.Observation, len(rows))
-	for i, r := range rows {
-		obs[i] = forecast.Observation{
-			CameraID:        r.CameraID,
-			PCUTotal:        r.PCUTotal,
-			SaturationIndex: r.SaturationIndex,
-			Severity:        r.Severity,
-			Confidence:      r.Confidence,
-			Source:          r.Source,
-			ObservedAt:      r.ObservedAt,
-		}
-	}
-	return obs, nil
-}
-
-// corridorFloodHistoryAdapter adapts *store.FloodHistoryRepo to corridor.FloodHistoryProvider
-// (Dependency Inversion Principle: consumer package corridor defines the interface,
-// composition root adapts the persistent store).
-type corridorFloodHistoryAdapter struct {
-	repo *store.FloodHistoryRepo
-}
-
-func (a *corridorFloodHistoryAdapter) GetRecentByCameraIDs(ctx context.Context, cameraIDs []string, start, end time.Time) ([]corridor.FloodHistoryObservation, error) {
-	if a == nil || a.repo == nil {
-		return nil, fmt.Errorf("flood history repo is nil")
-	}
-	rows, err := a.repo.GetRecentByCameraIDs(ctx, cameraIDs, start, end)
-	if err != nil {
-		return nil, err
-	}
-	obs := make([]corridor.FloodHistoryObservation, len(rows))
-	for i, r := range rows {
-		obs[i] = corridor.FloodHistoryObservation{
-			CameraID:     r.CameraID,
-			FloodDepthCm: r.FloodDepthCm,
-			ObservedAt:   r.ObservedAt,
-		}
-	}
-	return obs, nil
 }
 
 // corridorTidePredictorAdapter adapts tide.PredictTide to corridor.TidePredictor.
@@ -152,27 +76,6 @@ type corridorTidePredictorAdapter struct{}
 
 func (a *corridorTidePredictorAdapter) PredictTide(station string, t time.Time) float64 {
 	return tide.PredictTide(station, t)
-}
-
-// forecastCameraAdapter adapts camera.Reader to forecast.CameraCatalog.
-type forecastCameraAdapter struct {
-	catalog camera.Reader
-}
-
-func (a *forecastCameraAdapter) GetCamera(id string) (forecast.CameraInfo, bool) {
-	if a == nil || a.catalog == nil {
-		return forecast.CameraInfo{}, false
-	}
-	cam, ok := a.catalog.ByID(id)
-	if !ok || cam == nil {
-		return forecast.CameraInfo{}, false
-	}
-	return forecast.CameraInfo{
-		ID:           cam.ID,
-		RoadKey:      cam.RoadKey,
-		RoadKeys:     cam.RoadKeys,
-		BaseCapacity: cam.BaseCapacity,
-	}, true
 }
 
 // subscriptionTaxonomyAdapter adapts camera.Reader to subscription.TaxonomyProvider
@@ -389,7 +292,7 @@ func (a *telegramBotTaxonomyAdapter) CanonicalCorridor(raw string) (string, bool
 	return "", false
 }
 
-func (a *telegramBotTaxonomyAdapter) CorridorCondition(roadKey string) (string, *float64, bool) {
+func (a *telegramBotTaxonomyAdapter) CorridorCondition(roadKey string) (string, bool) {
 	if def, ok := corridor.LookupCorridor(roadKey); ok {
 		if a != nil && a.corridorService != nil {
 			st, ok := a.corridorService.GetStatus(def.Key)
@@ -398,13 +301,12 @@ func (a *telegramBotTaxonomyAdapter) CorridorCondition(roadKey string) (string, 
 				if st.WorstFloodSeverity != "" && st.WorstFloodSeverity != "CLEAR" {
 					severity = st.WorstFloodSeverity
 				}
-				return severity, st.MaxDepthCm, true
+				return severity, true
 			}
 		}
-		depth := 0.0
-		return "CLEAR", &depth, true
+		return "CLEAR", true
 	}
-	return "", nil, false
+	return "", false
 }
 
 func (a *telegramBotTaxonomyAdapter) Label(target telegrambot.Target) string {
@@ -567,26 +469,11 @@ func cameraToHotSet(c camera.Camera) hotset.Camera {
 	if name == "" {
 		name = strings.TrimSpace(c.Title)
 	}
-	var hotsetRegions []hotset.RoadwayRegion
-	if len(c.Regions) > 0 {
-		hotsetRegions = make([]hotset.RoadwayRegion, len(c.Regions))
-		for i, r := range c.Regions {
-			hotsetRegions[i] = hotset.RoadwayRegion{
-				RegionID:      r.RegionID,
-				Direction:     r.Direction,
-				Polygon:       r.Polygon,
-				CapacityShare: r.CapacityShare,
-			}
-		}
-	}
 	return hotset.Camera{
-		ID:                c.ID,
-		Name:              name,
-		Zone:              c.Zone,
-		SnapshotURL:       c.SnapshotURL,
-		BaseCapacity:      c.BaseCapacity,
-		Regions:           hotsetRegions,
-		DirectionCoverage: c.DirectionCoverage,
+		ID:          c.ID,
+		Name:        name,
+		Zone:        c.Zone,
+		SnapshotURL: c.SnapshotURL,
 	}
 }
 
@@ -823,24 +710,22 @@ func (a *hotsetCoverageAdapter) GetCoverage(ctx context.Context, cameraID string
 		return nil, err
 	}
 	return &hotset.CoverageReport{
-		CameraID:             r.CameraID,
-		Window:               r.Window,
-		BinIntervalMinutes:   r.BinIntervalMinutes,
-		ExpectedBins:         r.ExpectedBins,
-		ObservedBins:         r.ObservedBins,
-		CoverageRatio:        r.CoverageRatio,
-		TotalObservations:    r.TotalObservations,
-		ObservationBounds:    hotset.ObservationBounds{Earliest: r.ObservationBounds.Earliest, Latest: r.ObservationBounds.Latest},
-		LongestGapSeconds:    r.LongestGapSeconds,
-		HorizonEligibility:   r.HorizonEligibility,
-		HistoryCoverageHours: r.HistoryCoverageHours,
-		Status:               r.Status,
-		CamerasCount:         r.CamerasCount,
+		CameraID:           r.CameraID,
+		Window:             r.Window,
+		BinIntervalMinutes: r.BinIntervalMinutes,
+		ExpectedBins:       r.ExpectedBins,
+		ObservedBins:       r.ObservedBins,
+		CoverageRatio:      r.CoverageRatio,
+		TotalObservations:  r.TotalObservations,
+		ObservationBounds:  hotset.ObservationBounds{Earliest: r.ObservationBounds.Earliest, Latest: r.ObservationBounds.Latest},
+		LongestGapSeconds:  r.LongestGapSeconds,
+		Status:             r.Status,
+		CamerasCount:       r.CamerasCount,
 	}, nil
 }
 
 // initAnalyzer selects and configures the computer vision analyzer adapter (ADR-004 H0).
-func initAnalyzer(cfg *config.ServerConfig, camCatalog *camera.Catalog, db *sql.DB) (hotset.Analyzer, bool) {
+func initAnalyzer(cfg *config.ServerConfig, camCatalog *camera.Catalog) (hotset.Analyzer, bool) {
 	var analyzer hotset.Analyzer
 	analysisEnabled := false
 
@@ -867,42 +752,10 @@ func initAnalyzer(cfg *config.ServerConfig, camCatalog *camera.Catalog, db *sql.
 		if cfg.CVEngineURL == "" {
 			log.Fatalf("[FATAL] Refusing to start: ANALYZER=onnx requires CV_ENGINE_URL to be set.")
 		}
-		pcuConfig := cvclient.PCUConfig{
-			Weights: cvclient.PCUWeights{
-				Motorcycle: cfg.PCUWeightMotorcycle,
-				Car:        cfg.PCUWeightCar,
-				Bus:        cfg.PCUWeightBus,
-				Truck:      cfg.PCUWeightTruck,
-				Container:  cfg.PCUWeightContainer,
-			},
-			Thresholds: cvclient.PCUBucketThresholds{
-				Moderate:  cfg.PCUThresholdModerate,
-				Heavy:     cfg.PCUThresholdHeavy,
-				Congested: cfg.PCUThresholdCongested,
-			},
-			CapacityFloor: cfg.PCUCapacityFloor,
-		}
-		pcuCalc := cvclient.NewPCUCalculator(pcuConfig)
-		if camCatalog != nil {
-			for _, cam := range camCatalog.All() {
-				if cam.BaseCapacity > 0 {
-					pcuCalc.SetBaseCapacity(cam.ID, cam.BaseCapacity)
-				}
-			}
-		}
-		if db != nil {
-			capacityRepo := store.NewCapacityRepo(db)
-			pcuCalc.SetCapacityStore(capacityRepo)
-			if err := pcuCalc.LoadLearnedCapacities(context.Background()); err != nil {
-				log.Printf("[WARN] Failed to load learned camera capacities from SQLite: %v", err)
-			} else {
-				log.Printf("[INIT] Loaded persistent learned camera capacities from SQLite")
-			}
-		}
-		analyzer = cvclient.NewCVEngineAnalyzer(cfg.CVEngineURL, nil, cvclient.WithPCUCalculator(pcuCalc))
+		analyzer = cvclient.NewCVEngineAnalyzer(cfg.CVEngineURL, nil)
 		analysisEnabled = true
-		log.Printf("[INIT] ANALYZER=onnx active (url=%s, interval=%ds, maxParallel=%d, fixedCameras=%d, pcuFloor=%.1f). Hot Set scheduler will run self-hosted OpenVINO inference with corridor-specific PCU capacity.",
-			cfg.CVEngineURL, cfg.HotsetIntervalSeconds, cfg.HotsetMaxParallel, cfg.HotsetFixedMaxCameras, cfg.PCUCapacityFloor)
+		log.Printf("[INIT] ANALYZER=onnx active (url=%s, interval=%ds, maxParallel=%d, fixedCameras=%d). Hot Set scheduler will run self-hosted ONNX Runtime inference.",
+			cfg.CVEngineURL, cfg.HotsetIntervalSeconds, cfg.HotsetMaxParallel, cfg.HotsetFixedMaxCameras)
 	case "none", "":
 		log.Println("[INIT] ANALYZER=none: Analysis scheduler is disabled. No camera_verdicts will be recorded and no SSE camera_update will be emitted.")
 	default:
@@ -930,13 +783,13 @@ func initCVEngineHealthChecker(analyzer hotset.Analyzer) httpserver.HealthChecke
 	return httpserver.NewProbeHealthChecker(func(ctx context.Context) (httpserver.CVEngineHealth, error) {
 		health, err := probe.ProbeHealth(ctx)
 		return httpserver.CVEngineHealth{
-			Status:            health.Status,
-			Service:           health.Service,
-			OpenVINOAvailable: health.OpenVINOAvailable,
-			ModelLoaded:       health.ModelLoaded,
-			LatencyMs:         health.LatencyMs,
-			Error:             health.Error,
-			CheckedAt:         health.CheckedAt,
+			Status:      health.Status,
+			Service:     health.Service,
+			Backend:     health.Backend,
+			ModelLoaded: health.ModelLoaded,
+			LatencyMs:   health.LatencyMs,
+			Error:       health.Error,
+			CheckedAt:   health.CheckedAt,
 		}, err
 	})
 }
@@ -1079,7 +932,6 @@ func (a *reportsVerdictReaderAdapter) GetLatestVerdict(cameraID string) (reports
 		CameraID:      v.CameraID,
 		Severity:      v.Severity,
 		FloodSeverity: v.FloodSeverity,
-		FloodDepthCm:  v.FloodDepthCm,
 		Confidence:    v.Confidence,
 		ObservedAt:    v.ObservedAt,
 	}, true
@@ -1307,7 +1159,6 @@ func makeFloodAlertDispatcher(
 							RoadName:           summary.DisplayName,
 							Passability:        string(summary.PassabilityVerdict),
 							WorstFloodSeverity: summary.WorstFloodSeverity,
-							MaxDepthCm:         summary.MaxDepthCm,
 							EstimatedDelayMin:  delayMin,
 							ObservedAt:         obs,
 							RouteWebURL:        fmt.Sprintf("/roads/%s", summary.RoadKey),
@@ -1355,18 +1206,13 @@ func initFloodPipeline(
 	onFloodVerdict := func(v hotset.Verdict) {
 		if verdictRepo != nil {
 			sv := store.Verdict{
-				CameraID:             v.CameraID,
-				Severity:             v.Severity,
-				FloodSeverity:        v.FloodSeverity,
-				Confidence:           v.Confidence,
-				Source:               v.Source,
-				ObservedAt:           v.ObservedAt,
-				Timestamp:            v.Timestamp,
-				FloodDepthCm:         v.FloodDepthCm,
-				FloodHazardLevel:     v.FloodHazardLevel,
-				FloodHazardBasis:     v.FloodHazardBasis,
-				FloodDepthConfidence: v.FloodDepthConfidence,
-				FloodCalibrationRef:  v.FloodCalibrationRef,
+				CameraID:      v.CameraID,
+				Severity:      v.Severity,
+				FloodSeverity: v.FloodSeverity,
+				Confidence:    v.Confidence,
+				Source:        v.Source,
+				ObservedAt:    v.ObservedAt,
+				Timestamp:     v.Timestamp,
 			}
 			if err := verdictRepo.Save(context.Background(), sv); err != nil {
 				log.Printf("[WARN] Failed to persist flood verdict for %s: %v", v.CameraID, err)
@@ -1381,13 +1227,9 @@ func initFloodPipeline(
 				observedAt = time.Now().UTC()
 			}
 			rec := store.FloodHistoryRecord{
-				CameraID:             v.CameraID,
-				FloodDepthCm:         v.FloodDepthCm,
-				FloodHazardLevel:     v.FloodHazardLevel,
-				FloodSeverity:        v.FloodSeverity,
-				FloodDepthConfidence: v.FloodDepthConfidence,
-				FloodCalibrationRef:  v.FloodCalibrationRef,
-				ObservedAt:           observedAt,
+				CameraID:      v.CameraID,
+				FloodSeverity: v.FloodSeverity,
+				ObservedAt:    observedAt,
 			}
 			if err := floodHistoryRepo.Record(context.Background(), rec); err != nil {
 				log.Printf("[WARN] Failed to persist flood verdict history for %s: %v", v.CameraID, err)
@@ -1430,81 +1272,6 @@ func makeProxyTouchCallback(camCatalog *camera.Catalog, hotsetRegistry *hotset.R
 		}
 		hotsetRegistry.Touch(hotset.Camera{ID: id, Name: name, Zone: zone, SnapshotURL: snapshotURL})
 	}
-}
-
-type forecastWeatherAdapter struct {
-	repo *store.WeatherRepo
-}
-
-func (a *forecastWeatherAdapter) GetAsOf(ctx context.Context, target time.Time, maxAge time.Duration) (*forecast.WeatherObservation, error) {
-	if a == nil || a.repo == nil {
-		return nil, store.ErrWeatherNotFound
-	}
-	obs, err := a.repo.GetAsOf(ctx, target, maxAge)
-	if err != nil {
-		return nil, err
-	}
-	return &forecast.WeatherObservation{
-		PrecipitationMm: obs.PrecipitationMm,
-		WeatherCode:     obs.WeatherCode,
-		TemperatureC:    obs.TemperatureC,
-		HumidityPct:     obs.HumidityPct,
-		RadarActive:     obs.RadarActive,
-		ObservedAt:      obs.ObservedAt,
-	}, nil
-}
-
-func (a *forecastWeatherAdapter) GetHistory(ctx context.Context, since, until time.Time, limit int) ([]forecast.WeatherObservation, error) {
-	if a == nil || a.repo == nil {
-		return nil, nil
-	}
-	history, err := a.repo.GetHistory(ctx, since, until, limit)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]forecast.WeatherObservation, len(history))
-	for i, obs := range history {
-		out[i] = forecast.WeatherObservation{
-			PrecipitationMm: obs.PrecipitationMm,
-			WeatherCode:     obs.WeatherCode,
-			TemperatureC:    obs.TemperatureC,
-			HumidityPct:     obs.HumidityPct,
-			RadarActive:     obs.RadarActive,
-			ObservedAt:      obs.ObservedAt,
-		}
-	}
-	return out, nil
-}
-
-// initForecastHandler configures the short-horizon congestion forecast service and starts its background reloader.
-func initForecastHandler(ctx context.Context, cfg *config.ServerConfig, camCatalog *camera.Catalog, verdictHistoryRepo *store.VerdictHistoryRepo, weatherRepo *store.WeatherRepo) *forecast.Handler {
-	if cfg == nil || !cfg.EnableForecast || camCatalog == nil {
-		return nil
-	}
-	var forecastHistAdapter forecast.HistoryReader
-	if verdictHistoryRepo != nil {
-		forecastHistAdapter = &forecastHistoryAdapter{repo: verdictHistoryRepo}
-	}
-	forecastCamAdapter := &forecastCameraAdapter{catalog: camCatalog}
-
-	envAllowSynth := strings.EqualFold(os.Getenv("FORECAST_ALLOW_SYNTHETIC"), "true") || os.Getenv("FORECAST_ALLOW_SYNTHETIC") == "1"
-	if envAllowSynth {
-		if cfg.AppEnv == "staging" || cfg.AppEnv == "production" {
-			log.Fatalf("FATAL: FORECAST_ALLOW_SYNTHETIC is prohibited in %s environment", cfg.AppEnv)
-		}
-		slog.Warn("FORECAST_ALLOW_SYNTHETIC is enabled (dev escape hatch); predictions are marked experimental")
-	}
-
-	var forecastOpts []forecast.Option
-	if modelPath := strings.TrimSpace(os.Getenv("FORECAST_MODEL_PATH")); modelPath != "" {
-		forecastOpts = append(forecastOpts, forecast.WithModelPath(modelPath))
-	}
-	if weatherRepo != nil {
-		forecastOpts = append(forecastOpts, forecast.WithWeatherReader(&forecastWeatherAdapter{repo: weatherRepo}))
-	}
-	forecastService := forecast.NewService(forecastHistAdapter, forecastCamAdapter, forecastOpts...)
-	startForecastReloaderJob(ctx, forecastService)
-	return forecast.NewHandler(forecastService)
 }
 
 // initHexAggregators loads hex polygons and initializes both traffic and flood H3 aggregators.
