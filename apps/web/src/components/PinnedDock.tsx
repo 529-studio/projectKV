@@ -14,8 +14,8 @@ import {
   getDockSeverityLabel,
   getDockSeverityVisual,
 } from '../utils/pinnedDock';
-import type { VerdictLike } from '../utils/hazardUtils';
-import HazardDepthChip from './HazardDepthChip';
+import { FLOOD_I18N } from '../utils/floodUtils';
+import type { TrafficVerdict } from '../utils/trafficUtils';
 
 export type DockSizePreset = 'S' | 'M' | 'L';
 export type DockViewMode = 'strip' | 'grid';
@@ -29,8 +29,8 @@ export interface PinnedDockProps {
   lang?: 'vi' | 'en';
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   verdicts?: Map<string, any>;
-  /** S14-T3 / Issue #443: physical flood depth per camera, rendered on each tile. */
-  floodVerdicts?: Map<string, VerdictLike>;
+  /** VLM / crowd flood observation per camera. */
+  floodVerdicts?: Map<string, TrafficVerdict>;
   pinNotice?: string | null;
   appEnv?: string;
 }
@@ -605,14 +605,21 @@ export default function PinnedDock({
 
         {/* Bottom Title Bar */}
         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/80 to-transparent p-1.5 pointer-events-none">
-          {floodVerdict && (
+          {floodVerdict?.flood_severity && !floodVerdict.stale && ['FLOODED_DEEP', 'FLOODED_SHALLOW', 'WET'].includes(floodVerdict.flood_severity.toUpperCase()) && (
             <div className="mb-1 flex items-center">
-              <HazardDepthChip
-                verdict={floodVerdict}
-                lang={lang}
-                stale={Boolean(floodVerdict.stale)}
-                className="max-w-full truncate"
-              />
+              <span className={`inline-block max-w-full truncate rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider ${
+                floodVerdict.flood_severity.toUpperCase() === 'FLOODED_DEEP'
+                  ? 'border-red-500/40 bg-red-950/80 text-red-300'
+                  : floodVerdict.flood_severity.toUpperCase() === 'FLOODED_SHALLOW'
+                    ? 'border-sky-500/40 bg-sky-950/80 text-sky-300'
+                    : 'border-zinc-700 bg-zinc-900/90 text-zinc-300'
+              }`}>
+                {floodVerdict.flood_severity.toUpperCase() === 'FLOODED_DEEP'
+                  ? FLOOD_I18N.DEEP_WATER[lang]
+                  : floodVerdict.flood_severity.toUpperCase() === 'FLOODED_SHALLOW'
+                    ? FLOOD_I18N.SHALLOW_WATER[lang]
+                    : FLOOD_I18N.WET_ROAD[lang]}
+              </span>
             </div>
           )}
           <div

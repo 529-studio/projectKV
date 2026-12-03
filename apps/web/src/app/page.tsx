@@ -12,7 +12,6 @@ import { useGeolocation } from '../hooks/useGeolocation';
 import { FLOOD_I18N } from '../utils/floodUtils';
 import { buildNearMeResults, isWithinBounds, FLY_TO_ZOOM } from '../utils/geoDistance';
 import {
-  FEATURE_FLAGS,
   MAP_CONFIG,
   MOBILE_SEARCH_I18N,
   NEAR_ME_I18N,
@@ -43,8 +42,6 @@ import { toRoadKey } from '../utils/corridorUtils';
 import { useCorridorRoute } from '../hooks/useCorridorRoute';
 import { useHourlyForecast } from '../hooks/useHourlyForecast';
 import { useCommuteRoute } from '../hooks/useCommuteRoute';
-import type { VehicleType } from '../types/vehicle';
-import { getStoredVehicleProfile, setStoredVehicleProfile } from '../utils/vehicleHazardUtils';
 import { generateNavigationAlerts } from '../utils/navigationAlertUtils';
 import type { NavigationHazardAlert } from '../types/navigation';
 import type { CheckpointCamera } from '../types/corridor';
@@ -54,7 +51,6 @@ const HexOverlay = dynamic(() => import('../components/HexOverlay'), { ssr: fals
 const CorridorRouteLayer = dynamic(() => import('../components/CorridorRouteLayer'), { ssr: false });
 const CorridorOverviewCard = dynamic(() => import('../components/CorridorOverviewCard'), { ssr: false });
 const NavigationAlerts = dynamic(() => import('../components/NavigationAlerts'), { ssr: false });
-const VehicleProfileSelector = dynamic(() => import('../components/VehicleProfileSelector'), { ssr: false });
 const HourlyTimelineScrubber = dynamic(() => import('../components/HourlyTimelineScrubber'), { ssr: false });
 const MyRouteCard = dynamic(() => import('../components/MyRouteCard'), { ssr: false });
 const MyRouteSetupModal = dynamic(() => import('../components/MyRouteSetupModal'), { ssr: false });
@@ -115,18 +111,6 @@ export default function Home() {
   const [selectedPhuong, setSelectedPhuong] = useState<string | null>(null);
   const [selectedCorridor, setSelectedCorridor] = useState<string | null>(null);
   const [lang, setLang] = useState<'vi' | 'en'>('vi');
-
-  // S17-T3 / Issue #510: Vehicle clearance profile state
-  const [vehicleType, setVehicleType] = useState<VehicleType>('scooter');
-
-  useEffect(() => {
-    setVehicleType(getStoredVehicleProfile());
-  }, []);
-
-  const handleVehicleChange = useCallback((newVehicle: VehicleType) => {
-    setVehicleType(newVehicle);
-    setStoredVehicleProfile(newVehicle);
-  }, []);
 
   // S17-T2 / S17-T3 (Issue #507): Corridor polyline visibility and card dismissal state
   const [showCorridorRoute, setShowCorridorRoute] = useState(true);
@@ -202,7 +186,7 @@ export default function Home() {
       weather && (weather.rain_mm > 0.2 || weather.precipitation_probability_percent >= 60),
     );
     const hasActiveFlooding = Array.from(floodVerdicts.values()).some(
-      (v) => v && (v.flood_hazard_level === 2 || v.flood_hazard_level === 3),
+      (v) => v && (v.flood_severity === 'FLOODED_SHALLOW' || v.flood_severity === 'FLOODED_DEEP'),
     );
 
     if (isRaining || hasActiveFlooding) {
@@ -342,7 +326,7 @@ export default function Home() {
     return selectedCorridor ? toRoadKey(selectedCorridor) : null;
   }, [selectedCorridor]);
 
-  const { route: corridorRoute } = useCorridorRoute(activeRoadKey, vehicleType);
+  const { route: corridorRoute } = useCorridorRoute(activeRoadKey);
 
   const corridorCameras = useMemo(() => {
     if (!selectedCorridor) return [];
@@ -366,7 +350,6 @@ export default function Home() {
     selectPreset: selectCommutePreset,
     presets: commutePresets,
   } = useCommuteRoute({
-    vehicleType,
     weather,
     corridorSummaries: corridorRoute?.summary ? [corridorRoute.summary] : [],
   });
@@ -398,7 +381,6 @@ export default function Home() {
           name: String(p.name || ''),
           severity: String(p.severity || 'CLEAR'),
           flood_severity: p.flood_severity ? String(p.flood_severity) : undefined,
-          flood_depth_cm: FEATURE_FLAGS.ENABLE_FLOOD_DEPTH_HAZARD && typeof p.flood_depth_cm === 'number' ? p.flood_depth_cm : undefined,
           stale: Boolean(p.stale),
           coordinates: coords,
         };
@@ -407,10 +389,9 @@ export default function Home() {
     return generateNavigationAlerts({
       polylineCoordinates: polylineCoords,
       checkpoints,
-      vehicleType,
       userPosition: geo.fix ? [geo.fix.longitude, geo.fix.latitude] : undefined,
     });
-  }, [corridorRoute, vehicleType, geo.fix]);
+  }, [corridorRoute, geo.fix]);
 
   const handleSelectNavigationAlert = useCallback(
     (alert: NavigationHazardAlert) => {
@@ -809,12 +790,6 @@ export default function Home() {
                   )}
                 </button>
 
-                {/* S17-T3 / Issue #510: vehicle clearance profile selector (desktop) */}
-                <VehicleProfileSelector
-                  currentVehicle={vehicleType}
-                  onVehicleChange={handleVehicleChange}
-                  lang={lang}
-                />
                 {/* S12-T4 / Issue #402: citizen alert subscription entry point (desktop) */}
                 <button
                   type="button"
@@ -923,7 +898,6 @@ export default function Home() {
                 lang={lang}
                 showPolyline={showCorridorRoute}
                 onTogglePolyline={() => setShowCorridorRoute(prev => !prev)}
-                vehicleType={vehicleType}
                 onToggleNavigationAlerts={() => setShowNavigationAlerts(prev => !prev)}
                 showNavigationAlerts={showNavigationAlerts}
               />
@@ -939,7 +913,6 @@ export default function Home() {
                 onSelectAlert={handleSelectNavigationAlert}
                 onClose={() => setShowNavigationAlerts(false)}
                 lang={lang}
-                vehicleType={vehicleType}
               />
             </div>
           )}
@@ -961,7 +934,6 @@ export default function Home() {
                   setNotificationDrawerOpen(true);
                 }}
                 lang={lang}
-                vehicleType={vehicleType}
               />
             </div>
           )}
@@ -1165,16 +1137,8 @@ export default function Home() {
             </button>
           </div>
 
-          {/* Row 2: Vehicle Profile Selector + Weather Widget */}
-          <div className="flex items-center justify-between gap-2 pointer-events-auto">
-            <div className="shrink-0">
-              <VehicleProfileSelector
-                currentVehicle={vehicleType}
-                onVehicleChange={handleVehicleChange}
-                lang={lang}
-              />
-            </div>
-
+          {/* Row 2: Weather Widget */}
+          <div className="flex items-center justify-end gap-2 pointer-events-auto">
             <div className="shrink-0">
               <WeatherWidget
                 weather={weather}

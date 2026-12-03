@@ -4,8 +4,6 @@
  */
 
 import type { PassabilityVerdict, CorridorRouteSummary } from '../types/corridor.ts';
-import type { VehicleType } from '../types/vehicle.ts';
-import { VEHICLE_PROFILES } from '../types/vehicle.ts';
 import type { CommuteBottleneck, CommuteDirection, DetourSuggestion, CommuteEvaluation } from '../types/commute.ts';
 import type { WeatherData } from './weatherUtils.ts';
 
@@ -137,7 +135,6 @@ function passabilityRank(v: PassabilityVerdict): number {
 
 export interface EvaluateCommuteParams {
   corridorKeys: string[];
-  vehicleType: VehicleType;
   corridorSummaries?: Record<string, CorridorRouteSummary> | CorridorRouteSummary[];
   weather?: WeatherData | null;
 }
@@ -148,54 +145,44 @@ export interface EvaluateCommuteParams {
 const MAX_DETOUR_SUGGESTIONS = 4;
 
 function resolveEffectivePassability(
-  summary: CorridorRouteSummary,
-  vehicleType: VehicleType
+  summary: CorridorRouteSummary
 ): { verdict: PassabilityVerdict; color: string } {
-  const vehicleProfile = VEHICLE_PROFILES[vehicleType] || VEHICLE_PROFILES.scooter;
-  if (summary.max_depth_cm !== undefined && summary.max_depth_cm !== null) {
-    if (summary.max_depth_cm >= vehicleProfile.impassableDepthCm) {
-      return { verdict: 'IMPASSABLE', color: '#ef4444' };
-    }
-    if (summary.max_depth_cm >= vehicleProfile.cautionDepthCm) {
-      return { verdict: 'CAUTION', color: '#eab308' };
-    }
-    if (summary.worst_severity === 'CONGESTED' || summary.worst_severity === 'HEAVY') {
-      return { verdict: 'CAUTION', color: '#eab308' };
-    }
-    if (summary.verified_cameras > 0) {
-      return { verdict: 'PASSABLE', color: '#22c55e' };
-    }
+  if (summary.worst_flood_severity === 'FLOODED_DEEP') {
+    return { verdict: 'IMPASSABLE', color: '#ef4444' };
   }
-  return { verdict: summary.passability_verdict, color: summary.status_color };
+  if (
+    summary.worst_flood_severity === 'FLOODED_SHALLOW' ||
+    summary.worst_severity === 'CONGESTED' ||
+    summary.worst_severity === 'HEAVY'
+  ) {
+    return { verdict: 'CAUTION', color: '#eab308' };
+  }
+  if (summary.passability_verdict && summary.passability_verdict !== 'UNKNOWN') {
+    return { verdict: summary.passability_verdict, color: summary.status_color };
+  }
+  if (summary.verified_cameras > 0) {
+    return { verdict: 'PASSABLE', color: '#22c55e' };
+  }
+  return { verdict: summary.passability_verdict || 'UNKNOWN', color: summary.status_color || '#71717a' };
 }
 
-function resolveCandidateVerdict(
-  summary: CorridorRouteSummary,
-  vehicleType: VehicleType
-): PassabilityVerdict {
-  return resolveEffectivePassability(summary, vehicleType).verdict;
+function resolveCandidateVerdict(summary: CorridorRouteSummary): PassabilityVerdict {
+  return resolveEffectivePassability(summary).verdict;
 }
 
 function isStrictlySaferDetour(
   badVerdict: PassabilityVerdict,
-  badSummary: CorridorRouteSummary,
-  candVerdict: PassabilityVerdict,
-  candSummary: CorridorRouteSummary
+  candVerdict: PassabilityVerdict
 ): boolean {
   if (candVerdict === 'PASSABLE') return true;
-  if (badVerdict !== 'IMPASSABLE' || candVerdict !== 'CAUTION') return false;
-  if (badSummary.max_depth_cm != null && candSummary.max_depth_cm != null) {
-    return candSummary.max_depth_cm < badSummary.max_depth_cm;
-  }
-  return (badSummary.max_depth_cm ?? 0) > 0;
+  return badVerdict === 'IMPASSABLE' && candVerdict === 'CAUTION';
 }
 
 function buildDetourSuggestions(
   hazardousCorridorKeys: string[],
   validKeys: string[],
   summariesMap: Record<string, CorridorRouteSummary>,
-  evaluatedSummaryByKey: Record<string, CorridorRouteSummary>,
-  vehicleType: VehicleType
+  evaluatedSummaryByKey: Record<string, CorridorRouteSummary>
 ): DetourSuggestion[] {
   if (hazardousCorridorKeys.length === 0) return [];
 
@@ -203,9 +190,7 @@ function buildDetourSuggestions(
   const orderedBad = [...hazardousCorridorKeys].sort((a, b) => {
     const sa = evaluatedSummaryByKey[a];
     const sb = evaluatedSummaryByKey[b];
-    const rankDiff = passabilityRank(sb.passability_verdict) - passabilityRank(sa.passability_verdict);
-    if (rankDiff !== 0) return rankDiff;
-    return (sb.max_depth_cm ?? 0) - (sa.max_depth_cm ?? 0);
+    return passabilityRank(sb.passability_verdict) - passabilityRank(sa.passability_verdict);
   });
 
   const bestByPair = new Map<string, DetourSuggestion>();
@@ -225,11 +210,6 @@ function buildDetourSuggestions(
       if (hopDiff < 0) bestByPair.set(dedupeKey, cand);
       return;
     }
-    const depthDiff = (cand.max_depth_cm ?? 0) - (existing.max_depth_cm ?? 0);
-    if (depthDiff !== 0) {
-      if (depthDiff < 0) bestByPair.set(dedupeKey, cand);
-      return;
-    }
     if ((cand.estimated_delta_seconds ?? 0) < (existing.estimated_delta_seconds ?? 0)) {
       bestByPair.set(dedupeKey, cand);
     }
@@ -244,9 +224,9 @@ function buildDetourSuggestions(
       const sum1 = summariesMap[c1];
       if (!sum1) continue;
 
-      const cand1Verdict = resolveCandidateVerdict(sum1, vehicleType);
+      const cand1Verdict = resolveCandidateVerdict(sum1);
       const cand1Name = CORRIDOR_NAMES[c1] || sum1.display_name || c1;
-      const safer1 = isStrictlySaferDetour(badSummary.passability_verdict, badSummary, cand1Verdict, sum1);
+      const safer1 = isStrictlySaferDetour(badSummary.passability_verdict, cand1Verdict);
 
       if (safer1) {
         const isDry = cand1Verdict === 'PASSABLE';
@@ -258,17 +238,16 @@ function buildDetourSuggestions(
           detour_path: [c1],
           detour_path_names: [cand1Name],
           passability_verdict: cand1Verdict,
-          max_depth_cm: sum1.max_depth_cm,
           delay_seconds: sum1.delay_seconds,
           estimated_delta_seconds: sum1.estimated_seconds - badSummary.estimated_seconds,
           is_dry_route: isDry,
           reason: {
             vi: isDry
-              ? `Tránh điểm ngập trên ${badName}; ${cand1Name} khô ráo, thông thoáng.`
-              : `Tránh điểm ngập sâu trên ${badName}; ${cand1Name} ít ngập hơn.`,
+              ? `Tránh điểm cảnh báo trên ${badName}; ${cand1Name} thông thoáng.`
+              : `Tránh điểm ngập sâu trên ${badName}; ${cand1Name} ít rủi ro hơn.`,
             en: isDry
-              ? `Avoid water hazard on ${badName}; ${cand1Name} is dry and passable.`
-              : `Avoid deep flood on ${badName}; ${cand1Name} has lower hazard.`,
+              ? `Avoid hazard on ${badName}; ${cand1Name} is clear and passable.`
+              : `Avoid deep flood on ${badName}; ${cand1Name} has lower severity.`,
           },
         });
       }
@@ -279,15 +258,12 @@ function buildDetourSuggestions(
         const sum2 = summariesMap[c2];
         if (!sum2) continue;
 
-        const cand2Verdict = resolveCandidateVerdict(sum2, vehicleType);
+        const cand2Verdict = resolveCandidateVerdict(sum2);
         if (cand2Verdict !== 'PASSABLE') continue;
 
         const cand2Name = CORRIDOR_NAMES[c2] || sum2.display_name || c2;
         const pathVerdict: PassabilityVerdict = cand1Verdict === 'PASSABLE' ? 'PASSABLE' : cand1Verdict;
         const isDryPath = pathVerdict === 'PASSABLE';
-        const d1 = sum1.max_depth_cm ?? null;
-        const d2 = sum2.max_depth_cm ?? null;
-        const maxDepth = d1 === null && d2 === null ? null : Math.max(d1 ?? 0, d2 ?? 0);
 
         recordCandidate({
           original_corridor_key: badKey,
@@ -297,7 +273,6 @@ function buildDetourSuggestions(
           detour_path: [c1, c2],
           detour_path_names: [cand1Name, cand2Name],
           passability_verdict: pathVerdict,
-          max_depth_cm: maxDepth,
           delay_seconds: sum1.delay_seconds + sum2.delay_seconds,
           estimated_delta_seconds: sum1.estimated_seconds + sum2.estimated_seconds - badSummary.estimated_seconds,
           is_dry_route: isDryPath,
@@ -317,8 +292,6 @@ function buildDetourSuggestions(
       }
       const hopDiff = (a.detour_path?.length ?? 1) - (b.detour_path?.length ?? 1);
       if (hopDiff !== 0) return hopDiff;
-      const depthDiff = (a.max_depth_cm ?? 0) - (b.max_depth_cm ?? 0);
-      if (depthDiff !== 0) return depthDiff;
       const deltaDiff = (a.estimated_delta_seconds ?? 0) - (b.estimated_delta_seconds ?? 0);
       if (deltaDiff !== 0) return deltaDiff;
       return `${a.original_corridor_key}:${a.detour_corridor_key}`.localeCompare(
@@ -330,7 +303,6 @@ function buildDetourSuggestions(
 
 export function evaluateCommuteRoute({
   corridorKeys,
-  vehicleType,
   corridorSummaries = {},
   weather,
 }: EvaluateCommuteParams): CommuteEvaluation {
@@ -354,14 +326,11 @@ export function evaluateCommuteRoute({
   const hazardousCorridorKeys: string[] = [];
   const evaluatedSummaryByKey: Record<string, CorridorRouteSummary> = {};
 
-  const vehicleProfile = VEHICLE_PROFILES[vehicleType] || VEHICLE_PROFILES.scooter;
-
   for (const key of validKeys) {
     const summary = summariesMap[key];
     const corridorName = CORRIDOR_NAMES[key] || key;
 
     if (!summary) {
-      // Fallback default calculation if corridor status is pending
       const defaultLen = 5.0;
       const defaultSec = Math.round((defaultLen / 35.0) * 3600);
       totalDistanceKm += defaultLen;
@@ -394,8 +363,7 @@ export function evaluateCommuteRoute({
     estimatedSeconds += summary.estimated_seconds;
     delaySeconds += summary.delay_seconds;
 
-    // Adapt passability verdict to vehicle clearance
-    const { verdict: effectiveVerdict, color: effectiveColor } = resolveEffectivePassability(summary, vehicleType);
+    const { verdict: effectiveVerdict, color: effectiveColor } = resolveEffectivePassability(summary);
 
     if (passabilityRank(effectiveVerdict) > passabilityRank(worstVerdict)) {
       worstVerdict = effectiveVerdict;
@@ -412,27 +380,36 @@ export function evaluateCommuteRoute({
       hazardousCorridorKeys.push(key);
     }
 
-    // Bottleneck extraction: check if this corridor has the deepest flood or heaviest congestion
-    const hasWaterDepth = summary.max_depth_cm !== undefined && summary.max_depth_cm !== null && summary.max_depth_cm > 0;
+    const isFlooded =
+      summary.worst_flood_severity === 'FLOODED_DEEP' ||
+      summary.worst_flood_severity === 'FLOODED_SHALLOW';
     const isCongested = summary.worst_severity === 'CONGESTED' || summary.worst_severity === 'HEAVY';
 
-    if (hasWaterDepth || isCongested) {
-      const currentBottleneckDepth = worstBottleneck?.flood_depth_cm ?? -1;
-      const thisDepth = summary.max_depth_cm ?? 0;
+    if (isFlooded || isCongested) {
+      const prevRank = worstBottleneck
+        ? worstBottleneck.flood_severity === 'FLOODED_DEEP'
+          ? 3
+          : worstBottleneck.flood_severity === 'FLOODED_SHALLOW'
+            ? 2
+            : 1
+        : 0;
+      const currRank =
+        summary.worst_flood_severity === 'FLOODED_DEEP'
+          ? 3
+          : summary.worst_flood_severity === 'FLOODED_SHALLOW'
+            ? 2
+            : 1;
 
-      if (!worstBottleneck || thisDepth > currentBottleneckDepth) {
+      if (!worstBottleneck || currRank > prevRank) {
         let descVi = '';
         let descEn = '';
 
-        if (thisDepth >= vehicleProfile.impassableDepthCm) {
-          descVi = `Đoạn ngập sâu nhất: ${corridorName}: ${thisDepth} cm (Nguy cơ chết máy với ${vehicleProfile.name.vi})`;
-          descEn = `Deepest flood: ${corridorName}: ${thisDepth} cm (Engine stall hazard for ${vehicleProfile.name.en})`;
-        } else if (thisDepth >= vehicleProfile.cautionDepthCm) {
-          descVi = `Đoạn ngập sâu nhất: ${corridorName}: ${thisDepth} cm (Cảnh báo xe gầm thấp)`;
-          descEn = `Deepest flood: ${corridorName}: ${thisDepth} cm (Low clearance caution)`;
-        } else if (thisDepth > 0) {
-          descVi = `Đoạn đọng nước: ${corridorName}: ${thisDepth} cm`;
-          descEn = `Water accumulation: ${corridorName}: ${thisDepth} cm`;
+        if (summary.worst_flood_severity === 'FLOODED_DEEP') {
+          descVi = `Ngập sâu tại ${corridorName} (Không thể lưu thông)`;
+          descEn = `Deep flood on ${corridorName} (Impassable)`;
+        } else if (summary.worst_flood_severity === 'FLOODED_SHALLOW') {
+          descVi = `Ngập nông tại ${corridorName} (Cảnh báo di chuyển chậm)`;
+          descEn = `Shallow flood on ${corridorName} (Caution)`;
         } else {
           descVi = `Ùn tắc nghiêm trọng tại: ${corridorName}`;
           descEn = `Severe traffic congestion on: ${corridorName}`;
@@ -443,8 +420,6 @@ export function evaluateCommuteRoute({
           name: corridorName,
           severity: summary.worst_severity,
           flood_severity: summary.worst_flood_severity,
-          flood_depth_cm: summary.max_depth_cm,
-          flood_hazard_level: summary.max_hazard_level,
           corridor_key: key,
           corridor_name: corridorName,
           description: {
@@ -460,8 +435,7 @@ export function evaluateCommuteRoute({
     hazardousCorridorKeys,
     validKeys,
     summariesMap,
-    evaluatedSummaryByKey,
-    vehicleType
+    evaluatedSummaryByKey
   );
   const detour: DetourSuggestion | null = detours[0] || null;
 
@@ -494,7 +468,6 @@ export function evaluateCommuteRoute({
     corridor_summaries: activeSummaries,
     detour,
     detours,
-    vehicle: vehicleType,
   };
 }
 

@@ -1,13 +1,12 @@
 /**
  * Hook for Commuter Route Management, Local Storage Persistence & Real-Time Evaluation.
- * Enforces S17-T4 / Issue #512.
+ * Enforces S17-T4 / Issue #512 (simplified for Issue #608 P3 severity-only contract).
  */
 
 'use client';
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import type { CommuteConfig, CommuteEvaluation, CommutePreset, DetourSuggestion } from '../types/commute.ts';
-import type { VehicleType } from '../types/vehicle.ts';
 import type { WeatherData } from '../utils/weatherUtils.ts';
 import type { CorridorRouteSummary } from '../types/corridor.ts';
 import {
@@ -23,7 +22,6 @@ import {
 import { getApiUrl, API_ENDPOINTS } from '../config/constants.ts';
 
 interface UseCommuteRouteProps {
-  vehicleType: VehicleType;
   weather?: WeatherData | null;
   corridorSummaries?: Record<string, CorridorRouteSummary> | CorridorRouteSummary[];
 }
@@ -36,7 +34,6 @@ interface RawApiDetour {
   detour_path?: string[];
   detour_path_names?: string[];
   passability_verdict: DetourSuggestion['passability_verdict'];
-  max_depth_cm?: number | null;
   delay_seconds: number;
   estimated_delta_seconds?: number;
   is_dry_route?: boolean;
@@ -52,7 +49,6 @@ function adaptApiDetour(raw: RawApiDetour): DetourSuggestion {
     detour_path: raw.detour_path,
     detour_path_names: raw.detour_path_names,
     passability_verdict: raw.passability_verdict,
-    max_depth_cm: raw.max_depth_cm,
     delay_seconds: raw.delay_seconds,
     estimated_delta_seconds: raw.estimated_delta_seconds,
     is_dry_route: raw.is_dry_route ?? raw.passability_verdict === 'PASSABLE',
@@ -64,7 +60,6 @@ function adaptApiDetour(raw: RawApiDetour): DetourSuggestion {
 }
 
 export function useCommuteRoute({
-  vehicleType,
   weather,
   corridorSummaries = {},
 }: UseCommuteRouteProps) {
@@ -73,7 +68,6 @@ export function useCommuteRoute({
   const [isDismissed, setIsDismissed] = useState(false);
   const [apiEvaluation, setApiEvaluation] = useState<CommuteEvaluation | null>(null);
 
-  // Initialize from client-side localStorage
   useEffect(() => {
     const stored = getStoredCommuteConfig();
     if (stored) {
@@ -119,7 +113,6 @@ export function useCommuteRoute({
     setIsSetupOpen(false);
   }, [saveConfig]);
 
-  // Query Go backend `/api/corridors/commute-eval` when corridors are selected
   const activeCorridors = useMemo(() => {
     const base = config?.selectedCorridors || [];
     return resolveOrderedCorridorsForDirection(base, config?.direction || 'to_work');
@@ -136,13 +129,11 @@ export function useCommuteRoute({
       try {
         const query = new URLSearchParams({
           corridors: activeCorridors.join(','),
-          vehicle: vehicleType,
         });
         const res = await fetch(`${getApiUrl(API_ENDPOINTS.COMMUTE_EVAL)}?${query.toString()}`);
         if (!res.ok) return;
         const data = await res.json();
         if (isMounted && data) {
-          // Adapt backend response to frontend CommuteEvaluation structure
           const adapted: CommuteEvaluation = {
             passability: data.passability_verdict,
             status_color: data.status_color,
@@ -172,7 +163,6 @@ export function useCommuteRoute({
               : data.detour
                 ? [adaptApiDetour(data.detour)]
                 : [],
-            vehicle: vehicleType,
           };
           setApiEvaluation(adapted);
         }
@@ -186,18 +176,16 @@ export function useCommuteRoute({
     return () => {
       isMounted = false;
     };
-  }, [config, activeCorridors, vehicleType, weather]);
+  }, [config, activeCorridors, weather]);
 
-  // Client-side instant evaluation fallback
   const clientEvaluation = useMemo(() => {
     if (!config || activeCorridors.length === 0) return null;
     return evaluateCommuteRoute({
       corridorKeys: activeCorridors,
-      vehicleType,
       corridorSummaries,
       weather,
     });
-  }, [config, activeCorridors, vehicleType, corridorSummaries, weather]);
+  }, [config, activeCorridors, corridorSummaries, weather]);
 
   const evaluation = apiEvaluation || clientEvaluation;
 

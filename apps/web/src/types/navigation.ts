@@ -4,7 +4,6 @@
  */
 
 import type { PassabilityVerdict } from './corridor.ts';
-import type { VehicleType } from './vehicle.ts';
 
 export interface NavigationHazardAlert {
   id: string;
@@ -17,9 +16,6 @@ export interface NavigationHazardAlert {
   };
   hazardType: 'flood' | 'traffic' | 'clear';
   severity: PassabilityVerdict;
-  depthCm?: number | null;
-  excessDepthCm?: number | null;
-  vehicleType: VehicleType;
   actionableAdvice: {
     vi: string;
     en: string;

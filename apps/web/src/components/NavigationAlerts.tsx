@@ -3,8 +3,6 @@
 import { useState } from 'react';
 import type { NavigationHazardAlert } from '../types/navigation.ts';
 import { NAVIGATION_I18N } from '../types/navigation.ts';
-import type { VehicleType } from '../types/vehicle.ts';
-import { VEHICLE_PROFILES } from '../types/vehicle.ts';
 
 export interface NavigationAlertsProps {
   corridorName: string;
@@ -12,7 +10,6 @@ export interface NavigationAlertsProps {
   onSelectAlert?: (alert: NavigationHazardAlert) => void;
   onClose?: () => void;
   lang?: 'vi' | 'en';
-  vehicleType?: VehicleType;
 }
 
 export default function NavigationAlerts({
@@ -21,11 +18,9 @@ export default function NavigationAlerts({
   onSelectAlert,
   onClose,
   lang = 'vi',
-  vehicleType = 'scooter',
 }: NavigationAlertsProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
 
-  const profile = VEHICLE_PROFILES[vehicleType] || VEHICLE_PROFILES.scooter;
   const aheadAlerts = alerts.filter(a => a.isAhead);
   const hazardCount = aheadAlerts.filter(a => a.severity !== 'PASSABLE').length;
 
@@ -84,7 +79,7 @@ export default function NavigationAlerts({
                     hazardCount === 1
                       ? NAVIGATION_I18N.HAZARD_AHEAD_SINGULAR[lang]
                       : NAVIGATION_I18N.HAZARD_AHEAD_PLURAL[lang]
-                  } (${profile.shortLabel[lang]})`
+                  }`
                 : NAVIGATION_I18N.NO_HAZARDS[lang]}
             </p>
           </div>
@@ -169,20 +164,6 @@ export default function NavigationAlerts({
                       {style.label}
                     </span>
                   </div>
-
-                  {/* Water depth and clearance metrics if flooded */}
-                  {alert.depthCm && alert.depthCm > 0 ? (
-                    <div className="text-[11px] flex items-center justify-between text-zinc-300 bg-zinc-900/60 px-2 py-1 rounded border border-zinc-800/80">
-                      <span>
-                        Mực nước: <strong className="text-zinc-100">{alert.depthCm} cm</strong>
-                      </span>
-                      {alert.excessDepthCm !== null && alert.excessDepthCm !== undefined && alert.excessDepthCm > 0 && (
-                        <span className="text-rose-400 font-semibold text-[10px]">
-                          +{alert.excessDepthCm} cm {lang === 'vi' ? 'vượt gầm' : 'over limit'}
-                        </span>
-                      )}
-                    </div>
-                  ) : null}
 
                   {/* Actionable Advice & Map Pan CTA */}
                   <div className="flex items-center justify-between gap-2 pt-1 border-t border-zinc-800/60">

@@ -29,7 +29,6 @@ import {
   isUserReportActive,
   getUserReportRemainingMinutes,
 } from '../utils/floodUtils';
-import { resolveHazard } from '../utils/hazardUtils';
 import {
   buildCameraClusters,
   getClusterDiameter,
@@ -37,8 +36,16 @@ import {
   shouldClusterMarkers,
   type CameraCluster,
 } from '../utils/mapClustering';
-import { buildHazardDepthView, buildHazardDepthHtml, escapeHtml } from '../utils/hazardDisplay';
 import type { ActiveLensMode } from './HexOverlay';
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 interface CustomCircleMarker extends L.CircleMarker {
   isDimmed?: boolean;
@@ -225,15 +232,6 @@ export default function MapComponent({
       } else if (s === 'WET') {
         trafficInfo += `<br><span style="color:#38bdf8; font-weight:bold;">[${MAP_TOOLTIP_I18N.CAMERA_OBSERVED_WET[lang]}]</span>`;
       }
-    }
-    // S14-T3 / Issue #443: the physical depth is part of the map tooltip, not only
-    // the detail modal. A stale verdict still renders its level but carries the
-    // stale chip, because a two-hour-old depth must never read as a live one.
-    if (floodVerdict) {
-      const hazardView = buildHazardDepthView(floodVerdict, lang, {
-        stale: isFloodVerdictStale(floodVerdict),
-      });
-      trafficInfo += buildHazardDepthHtml(hazardView, lang);
     }
     if (hotset) {
       const prefix = lang === 'vi' ? VERDICT_I18N.TRAFFIC_PREFIX.vi : VERDICT_I18N.TRAFFIC_PREFIX.en;
@@ -563,7 +561,13 @@ export default function MapComponent({
         zoom,
         thresholdZoom: MAP_CONFIG.CLUSTER_ZOOM_THRESHOLD,
         enabled: clusterEnabled,
-        levelFor: (camId) => resolveHazard(currentFloodVerdicts.get(camId))?.level ?? null,
+        levelFor: (camId) => {
+          const s = currentFloodVerdicts.get(camId)?.flood_severity?.toUpperCase().trim();
+          if (s === 'FLOODED_DEEP') return 3;
+          if (s === 'FLOODED_SHALLOW') return 2;
+          if (s === 'WET') return 1;
+          return null;
+        },
         forceIndividualIds: forcedIndividualIds,
       },
     );

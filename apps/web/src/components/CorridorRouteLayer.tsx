@@ -3,7 +3,6 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import type { CorridorRouteResponse, CorridorCameraPointProperties } from '../types/corridor.ts';
-import { FEATURE_FLAGS } from '../config/constants';
 
 interface CorridorRouteLayerProps {
   map: L.Map | null;
@@ -109,14 +108,6 @@ export default function CorridorRouteLayer({
                     </div>`
                   : ''
               }
-              ${
-                summary.max_depth_cm && summary.max_depth_cm > 0
-                  ? `<div class="flex items-center justify-between text-[11px] mt-1 pt-1 border-t border-zinc-800 text-rose-400">
-                      <span>${lang === 'vi' ? 'Ngập đỉnh:' : 'Peak flood:'}</span>
-                      <span class="font-bold">${summary.max_depth_cm.toFixed(0)} cm</span>
-                    </div>`
-                  : ''
-              }
             </div>
           `;
 
@@ -140,12 +131,13 @@ export default function CorridorRouteLayer({
         const props = feature.properties as CorridorCameraPointProperties;
         const camId = props.camera_id;
         const markerColor = props['marker-color'] || '#3b82f6';
-        const floodDepth = FEATURE_FLAGS.ENABLE_FLOOD_DEPTH_HAZARD ? props.flood_depth_cm : undefined;
+        const isFlooded =
+          props.flood_severity === 'FLOODED_DEEP' || props.flood_severity === 'FLOODED_SHALLOW';
 
         // Interactive checkpoint circle marker
         const marker = L.circleMarker([lat, lon], {
           pane: 'corridorRoutePane',
-          radius: floodDepth && floodDepth > 0 ? 9 : 7,
+          radius: isFlooded ? 9 : 7,
           fillColor: markerColor,
           color: '#ffffff',
           weight: 2,
@@ -163,8 +155,8 @@ export default function CorridorRouteLayer({
             <div class="font-semibold text-zinc-100 mb-0.5">${props.name || camId}</div>
             <div class="text-[11px] text-zinc-400">Giao thông: ${props.severity || 'UNKNOWN'}</div>
             ${
-              floodDepth && floodDepth > 0
-                ? `<div class="text-[11px] font-bold text-rose-400 mt-0.5">Mực nước: ${floodDepth.toFixed(0)} cm</div>`
+              isFlooded
+                ? `<div class="text-[11px] font-bold text-rose-400 mt-0.5">Ngập: ${props.flood_severity}</div>`
                 : ''
             }
           </div>

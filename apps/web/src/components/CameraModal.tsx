@@ -1,15 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Camera } from '../hooks/useCameras';
 import { TrafficVerdict } from '../hooks/useTraffic';
-import ForecastTimeline from './ForecastTimeline';
-import { API_ENDPOINTS, FEATURE_FLAGS, FLOOD_REPORT_I18N, FLOOD_VERIFY_I18N, FUNCTIONAL_COLORS, HAZARD_I18N, getApiUrl, USER_FLOOD_REPORT_I18N, VERDICT_I18N } from '../config/constants';
-import {
-  HAZARD_METER_MAX_CM,
-  formatDepthCm,
-  getHazardBadgeStyle,
-  levelFromDepthCm,
-  resolveHazard,
-} from '../utils/hazardUtils';
+import { API_ENDPOINTS, FLOOD_REPORT_I18N, FLOOD_VERIFY_I18N, FUNCTIONAL_COLORS, getApiUrl, USER_FLOOD_REPORT_I18N, VERDICT_I18N } from '../config/constants';
 import {
   FLOOD_MODAL_I18N,
   isDryRoadSeverity,
@@ -495,56 +487,6 @@ export default function CameraModal({
 
   const isActuallyAvailable = camera.isOnline && !camera.isGhost && !imgError;
 
-  // Physical hazard block (Issue #401, spec §6.2). `resolveHazard` returns null for a
-  // pre-contract or pre-migration verdict, in which case the legacy flood badge keeps
-  // rendering untouched (AC14). It never invents Level 1 for missing data.
-  const hazard = FEATURE_FLAGS.ENABLE_FLOOD_DEPTH_HAZARD ? resolveHazard(verdict) : null;
-  const hazardLevel = hazard?.level ?? null;
-  const hazardStyle = getHazardBadgeStyle(hazardLevel);
-  const hazardLabel = hazardLevel
-    ? HAZARD_I18N[`LEVEL_${hazardLevel}` as 'LEVEL_1' | 'LEVEL_2' | 'LEVEL_3'][currentLang]
-    : null;
-  const hazardDepthText = formatDepthCm(hazard?.depthCm, currentLang);
-  const hazardRefText = (() => {
-    switch (verdict?.flood_calibration_ref) {
-      case 'MOTORCYCLE_110CM':
-        return HAZARD_I18N.REF_MOTORCYCLE[currentLang];
-      case 'CURB_15CM':
-        return HAZARD_I18N.REF_CURB[currentLang];
-      case 'CAMERA_OVERRIDE':
-        return HAZARD_I18N.REF_OVERRIDE[currentLang];
-      default:
-        return null;
-    }
-  })();
-  // Advice must describe the level, not just the number: a measured 8 cm pool that
-  // traffic is avoiding is Level 3, and quoting the "over 20 cm" sentence would be a
-  // fabricated measurement. Avoidance wording never states a centimetre value (AC10).
-  const hazardDepthLevel =
-    hazard?.depthCm !== null && hazard?.depthCm !== undefined
-      ? levelFromDepthCm(hazard.depthCm)
-      : null;
-  const hazardIsAvoidanceDriven =
-    hazard?.basis === 'AVOIDANCE_INFERRED' ||
-    (hazardLevel !== null && hazardDepthLevel !== null && hazardLevel > hazardDepthLevel);
-  const hazardAdvice = hazardLevel
-    ? hazardIsAvoidanceDriven
-      ? HAZARD_I18N.AVOIDANCE_ADVICE[currentLang]
-      : hazard?.depthCm !== null && hazard?.depthCm !== undefined
-        ? HAZARD_I18N[
-            `LEVEL_${hazardLevel}_ADVICE` as 'LEVEL_1_ADVICE' | 'LEVEL_2_ADVICE' | 'LEVEL_3_ADVICE'
-          ][currentLang]
-        : // A band sentence quotes its band; without a measured depth it would be a
-          // claim we cannot support, so the block shows only the label and the
-          // "depth not measurable" line.
-          null
-    : null;
-  const hazardMeterPercent =
-    hazard?.depthCm !== null && hazard?.depthCm !== undefined
-      ? Math.min(100, Math.max(0, (hazard.depthCm / HAZARD_METER_MAX_CM) * 100))
-      : 0;
-  const hazardIsStale = Boolean(verdict?.stale);
-
   return (
     <div 
       className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-4 select-none"
@@ -700,7 +642,7 @@ export default function CameraModal({
                       [{currentLang === 'vi' ? VERDICT_I18N.DEMO_BADGE.vi : VERDICT_I18N.DEMO_BADGE.en}]
                     </span>
                   )}
-                  {!hazard && verdict?.flood_severity && verdict.flood_severity.toUpperCase().trim() !== 'UNKNOWN' && (
+                  {verdict?.flood_severity && verdict.flood_severity.toUpperCase().trim() !== 'UNKNOWN' && (
                     <>
                       {isDryRoadSeverity(verdict.flood_severity) && (
                         <span
@@ -939,94 +881,6 @@ export default function CameraModal({
             {floodVerifyResult?.description && (
               <div className="mt-1.5 text-xs text-zinc-400 font-mono italic">
                 &ldquo;{floodVerifyResult.description}&rdquo;
-              </div>
-            )}
-
-            {/* PHYSICAL HAZARD BLOCK (Issue #401, spec §6.2) — visible without
-                scrolling, above the snapshot. Monochrome zinc, level in text + glyph
-                + 3-segment meter, never colour alone. Replaces the legacy flood chip
-                whenever a hazard resolves, so the two cannot contradict each other. */}
-            {hazard && hazardLevel && hazardLabel && (
-              <div
-                role="status"
-                aria-live="polite"
-                data-hazard-level={hazardLevel}
-                className={`mt-2 rounded-lg border px-3 py-2.5 select-none ${hazardStyle.container} ${
-                  hazardIsStale ? 'opacity-60' : ''
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-start gap-2 min-w-0">
-                    <svg
-                      className="w-3.5 h-3.5 mt-0.5 shrink-0"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      {hazardLevel === 3 ? (
-                        <>
-                          <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
-                          <line x1="12" y1="9" x2="12" y2="13" />
-                          <line x1="12" y1="17" x2="12.01" y2="17" />
-                        </>
-                      ) : (
-                        <>
-                          <path d="M2 12c1.5 0 3-1 4.5-1s3 1 4.5 1 3-1 4.5-1 3 1 4.5 1 3-1 4.5-1" />
-                          {hazardLevel === 2 && (
-                            <path d="M2 18c1.5 0 3-1 4.5-1s3 1 4.5 1 3-1 4.5-1 3 1 4.5 1 3-1 4.5-1" />
-                          )}
-                        </>
-                      )}
-                    </svg>
-                    <div className="min-w-0">
-                      <h3 className="text-sm font-bold leading-snug break-words">{hazardLabel}</h3>
-                      {hazardAdvice && (
-                        <p className="mt-0.5 text-xs leading-snug break-words">{hazardAdvice}</p>
-                      )}
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
-                        {hazardDepthText ? (
-                          <>
-                            <span className="font-semibold tabular-nums">{hazardDepthText}</span>
-                            {hazardRefText && <span className="opacity-80">· {hazardRefText}</span>}
-                            <span
-                              role="img"
-                              aria-label={HAZARD_I18N.METER_ARIA[currentLang](hazardDepthText)}
-                              className="relative inline-block h-1.5 w-20 overflow-hidden rounded-sm border border-current"
-                              title={hazardDepthText}
-                            >
-                              <span
-                                className="absolute inset-y-0 left-0 bg-current"
-                                style={{ width: `${hazardMeterPercent}%` }}
-                              />
-                            </span>
-                          </>
-                        ) : (
-                          <span className="opacity-90">{HAZARD_I18N.DEPTH_UNMEASURED[currentLang]}</span>
-                        )}
-                        {hazardIsStale && (
-                          <span className="rounded border border-current px-1 opacity-80">
-                            {HAZARD_I18N.STALE[currentLang]}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  <span className="sr-only">{HAZARD_I18N.LEVEL_ARIA[currentLang](hazardLevel)}</span>
-                  <span className="flex shrink-0 items-center gap-1" aria-hidden="true">
-                    {[1, 2, 3].map((segment) => (
-                      <span
-                        key={segment}
-                        className={`h-1.5 w-5 rounded-sm ${
-                          segment <= hazardLevel ? 'bg-current' : 'border border-current opacity-40'
-                        }`}
-                      />
-                    ))}
-                  </span>
-                </div>
               </div>
             )}
           </div>
@@ -1308,17 +1162,6 @@ export default function CameraModal({
                 {CAMERA_ZOOM_I18N.BASELINE_UNAVAILABLE[currentLang]}
               </span>
             ) : null}
-          </div>
-        )}
-
-        {/* SHORT-HORIZON FORECAST TIMELINE (S10-T6 / Issue #377 / ADR-012 §D5; gated by Issue #608 P0) */}
-        {FEATURE_FLAGS.ENABLE_FORECAST && isActuallyAvailable && (
-          <div className="p-3 sm:p-4 bg-zinc-950 border-t border-zinc-850">
-            <ForecastTimeline
-              cameraId={camera.id}
-              lang={currentLang}
-              isVisible={true}
-            />
           </div>
         )}
       </div>

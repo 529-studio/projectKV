@@ -3,8 +3,6 @@
 import { useState } from 'react';
 import type { CommuteConfig, CommuteEvaluation } from '../types/commute.ts';
 import { COMMUTE_I18N } from '../types/commute.ts';
-import type { VehicleType } from '../types/vehicle.ts';
-import { VEHICLE_PROFILES } from '../types/vehicle.ts';
 import { formatCommuteDuration, formatCommuteDelay, formatDetourDelta } from '../utils/commuteRouteUtils.ts';
 import { normalizeBotUsername } from '../utils/subscriptionUtils.ts';
 
@@ -17,7 +15,6 @@ interface MyRouteCardProps {
   onSelectDetour?: (detourCorridorKey: string) => void;
   onSubscribeRoute?: (corridorKey: string) => void;
   lang?: 'vi' | 'en';
-  vehicleType?: VehicleType;
 }
 
 export default function MyRouteCard({
@@ -29,11 +26,9 @@ export default function MyRouteCard({
   onSelectDetour,
   onSubscribeRoute,
   lang = 'vi',
-  vehicleType = 'scooter',
 }: MyRouteCardProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
 
-  const vehicleProfile = VEHICLE_PROFILES[vehicleType] || VEHICLE_PROFILES.scooter;
   const isToWork = config.direction === 'to_work';
   const originName = isToWork ? config.home?.name || 'Nhà' : config.work?.name || 'Cơ quan';
   const waypointName = config.waypoint?.name?.trim() || '';
@@ -226,13 +221,6 @@ export default function MyRouteCard({
                   {badge.subLabel}
                 </span>
               </div>
-            </div>
-
-            {/* VEHICLE PROFILE BADGE */}
-            <div className="text-right shrink-0">
-              <span className="inline-block px-2 py-0.5 rounded text-[10px] font-medium bg-zinc-900 border border-zinc-700 text-zinc-300">
-                {vehicleProfile.name[lang]} (Gầm {vehicleProfile.groundClearanceCm} cm)
-              </span>
             </div>
           </div>
 

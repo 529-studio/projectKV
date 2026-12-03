@@ -12,14 +12,13 @@ import { FLOOD_I18N } from '../utils/floodUtils';
 import { useCorridor, useCorridorSummary, type CorridorStatus } from '../hooks/useCorridor';
 import { formatObservationAge, getCorridorWorstVerdict } from '../utils/corridorUtils';
 import { CORRIDOR_I18N } from '../config/constants';
-import type { VerdictLike } from '../utils/hazardUtils';
-import HazardDepthChip from './HazardDepthChip';
+import type { TrafficVerdict } from '../utils/trafficUtils';
 
 export interface PhuongTreeFilterProps {
   cameras: Camera[];
   verdicts?: Map<string, TrafficVerdictLike>;
-  /** S14-T3 / Issue #443: hazard depth per camera, rendered on every camera row. */
-  floodVerdicts?: Map<string, VerdictLike>;
+  /** VLM / crowd flood observation per camera. */
+  floodVerdicts?: Map<string, TrafficVerdict>;
   floodedCameraIds?: Set<string>;
   wetCameraIds?: Set<string>;
   wetCameraCount?: number;
@@ -1042,11 +1041,24 @@ export default function PhuongTreeFilter({
                                 </span>
                               </div>
                               <div className="flex shrink-0 items-center gap-1">
-                                <HazardDepthChip
-                                  verdict={floodVerdicts?.get(cam.id)}
-                                  lang={lang}
-                                  stale={Boolean(floodVerdicts?.get(cam.id)?.stale)}
-                                />
+                                {(() => {
+                                  const fv = floodVerdicts?.get(cam.id);
+                                  const sev = fv?.flood_severity?.toUpperCase();
+                                  if (!fv || fv.stale || !sev || (sev !== 'FLOODED_DEEP' && sev !== 'FLOODED_SHALLOW' && sev !== 'WET')) {
+                                    return null;
+                                  }
+                                  return (
+                                    <span className={`rounded border px-1 py-0.5 font-mono text-[9px] uppercase tracking-wider ${
+                                      sev === 'FLOODED_DEEP'
+                                        ? 'border-red-500/40 bg-red-950/60 text-red-300'
+                                        : sev === 'FLOODED_SHALLOW'
+                                          ? 'border-sky-500/40 bg-sky-950/60 text-sky-300'
+                                          : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                                    }`}>
+                                      {sev === 'FLOODED_DEEP' ? FLOOD_I18N.DEEP_WATER[lang] : sev === 'FLOODED_SHALLOW' ? FLOOD_I18N.SHALLOW_WATER[lang] : FLOOD_I18N.WET_ROAD[lang]}
+                                    </span>
+                                  );
+                                })()}
                                 {(cam as Camera).isGhost && (
                                   <span className="text-[9px] text-amber-500 ml-1 font-bold">
                                     [GHOST]
@@ -1220,11 +1232,24 @@ export default function PhuongTreeFilter({
                                             </span>
                                           </div>
                                           <div className="flex shrink-0 items-center gap-1">
-                                            <HazardDepthChip
-                                              verdict={floodVerdicts?.get(cam.id)}
-                                              lang={lang}
-                                              stale={Boolean(floodVerdicts?.get(cam.id)?.stale)}
-                                            />
+                                            {(() => {
+                                              const fv = floodVerdicts?.get(cam.id);
+                                              const sev = fv?.flood_severity?.toUpperCase();
+                                              if (!fv || fv.stale || !sev || (sev !== 'FLOODED_DEEP' && sev !== 'FLOODED_SHALLOW' && sev !== 'WET')) {
+                                                return null;
+                                              }
+                                              return (
+                                                <span className={`rounded border px-1 py-0.5 font-mono text-[9px] uppercase tracking-wider ${
+                                                  sev === 'FLOODED_DEEP'
+                                                    ? 'border-red-500/40 bg-red-950/60 text-red-300'
+                                                    : sev === 'FLOODED_SHALLOW'
+                                                      ? 'border-sky-500/40 bg-sky-950/60 text-sky-300'
+                                                      : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                                                }`}>
+                                                  {sev === 'FLOODED_DEEP' ? FLOOD_I18N.DEEP_WATER[lang] : sev === 'FLOODED_SHALLOW' ? FLOOD_I18N.SHALLOW_WATER[lang] : FLOOD_I18N.WET_ROAD[lang]}
+                                                </span>
+                                              );
+                                            })()}
                                             {cam.isGhost && (
                                               <span className="text-[9px] text-amber-500 ml-1 font-bold">
                                                 [GHOST]

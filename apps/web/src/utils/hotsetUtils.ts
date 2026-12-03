@@ -1,8 +1,8 @@
+import { getSeverityLabel } from './trafficUtils.ts';
+
 export interface HotsetCameraStatus {
   camera_id: string;
   severity: string;
-  saturation_index: number;
-  pcu_total: number;
   confidence: number;
   source: string;
   observed_at: string;
@@ -16,10 +16,7 @@ export interface HotsetStatusResponse {
 }
 
 /**
- * Arterial Hot Set Saturation Colors (Issue #251 / S7-T6)
- * - SI < 0.30: Emerald green (#10b981)
- * - 0.30 <= SI < 0.60: Amber yellow (#f59e0b)
- * - SI >= 0.60: Rose red (#ef4444)
+ * Arterial Hot Set Traffic Severity Colors (Issue #251 / Issue #608 P3)
  */
 export const SATURATION_COLORS = Object.freeze({
   CLEAR: '#10b981',
@@ -33,23 +30,22 @@ export const DEFAULT_MARKER_COLORS = Object.freeze({
 });
 
 /**
- * Maps Saturation Index (SI) to exact design color.
+ * Maps canonical traffic severity to marker design color.
  */
-export function getSaturationColor(si: number): string {
-  if (si < 0.30) {
-    return SATURATION_COLORS.CLEAR;
-  }
-  if (si < 0.60) {
-    return SATURATION_COLORS.MODERATE;
-  }
-  return SATURATION_COLORS.CONGESTED;
+export function getSeverityColor(severity: string): string {
+  const sev = (severity || '').toUpperCase();
+  if (sev === 'CLEAR') return SATURATION_COLORS.CLEAR;
+  if (sev === 'MODERATE') return SATURATION_COLORS.MODERATE;
+  if (sev === 'HEAVY' || sev === 'CONGESTED') return SATURATION_COLORS.CONGESTED;
+  return DEFAULT_MARKER_COLORS.ONLINE;
 }
 
 /**
- * Checks whether saturation index indicates severe congestion (SI >= 0.60).
+ * Checks whether severity indicates heavy or congested arterial traffic.
  */
-export function isHotsetCongested(si: number): boolean {
-  return si >= 0.60;
+export function isHotsetCongestedSeverity(severity: string): boolean {
+  const sev = (severity || '').toUpperCase();
+  return sev === 'HEAVY' || sev === 'CONGESTED';
 }
 
 /**
@@ -90,14 +86,14 @@ export function getHotsetMarkerStyle(
   const isStale = Boolean(status.stale);
   const isValid = isHotsetStatusValid(status);
 
-  // Trust & safety: Only fresh, valid, non-UNKNOWN verdicts qualify for arterial saturation coloring.
+  // Trust & safety: Only fresh, valid, non-UNKNOWN verdicts qualify for arterial coloring.
   // Stale or unanalyzed (UNKNOWN) cameras gracefully fall back to neutral online/offline marker colors.
   const fillColor = isValid
-    ? getSaturationColor(status.saturation_index ?? 0)
+    ? getSeverityColor(status.severity)
     : (isOnline ? DEFAULT_MARKER_COLORS.ONLINE : DEFAULT_MARKER_COLORS.OFFLINE);
 
   // Stale or unknown markers suppress pulsing animation for trust & safety
-  const isCongested = isValid && isHotsetCongested(status.saturation_index ?? 0);
+  const isCongested = isValid && isHotsetCongestedSeverity(status.severity);
 
   return {
     isHotset: true,
@@ -108,8 +104,8 @@ export function getHotsetMarkerStyle(
 }
 
 /**
- * Formats Hot Set arterial saturation and PCU details for map tooltips without emojis.
- * Omits saturation and PCU stats when camera has UNKNOWN / unanalyzed severity.
+ * Formats Hot Set traffic severity for map tooltips without emojis.
+ * Omits stats when camera has UNKNOWN / unanalyzed severity.
  */
 export function buildHotsetTooltipSection(
   status: HotsetCameraStatus,
@@ -120,13 +116,11 @@ export function buildHotsetTooltipSection(
     return '';
   }
 
-  const pct = Math.round((status.saturation_index ?? 0) * 100);
-  const pcu = Math.round(status.pcu_total ?? 0);
-
+  const label = getSeverityLabel(status.severity, lang);
   if (lang === 'vi') {
-    return `<br><span style="color:#e4e4e7; font-family:monospace; font-size:10px;">Độ bão hòa (SI): <b>${pct}%</b> • PCU: <b>${pcu}</b></span>`;
+    return `<br><span style="color:#e4e4e7; font-family:monospace; font-size:10px;">Giao thông: <b>${label}</b></span>`;
   }
-  return `<br><span style="color:#e4e4e7; font-family:monospace; font-size:10px;">Saturation (SI): <b>${pct}%</b> • PCU: <b>${pcu}</b></span>`;
+  return `<br><span style="color:#e4e4e7; font-family:monospace; font-size:10px;">Traffic: <b>${label}</b></span>`;
 }
 
 /**

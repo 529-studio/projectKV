@@ -3,21 +3,18 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { API_ENDPOINTS, getApiUrl } from '../config/constants.ts';
 import type { CorridorRouteResponse, CorridorRouteSummary } from '../types/corridor.ts';
-import type { VehicleType } from '../types/vehicle.ts';
 
 export const CORRIDOR_ROUTE_CACHE_TTL_MS = 30_000;
 
 const routeCache = new Map<string, { data: CorridorRouteResponse; timestamp: number }>();
 let overviewCache: { data: CorridorRouteSummary[]; timestamp: number } | null = null;
 
-function makeCacheKey(roadKey: string, vehicle?: string | null): string {
-  const normKey = roadKey.trim().toLowerCase();
-  const v = (vehicle || 'scooter').trim().toLowerCase();
-  return `${normKey}:${v}`;
+function makeCacheKey(roadKey: string): string {
+  return roadKey.trim().toLowerCase();
 }
 
-export function getCachedCorridorRoute(roadKey: string, vehicle?: string | null): CorridorRouteResponse | null {
-  const cacheKey = makeCacheKey(roadKey, vehicle);
+export function getCachedCorridorRoute(roadKey: string): CorridorRouteResponse | null {
+  const cacheKey = makeCacheKey(roadKey);
   const entry = routeCache.get(cacheKey);
   if (!entry) return null;
   if (Date.now() - entry.timestamp > CORRIDOR_ROUTE_CACHE_TTL_MS) {
@@ -27,8 +24,8 @@ export function getCachedCorridorRoute(roadKey: string, vehicle?: string | null)
   return entry.data;
 }
 
-export function setCachedCorridorRoute(roadKey: string, data: CorridorRouteResponse, vehicle?: string | null): void {
-  const cacheKey = makeCacheKey(roadKey, vehicle);
+export function setCachedCorridorRoute(roadKey: string, data: CorridorRouteResponse): void {
+  const cacheKey = makeCacheKey(roadKey);
   routeCache.set(cacheKey, { data, timestamp: Date.now() });
 }
 
@@ -38,27 +35,24 @@ export function clearCorridorRouteCache(): void {
 }
 
 /**
- * Fetches GeoJSON route and cumulative hazard summary for a corridor road key and vehicle type.
+ * Fetches GeoJSON route and severity summary for a corridor road key.
  */
-export async function fetchCorridorRoute(roadKey: string, vehicle?: string | null): Promise<CorridorRouteResponse | null> {
+export async function fetchCorridorRoute(roadKey: string): Promise<CorridorRouteResponse | null> {
   const normKey = roadKey.trim().toLowerCase();
   if (!normKey) return null;
 
-  const cached = getCachedCorridorRoute(normKey, vehicle);
+  const cached = getCachedCorridorRoute(normKey);
   if (cached) return cached;
 
   try {
-    let url = getApiUrl(API_ENDPOINTS.ROAD_ROUTE(normKey));
-    if (vehicle) {
-      url += `?vehicle=${encodeURIComponent(vehicle)}`;
-    }
+    const url = getApiUrl(API_ENDPOINTS.ROAD_ROUTE(normKey));
     const res = await fetch(url);
     if (!res.ok) {
       if (res.status === 404) return null;
       throw new Error(`Failed to fetch route for ${normKey}: ${res.status}`);
     }
     const data: CorridorRouteResponse = await res.json();
-    setCachedCorridorRoute(normKey, data, vehicle);
+    setCachedCorridorRoute(normKey, data);
     return data;
   } catch (err) {
     console.warn('[useCorridorRoute] Error fetching route for corridor:', normKey, err);
@@ -69,16 +63,13 @@ export async function fetchCorridorRoute(roadKey: string, vehicle?: string | nul
 /**
  * Fetches high-level status across all 10 canonical commuter arterial corridors.
  */
-export async function fetchCorridorsOverview(vehicle?: string | null): Promise<CorridorRouteSummary[]> {
+export async function fetchCorridorsOverview(): Promise<CorridorRouteSummary[]> {
   if (overviewCache && Date.now() - overviewCache.timestamp <= CORRIDOR_ROUTE_CACHE_TTL_MS) {
     return overviewCache.data;
   }
 
   try {
-    let url = getApiUrl(API_ENDPOINTS.CORRIDORS_OVERVIEW);
-    if (vehicle) {
-      url += `?vehicle=${encodeURIComponent(vehicle)}`;
-    }
+    const url = getApiUrl(API_ENDPOINTS.CORRIDORS_OVERVIEW);
     const res = await fetch(url);
     if (!res.ok) {
       throw new Error(`Failed to fetch corridors overview: ${res.status}`);
@@ -93,20 +84,18 @@ export async function fetchCorridorsOverview(vehicle?: string | null): Promise<C
 }
 
 /**
- * React hook for fetching and caching corridor GeoJSON route and metrics with vehicle clearance adaptation.
+ * React hook for fetching and caching corridor GeoJSON route and metrics.
  */
-export function useCorridorRoute(roadKey: string | null, vehicleType?: VehicleType) {
+export function useCorridorRoute(roadKey: string | null) {
   const [route, setRoute] = useState<CorridorRouteResponse | null>(() =>
-    roadKey ? getCachedCorridorRoute(roadKey, vehicleType) : null
+    roadKey ? getCachedCorridorRoute(roadKey) : null
   );
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<Error | null>(null);
   const activeRoadKeyRef = useRef<string | null>(roadKey);
-  const activeVehicleRef = useRef<string | undefined>(vehicleType);
 
   useEffect(() => {
     activeRoadKeyRef.current = roadKey;
-    activeVehicleRef.current = vehicleType;
 
     if (!roadKey) {
       setRoute(null);
@@ -115,7 +104,7 @@ export function useCorridorRoute(roadKey: string | null, vehicleType?: VehicleTy
       return;
     }
 
-    const cached = getCachedCorridorRoute(roadKey, vehicleType);
+    const cached = getCachedCorridorRoute(roadKey);
     if (cached) {
       setRoute(cached);
       setLoading(false);
@@ -127,14 +116,14 @@ export function useCorridorRoute(roadKey: string | null, vehicleType?: VehicleTy
     setLoading(true);
     setError(null);
 
-    fetchCorridorRoute(roadKey, vehicleType)
+    fetchCorridorRoute(roadKey)
       .then((data) => {
-        if (!isMounted || activeRoadKeyRef.current !== roadKey || activeVehicleRef.current !== vehicleType) return;
+        if (!isMounted || activeRoadKeyRef.current !== roadKey) return;
         setRoute(data);
         setLoading(false);
       })
       .catch((err) => {
-        if (!isMounted || activeRoadKeyRef.current !== roadKey || activeVehicleRef.current !== vehicleType) return;
+        if (!isMounted || activeRoadKeyRef.current !== roadKey) return;
         setError(err instanceof Error ? err : new Error(String(err)));
         setLoading(false);
       });
@@ -142,14 +131,14 @@ export function useCorridorRoute(roadKey: string | null, vehicleType?: VehicleTy
     return () => {
       isMounted = false;
     };
-  }, [roadKey, vehicleType]);
+  }, [roadKey]);
 
   const refetch = useCallback(() => {
     if (!roadKey) return;
-    const cacheKey = makeCacheKey(roadKey, vehicleType);
+    const cacheKey = makeCacheKey(roadKey);
     routeCache.delete(cacheKey);
     setLoading(true);
-    fetchCorridorRoute(roadKey, vehicleType)
+    fetchCorridorRoute(roadKey)
       .then((data) => {
         setRoute(data);
         setLoading(false);
@@ -158,7 +147,7 @@ export function useCorridorRoute(roadKey: string | null, vehicleType?: VehicleTy
         setError(err instanceof Error ? err : new Error(String(err)));
         setLoading(false);
       });
-  }, [roadKey, vehicleType]);
+  }, [roadKey]);
 
   return { route, loading, error, refetch };
 }

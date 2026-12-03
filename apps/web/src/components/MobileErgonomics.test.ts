@@ -123,16 +123,4 @@ describe('S15-T3: Mobile Ergonomics, Safe Area & Touch Target Verification', () 
     assert.match(pageContent, /z-\[830\][\s\S]*?MOBILE_SEARCH_I18N\.TRIGGER_LABEL/, 'Mobile search FAB must have z-[830]');
     assert.match(pageContent, /handleNearMeTrigger[\s\S]*?min-w-\[48px\] min-h-\[48px\]/, 'Mobile near-me FAB must meet 48px touch target');
   });
-
-  test('Scenario 9 (Issue #514): VehicleProfileSelector contains narrow viewport overflow', () => {
-    const selectorPath = path.join(webRoot, 'src/components/VehicleProfileSelector.tsx');
-    const selectorContent = fs.readFileSync(selectorPath, 'utf8');
-
-    // Max width bound on dropdown menu
-    assert.match(selectorContent, /max-w-\[calc\(100vw-1\.5rem\)\]/, 'Dropdown menu must prevent horizontal overflow on 360px viewports');
-    // Trigger button has 48px
-    assert.match(selectorContent, /min-h-\[48px\]/, 'Vehicle selector trigger button must meet 48px kiosk standard');
-    // Dropdown options have 48px
-    assert.match(selectorContent, /min-h-\[48px\][\s\S]*?onVehicleChange/, 'Vehicle selector options must have min-h-[48px]');
-  });
 });

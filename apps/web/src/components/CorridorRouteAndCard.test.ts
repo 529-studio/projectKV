@@ -30,8 +30,6 @@ describe('S15-T2: Commuter Route Polyline & Corridor Overview Card Verification'
     delay_seconds: 585,
     worst_severity: 'CONGESTED',
     worst_flood_severity: 'FLOODED_DEEP',
-    max_depth_cm: 35.0,
-    max_hazard_level: 3,
     passability_verdict: 'IMPASSABLE',
     status_color: '#ef4444',
     total_cameras: 24,
@@ -59,7 +57,6 @@ describe('S15-T2: Commuter Route Polyline & Corridor Overview Card Verification'
             road_key: 'vo_van_kiet',
             stroke: '#ef4444',
             'stroke-width': 6,
-            max_depth_cm: 35.0,
           },
         },
         {
@@ -73,7 +70,6 @@ describe('S15-T2: Commuter Route Polyline & Corridor Overview Card Verification'
             name: 'Võ Văn Kiệt - Ký Con',
             severity: 'CONGESTED',
             flood_severity: 'FLOODED_DEEP',
-            flood_depth_cm: 35.0,
             stale: false,
             'marker-color': '#ef4444',
           },
@@ -95,10 +91,10 @@ describe('S15-T2: Commuter Route Polyline & Corridor Overview Card Verification'
     assert.deepEqual(leafletCoords[0], [10.717053, 106.600943]);
   });
 
-  test('Scenario 2: Flooded corridor styling renders crimson and exposes max flood depth', () => {
+  test('Scenario 2: Flooded corridor styling renders crimson and exposes worst flood severity', () => {
     assert.equal(sampleSummary.passability_verdict, 'IMPASSABLE');
     assert.equal(sampleSummary.status_color, '#ef4444');
-    assert.equal(sampleSummary.max_depth_cm, 35.0);
+    assert.equal(sampleSummary.worst_flood_severity, 'FLOODED_DEEP');
 
     const estMinutes = Math.round(sampleSummary.estimated_seconds / 60);
     const delayMinutes = Math.round(sampleSummary.delay_seconds / 60);
@@ -112,7 +108,7 @@ describe('S15-T2: Commuter Route Polyline & Corridor Overview Card Verification'
     const point = pointFeatures[0];
     const props = point.properties as CorridorCameraPointProperties;
     assert.equal(props.camera_id, 'cam-vvk-ky-con');
-    assert.equal(props.flood_depth_cm, 35.0);
+    assert.equal(props.flood_severity, 'FLOODED_DEEP');
     assert.equal(props['marker-color'], '#ef4444');
   });
 

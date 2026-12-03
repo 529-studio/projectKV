@@ -2,29 +2,6 @@
 // CAMERA VIEW - SYSTEM-WIDE FRONTEND CONSTANTS
 // =======================================================
 
-// Issue #608 P0 Honesty Guard: unvalidated forecast and monocular depth/hazard
-// surfaces are gated off by default until P4 validation passes.
-//
-// The readers stay functions instead of module-level booleans so a test and a
-// runtime check see the same flag, and so `node --test` can exercise both modes
-// without re-importing this module. Next.js still inlines `NEXT_PUBLIC_*` at build.
-export function forecastEnabled(): boolean {
-  return process.env.NEXT_PUBLIC_ENABLE_FORECAST === 'true';
-}
-
-export function floodDepthHazardEnabled(): boolean {
-  return process.env.NEXT_PUBLIC_ENABLE_FLOOD_DEPTH_HAZARD === 'true';
-}
-
-export const FEATURE_FLAGS = Object.freeze({
-  get ENABLE_FORECAST(): boolean {
-    return forecastEnabled();
-  },
-  get ENABLE_FLOOD_DEPTH_HAZARD(): boolean {
-    return floodDepthHazardEnabled();
-  },
-});
-
 export const CAMERA_ZONES = Object.freeze({
   BA_RIA_VUNG_TAU: 'Bà Rịa - Vũng Tàu',
   BINH_DUONG: 'Bình Dương',
@@ -54,7 +31,6 @@ export const API_ENDPOINTS = Object.freeze({
   ROAD_STATUS: (roadKey: string) => `/api/roads/${encodeURIComponent(roadKey)}/status`,
   ROAD_STATUS_SUMMARY: `/api/roads/status-summary`,
   ROAD_ROUTE: (roadKey: string) => `/api/roads/${encodeURIComponent(roadKey)}/route`,
-  ROAD_HISTORY: (roadKey: string, hours = 24) => `/api/roads/${encodeURIComponent(roadKey)}/history?hours=${hours}`,
   CORRIDORS_OVERVIEW: '/api/corridors/overview',
   COMMUTE_EVAL: '/api/corridors/commute-eval',
   WEATHER: '/api/weather',
@@ -72,7 +48,6 @@ export const API_ENDPOINTS = Object.freeze({
   ARCHIVER_LABELS: '/api/archiver/labels',
   ARCHIVER_RAW: '/api/archiver/snapshots/raw',
   HOTSET_STATUS: '/api/v1/cameras/hotset/status',
-  FORECAST: (id: string) => `/api/v1/cameras/${encodeURIComponent(id)}/forecast`,
   SUBSCRIPTIONS: '/api/subscriptions',
   SUBSCRIPTIONS_TAXONOMY: '/api/subscriptions/taxonomy',
 });
@@ -599,141 +574,6 @@ export const HOTSET_LEGEND_I18N = Object.freeze({
   },
 });
 
-export const FORECAST_I18N = Object.freeze({
-  HEADER: {
-    TITLE: {
-      vi: 'DỰ BÁO KẸT XE NGẮN HẠN',
-      en: 'SHORT-HORIZON CONGESTION FORECAST',
-    },
-    SUBTITLE: {
-      vi: 'Dự báo chỉ số bão hòa dòng xe (SI) và xu hướng ùn tắc',
-      en: 'Projected saturation index (SI) and congestion trend',
-    },
-  },
-  HORIZONS: {
-    NOW: {
-      vi: 'Hiện tại',
-      en: 'Now',
-    },
-    MINUTES: {
-      vi: (m: number) => `Sau ${m} phút`,
-      en: (m: number) => `+${m} min`,
-    },
-  },
-  METRICS: {
-    SATURATION_INDEX: {
-      vi: 'Chỉ số bão hòa (SI):',
-      en: 'Saturation Index (SI):',
-    },
-    CONFIDENCE_BAND: {
-      vi: 'Khoảng tin cậy 95%:',
-      en: '95% Confidence Band:',
-    },
-    SPEED: {
-      vi: 'Tốc độ dự kiến:',
-      en: 'Projected Speed:',
-    },
-    CONFIDENCE: {
-      vi: 'Độ tin cậy:',
-      en: 'Confidence:',
-    },
-  },
-  PROVENANCE: {
-    TITLE: {
-      vi: 'Thông tin mô hình:',
-      en: 'Model Provenance:',
-    },
-    VALIDATED: {
-      vi: 'ĐÃ KIỂM ĐỊNH THỰC ĐỊA',
-      en: 'FIELD VALIDATED',
-    },
-    UNVALIDATED: {
-      vi: 'CHƯA KIỂM ĐỊNH',
-      en: 'UNVALIDATED',
-    },
-    MAE: {
-      vi: 'Sai số MAE:',
-      en: 'MAE Error:',
-    },
-  },
-  AVAILABILITY: {
-    INSUFFICIENT_HISTORY: {
-      TITLE: {
-        vi: 'CHƯA ĐỦ DỮ LIỆU LỊCH SỬ',
-        en: 'INSUFFICIENT HISTORY DATA',
-      },
-      DESC: {
-        vi: (min: number, window: number, observed: number) =>
-          `Cần tối thiểu ${min} mẫu quan sát trong ${window} phút qua để kích hoạt mô hình dự báo (hiện có: ${observed} mẫu).`,
-        en: (min: number, window: number, observed: number) =>
-          `Requires at least ${min} observations in the last ${window} minutes to activate forecast (currently: ${observed} samples).`,
-      },
-    },
-    MODEL_UNVALIDATED: {
-      TITLE: {
-        vi: 'MÔ HÌNH ĐANG KIỂM ĐỊNH',
-        en: 'MODEL UNDER VALIDATION',
-      },
-      DESC: {
-        vi: 'Mô hình dự báo đang trong giai đoạn kiểm định thực địa, tạm thời khóa số liệu dự đoán.',
-        en: 'Forecast model is currently undergoing empirical validation; numeric predictions are held.',
-      },
-    },
-    STALE: {
-      TITLE: {
-        vi: 'DỮ LIỆU DỰ BÁO ĐÃ CŨ',
-        en: 'FORECAST DATA IS STALE',
-      },
-      DESC: {
-        vi: (age: number) =>
-          `Quan sát gần nhất cách đây ${age.toFixed(1)} phút (>15 phút). Biểu đồ được làm mờ để phản ánh độ tin cậy suy giảm.`,
-        en: (age: number) =>
-          `Latest observation was ${age.toFixed(1)} minutes ago (>15 min). Chart is dimmed to reflect reduced confidence.`,
-      },
-      BADGE: {
-        vi: '[DỮ LIỆU CŨ]',
-        en: '[STALE]',
-      },
-    },
-  },
-  SEVERITY: {
-    CLEAR: {
-      vi: 'Thông thoáng',
-      en: 'Clear',
-    },
-    MODERATE: {
-      vi: 'Đông vừa',
-      en: 'Moderate',
-    },
-    HEAVY: {
-      vi: 'Đông đúc',
-      en: 'Heavy',
-    },
-    CONGESTED: {
-      vi: 'Kẹt xe',
-      en: 'Congested',
-    },
-    UNKNOWN: {
-      vi: 'Chưa xác định',
-      en: 'Unknown',
-    },
-  },
-  STATES: {
-    LOADING: {
-      vi: 'Đang tải dữ liệu dự báo...',
-      en: 'Loading forecast data...',
-    },
-    ERROR: {
-      vi: 'Không thể tải dữ liệu dự báo',
-      en: 'Unable to load forecast data',
-    },
-    RETRY: {
-      vi: '↻ Thử lại',
-      en: '↻ Retry',
-    },
-  },
-});
-
 // =======================================================
 // NEAR ME (S12-T2 / Issue #400) — COMMUTER LAST-MILE I18N
 // Coordinates stay in the browser: no endpoint, no storage.
@@ -823,38 +663,6 @@ export const HAZARD_I18N = Object.freeze({
   LEVEL_1: { vi: 'Bấp bênh / Bắn nước', en: 'Splash zone — low risk' },
   LEVEL_2: { vi: 'Cảnh báo xe ga gầm thấp', en: 'Caution — low-clearance scooters' },
   LEVEL_3: { vi: 'Nguy cơ chết máy cao', en: 'High stall risk — do not enter' },
-  LEVEL_1_ADVICE: {
-    vi: 'Nước dưới 10 cm. Vẫn có thể đi qua nhưng nên giảm tốc độ và tránh bắn nước.',
-    en: 'Water is under 10 cm. You can pass, but slow down and avoid splashing others.',
-  },
-  LEVEL_2_ADVICE: {
-    vi: 'Nước ngập 10–20 cm, sát miệng ống xả. Xe ga gầm thấp nên tránh hoặc đi thật chậm.',
-    en: 'Water is 10–20 cm, level with the exhaust outlet. Low-clearance scooters should avoid or go very slowly.',
-  },
-  LEVEL_3_ADVICE: {
-    vi: 'Nước trên 20 cm, nguy cơ chết máy và hỏng động cơ. Không nên đi vào.',
-    en: 'Water is over 20 cm. Engine stall and damage risk. Do not enter.',
-  },
-  AVOIDANCE_ADVICE: {
-    vi: 'Nước chiếm phần lớn lòng đường và dòng xe đang dừng lại phía trước. Không nên đi vào.',
-    en: 'Water covers most of the roadway and traffic is stopping upstream. Do not enter.',
-  },
-  DEPTH_UNMEASURED: { vi: 'Chưa đo được độ sâu', en: 'Depth not measurable' },
-  DEPTH_VALUE: {
-    vi: (cm: string) => `Độ sâu: ${cm}`,
-    en: (cm: string) => `Depth: ${cm}`,
-  },
-  REF_MOTORCYCLE: { vi: 'đo theo chiều cao xe máy 110 cm', en: 'measured against the 110 cm motorcycle height' },
-  REF_CURB: { vi: 'đo theo lề đường 15 cm', en: 'measured against the 15 cm curb' },
-  REF_OVERRIDE: { vi: 'đo theo hiệu chuẩn riêng của camera', en: 'measured with this camera’s own calibration' },
-  METER_ARIA: {
-    vi: (cm: string) => `Độ sâu nước ${cm}, thang từ 0 đến 30 cm`,
-    en: (cm: string) => `Water depth ${cm}, scale 0 to 30 cm`,
-  },
-  LEVEL_ARIA: {
-    vi: (n: number) => `Mức nguy hiểm ${n} trên 3`,
-    en: (n: number) => `Hazard level ${n} of 3`,
-  },
   STALE: { vi: 'Dữ liệu cũ', en: 'Stale data' },
 });
 
@@ -950,8 +758,8 @@ export const SUBSCRIPTION_I18N = Object.freeze({
 export const NOTIFICATION_DRAWER_I18N = Object.freeze({
   DRAWER_TITLE: { vi: 'Cài đặt cảnh báo ngập', en: 'Flood Alert Preferences' },
   DRAWER_DESC: {
-    vi: 'Tuỳ chỉnh cảnh báo tức thời theo phương tiện, tuyến đường và khung giờ di chuyển.',
-    en: 'Customize instant alerts by vehicle type, route, and commute hours.',
+    vi: 'Tuỳ chỉnh cảnh báo tức thời theo tuyến đường và khung giờ di chuyển.',
+    en: 'Customize instant alerts by route and commute hours.',
   },
   STATUS_TITLE: { vi: 'Kênh thông báo trình duyệt', en: 'Browser Push Channel' },
   STATUS_ACTIVE: { vi: 'Đang bật nhận cảnh báo trực tiếp', en: 'Instant alert delivery active' },
@@ -976,11 +784,6 @@ export const NOTIFICATION_DRAWER_I18N = Object.freeze({
   },
   TARGET_CORRIDORS: { vi: 'Các trục đường chính (Corridors)', en: 'Arterial Corridors' },
   TARGET_ALL_CITY: { vi: 'Toàn bộ điểm đen ngập nước TP.HCM', en: 'All HCMC Flood Hotspots' },
-  VEHICLE_SECTION_TITLE: { vi: 'Giới hạn cảnh báo theo gầm xe', en: 'Vehicle Clearance Filter' },
-  VEHICLE_SECTION_SUB: {
-    vi: 'Hệ thống tự động lọc các cảnh báo có độ sâu ngập đe dọa trực tiếp phương tiện của bạn.',
-    en: 'Filters alerts to flood depths threatening your specific vehicle clearance.',
-  },
   HOURS_SECTION_TITLE: { vi: 'Khung giờ nhận tin', en: 'Active Alert Hours' },
   HOURS_COMMUTE_ONLY: {
     vi: 'Giờ cao điểm đi làm (06:30 - 09:00 & 16:30 - 19:30)',

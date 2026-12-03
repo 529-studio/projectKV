@@ -3,11 +3,8 @@
 import { useState } from 'react';
 import type { CorridorRouteSummary } from '../types/corridor.ts';
 import type { Camera } from '../hooks/useCameras.ts';
-import type { VehicleType } from '../types/vehicle.ts';
-import { evaluateVehicleHazard } from '../utils/vehicleHazardUtils.ts';
 import { normalizeBotUsername } from '../utils/subscriptionUtils.ts';
 import { getApiUrl, API_ENDPOINTS } from '../config/constants.ts';
-import CorridorTrends from './CorridorTrends.tsx';
 
 interface CorridorOverviewCardProps {
   summary: CorridorRouteSummary | null;
@@ -17,7 +14,6 @@ interface CorridorOverviewCardProps {
   lang?: 'vi' | 'en';
   showPolyline?: boolean;
   onTogglePolyline?: () => void;
-  vehicleType?: VehicleType;
   onToggleNavigationAlerts?: () => void;
   showNavigationAlerts?: boolean;
 }
@@ -30,7 +26,6 @@ export default function CorridorOverviewCard({
   lang = 'vi',
   showPolyline = true,
   onTogglePolyline,
-  vehicleType = 'scooter',
   onToggleNavigationAlerts,
   showNavigationAlerts = false,
 }: CorridorOverviewCardProps) {
@@ -42,22 +37,20 @@ export default function CorridorOverviewCard({
   const freeFlowMinutes = Math.round(summary.free_flow_seconds / 60);
   const delayMinutes = Math.round(summary.delay_seconds / 60);
 
-  // Evaluate dynamic vehicle-specific passability verdict
-  const vehicleEval = evaluateVehicleHazard({
-    maxDepthCm: summary.max_depth_cm,
-    worstSeverity: summary.worst_severity,
-    worstFloodSeverity: summary.worst_flood_severity,
-    maxHazardLevel: summary.max_hazard_level,
-    vehicleType,
-    hasVerifiedCameras: summary.verified_cameras > 0,
-  });
+  const effectiveVerdict =
+    summary.worst_flood_severity === 'FLOODED_DEEP'
+      ? 'IMPASSABLE'
+      : summary.worst_flood_severity === 'FLOODED_SHALLOW' ||
+          summary.worst_severity === 'CONGESTED' ||
+          summary.worst_severity === 'HEAVY'
+        ? 'CAUTION'
+        : summary.passability_verdict || (summary.verified_cameras > 0 ? 'PASSABLE' : 'UNKNOWN');
 
-  // Verdict translation and visual badge styling adapted to vehicle clearance
   const getVerdictBadge = () => {
-    switch (vehicleEval.verdict) {
+    switch (effectiveVerdict) {
       case 'PASSABLE':
         return {
-          label: vehicleEval.label[lang],
+          label: lang === 'vi' ? 'THÔNG THOÁNG' : 'PASSABLE',
           bg: 'bg-emerald-950/80',
           border: 'border-emerald-600',
           text: 'text-emerald-300',
@@ -65,7 +58,7 @@ export default function CorridorOverviewCard({
         };
       case 'CAUTION':
         return {
-          label: vehicleEval.label[lang],
+          label: lang === 'vi' ? 'CẢNH BÁO DI CHUYỂN CHẬM' : 'CAUTION',
           bg: 'bg-amber-950/80',
           border: 'border-amber-600',
           text: 'text-amber-300',
@@ -73,7 +66,7 @@ export default function CorridorOverviewCard({
         };
       case 'IMPASSABLE':
         return {
-          label: vehicleEval.label[lang],
+          label: lang === 'vi' ? 'NGẬP SÂU / KHÔNG NÊN ĐI' : 'IMPASSABLE',
           bg: 'bg-rose-950/80',
           border: 'border-rose-600',
           text: 'text-rose-300',
@@ -82,7 +75,7 @@ export default function CorridorOverviewCard({
       case 'UNKNOWN':
       default:
         return {
-          label: vehicleEval.label[lang],
+          label: lang === 'vi' ? 'CHƯA XÁC ĐỊNH' : 'UNKNOWN',
           bg: 'bg-zinc-900',
           border: 'border-zinc-700',
           text: 'text-zinc-400',
@@ -252,18 +245,6 @@ export default function CorridorOverviewCard({
                 {badge.label}
               </span>
             </div>
-            <div className="text-[10px] text-zinc-400 font-mono flex items-center justify-between border-t border-zinc-800/60 pt-1 mt-0.5">
-              <span>
-                {lang === 'vi' ? 'Phương tiện: ' : 'Vehicle: '}
-                <strong className="text-zinc-200">{vehicleEval.profile.shortLabel[lang]}</strong>
-              </span>
-              <span>
-                {lang === 'vi' ? 'Ngưỡng ngập xe: ' : 'Stall limit: '}
-                <strong className={vehicleEval.verdict === 'IMPASSABLE' ? 'text-rose-400 font-bold' : 'text-zinc-300'}>
-                  ≥{vehicleEval.profile.impassableDepthCm}cm
-                </strong>
-              </span>
-            </div>
           </div>
 
           {/* Localized Tidal Sluice Gate Status Indicators (Issue #551 / S19-T3) */}
@@ -320,9 +301,6 @@ export default function CorridorOverviewCard({
             </div>
           )}
 
-          {/* Historical Flood Depth & Tidal Inundation Trends (Issue #526) */}
-          <CorridorTrends roadKey={summary.road_key} lang={lang} />
-
           {/* Key Metrics Grid */}
           <div className="grid grid-cols-2 gap-2 text-xs">
             {/* Travel Duration */}
@@ -341,19 +319,31 @@ export default function CorridorOverviewCard({
               )}
             </div>
 
-            {/* Flood Depth */}
+            {/* Flood Severity (VLM / Crowd Verified) */}
             <div className="bg-zinc-900/80 p-2 rounded border border-zinc-800/60">
               <span className="text-[10px] text-zinc-400 block mb-0.5">
-                {lang === 'vi' ? 'Mực nước ngập đỉnh:' : 'Peak Flood Depth:'}
+                {lang === 'vi' ? 'Trạng thái ngập:' : 'Flood Status:'}
               </span>
               <div className="flex items-baseline gap-1">
-                {summary.max_depth_cm && summary.max_depth_cm > 0 ? (
-                  <span className="text-base font-bold text-rose-400">
-                    {summary.max_depth_cm.toFixed(0)} cm
+                {summary.worst_flood_severity === 'FLOODED_DEEP' ? (
+                  <span className="text-sm font-bold text-rose-400">
+                    {lang === 'vi' ? 'Ngập sâu' : 'Deep flood'}
+                  </span>
+                ) : summary.worst_flood_severity === 'FLOODED_SHALLOW' ? (
+                  <span className="text-sm font-bold text-amber-400">
+                    {lang === 'vi' ? 'Ngập nông' : 'Shallow flood'}
+                  </span>
+                ) : summary.worst_flood_severity === 'WET' ? (
+                  <span className="text-sm font-semibold text-zinc-300">
+                    {lang === 'vi' ? 'Đường ướt' : 'Wet road'}
+                  </span>
+                ) : summary.worst_flood_severity === 'DRY' ? (
+                  <span className="text-sm font-semibold text-emerald-400">
+                    {lang === 'vi' ? 'Khô ráo' : 'Dry'}
                   </span>
                 ) : (
-                  <span className="text-base font-semibold text-emerald-400">
-                    {lang === 'vi' ? 'Khô ráo' : 'Dry'}
+                  <span className="text-sm font-semibold text-zinc-400">
+                    {lang === 'vi' ? 'Chưa xác định' : 'Unknown'}
                   </span>
                 )}
               </div>

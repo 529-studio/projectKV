@@ -3,13 +3,13 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Camera } from '../hooks/useCameras';
 import PhuongTreeFilter, { type TrafficVerdictLike } from './PhuongTreeFilter';
 import { MOBILE_SEARCH_I18N } from '../config/constants';
-import type { VerdictLike } from '../utils/hazardUtils';
+import type { TrafficVerdict } from '../utils/trafficUtils';
 
 interface MobileCameraDrawerProps {
   cameras: Camera[];
   verdicts?: Map<string, TrafficVerdictLike>;
-  /** S14-T3 / Issue #443: hazard depth per camera, rendered on every camera tile. */
-  floodVerdicts?: Map<string, VerdictLike>;
+  /** VLM / crowd flood observation per camera. */
+  floodVerdicts?: Map<string, TrafficVerdict>;
   floodedCameraIds?: Set<string>;
   wetCameraIds?: Set<string>;
   wetCameraCount?: number;
