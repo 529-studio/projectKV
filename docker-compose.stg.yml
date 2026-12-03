@@ -117,7 +117,13 @@ services:
           cpus: "${FE_CPU_LIMIT:-0.25}"
           memory: "${FE_MEMORY_LIMIT:-64M}"
 
+  # CV inference runs on the dedicated inference host (desk-srv-04). This
+  # container survives only as an emergency fallback for a tailnet outage; the
+  # `fallback` profile keeps every ordinary stack update (including CI/CD, which
+  # never passes --profile) from starting it on desk-srv-01, whose HDD cannot
+  # sustain the thermal load (Issue #596).
   warded-model:
+    profiles: ["fallback"]
     image: ${MODEL_IMAGE_NAME:-ghcr.io/529-studio/projectkv-model}:${MODEL_IMAGE_TAG:-${IMAGE_TAG:-stg-latest}}
     container_name: ${MODEL_CONTAINER_NAME:-warded-model}
     restart: unless-stopped
@@ -137,8 +143,8 @@ services:
       - ORT_NUM_THREADS=${ORT_NUM_THREADS:-1}
       - CV_INFERENCE_CONCURRENCY=${CV_INFERENCE_CONCURRENCY:-1}
       # Empty here on purpose: it disables the arterial-priority bypass in
-      # is_corridor_request(). Stack 14 must set the real 4-corridor camera IDs
-      # (Issue #591 acceptance criterion 4).
+      # is_corridor_request(). A deliberate fallback run must set the real
+      # 4-corridor camera IDs (Issue #591 acceptance criterion 4).
       - CV_CORRIDOR_CAMERAS=${CV_CORRIDOR_CAMERAS:-}
       - FRAME_DIFF_LUMA_THRESHOLD=${FRAME_DIFF_LUMA_THRESHOLD:-10}
       - FRAME_DIFF_CONTRAST_THRESHOLD=${FRAME_DIFF_CONTRAST_THRESHOLD:-5}
@@ -285,7 +291,7 @@ services:
       - RCLONE_CONFIG_R2_ENDPOINT=https://${R2_ACCOUNT_ID:-bb67574163a065e4aad475fb3aa6bb92}.r2.cloudflarestorage.com
       - RCLONE_CONFIG_R2_REGION=${R2_REGION:-auto}
       - BACKUP_BUCKET_NAME=${BACKUP_BUCKET_NAME:-homelab-backup}
-      - KEEP_DAYS=${BACKUP_KEEP_DAYS:-14}
+      - KEEP_DAYS=${BACKUP_KEEP_DAYS:-7}
     entrypoint: ["/bin/sh", "-c"]
     # No `set -e`: a failed night must log and wait for the next one, not
     # crash-loop. The R2 quota watchdog is the detection path for a stalled

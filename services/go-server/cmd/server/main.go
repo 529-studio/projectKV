@@ -253,6 +253,7 @@ func main() {
 		startArchiverRetention(appCtx, arch, retentionRootDir)
 	}
 
+	var hotsetSched *hotset.Scheduler
 	if analysisEnabled && analyzer != nil {
 		onVerdict := buildHotsetOnVerdict(hotsetDispatcherParams{
 			proxyCache: proxyCache, frozenDetector: hotset.NewFrozenDetector(cfg.FrozenFrameThreshold),
@@ -274,6 +275,7 @@ func main() {
 			)
 		}
 		startHotsetScheduler(appCtx, sched)
+		hotsetSched = sched
 	}
 
 	harvesterCoord := initHarvesterCoordinator(cfg, camCatalog, weatherService, proxyCache, upstreamBase, storeDriver)
@@ -300,6 +302,25 @@ func main() {
 		return 0
 	}, nil)
 	metricsReg.RegisterGaugeFunc("warded_uptime_seconds", "Process uptime in seconds", metricsReg.Uptime, nil)
+	if hotsetSched != nil {
+		metricsReg.RegisterGaugeFunc("warded_hotset_degraded_cameras_total", "Cumulative Hot Set camera cycles degraded by a failed feed or an open per-camera breaker", func() float64 {
+			return float64(hotsetSched.Stats().Degraded)
+		}, nil)
+		metricsReg.RegisterGaugeFunc("warded_hotset_camera_breaker_skips_total", "Cumulative Hot Set analyses skipped because the camera's feed breaker was open", func() float64 {
+			return float64(hotsetSched.Stats().BreakerSkipped)
+		}, nil)
+		metricsReg.RegisterGaugeFunc("warded_hotset_stale_fallbacks_total", "Cumulative Hot Set cycles served from a bounded last-good verdict", func() float64 {
+			return float64(hotsetSched.Stats().StaleFallbacks)
+		}, nil)
+	}
+	if harvesterCoord != nil && harvesterCoord.Pipeline() != nil {
+		metricsReg.RegisterGaugeFunc("warded_harvester_degraded_cameras_total", "Cumulative harvester cameras that produced no fresh frame", func() float64 {
+			return float64(harvesterCoord.Pipeline().Stats().Degraded)
+		}, nil)
+		metricsReg.RegisterGaugeFunc("warded_harvester_breaker_skips_total", "Cumulative harvester cameras skipped by an open per-camera breaker", func() float64 {
+			return float64(harvesterCoord.Pipeline().Stats().BreakerSkipped)
+		}, nil)
+	}
 	metricsReg.RegisterGauge("warded_ingest_queue_depth", "Depth of snapshot ingestion queue", nil)
 	metricsReg.RegisterGauge("warded_cv_inference_latency_ms", "Inference latency observed from cv-engine in ms", nil)
 	// Cumulative pre-inference dedup skips (Issue #591 Tier 1 gate). Exposed as a

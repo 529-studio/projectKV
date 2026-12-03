@@ -244,7 +244,7 @@ tensors (`--allow-untrained-head` stays `UNVERIFIED`). Evidence:
 
 * **Evidence Integrity Gate**: Run `make evidence-lint` (`tools/ci/check_evidence_integrity.py`) and `make test-ci` to enforce anti-spoofing, temporal invariants, and synthetic data prohibition across all release artifacts (ADR-013 D1).
 * **Forecast Pipeline**: Run `make test-forecast` for suite, `make train-forecast` to refit, and `make train-forecast-daemon` for daemon scheduling. Provenance: [`docs/reports/forecast_prototype_v1.md`](docs/reports/forecast_prototype_v1.md).
-* **Database Backup & Recovery**: `warded-backup` runs daily `sqlite3 .backup` to `r2:homelab-backup/warded/` (14d retention). See [`docs/runbooks/sqlite_backup_restore.md`](docs/runbooks/sqlite_backup_restore.md).
+* **Database Backup & Recovery**: `warded-backup` runs daily `sqlite3 .backup` to `r2:homelab-backup/warded/` (7d retention). See [`docs/runbooks/sqlite_backup_restore.md`](docs/runbooks/sqlite_backup_restore.md).
 
 ## 3. Key Highlights
 
@@ -269,7 +269,7 @@ tensors (`--allow-untrained-head` stays `UNVERIFIED`). Evidence:
 |---|---|:---:|---|---|
 | **Web Client** (`apps/web`) | Next.js 15, React 19, Tailwind CSS, Leaflet | `3001` | `edge host` | Map visualization, discrete camera marker dots, H3 hex overlays, horizontal corridor dock, bilingual UI (`vi` / `en`). |
 | **Backend API** (`services/go-server`) | Go 1.26, Gin, SQLite (WAL mode) | `3000` | `edge host` | Snapshot proxy cache, camera catalog, hotset scheduler, flood report archiver, PCU Saturation Index, SSE stream, R2 storage. |
-| **CV Engine** (`services/cv-engine`) | Python 3.11, ThreadingHTTPServer, ONNX Runtime CPUExecutionProvider, YOLOv8n ONNX | `8000` | `edge host` (`desk-srv-01`) | Vehicle detection, directional roadway assignment, water segmentation (`POST /predict`), Dual-Layer Physical Triangulation, `GET /healthz`. |
+| **CV Engine** (`services/cv-engine`) | Python 3.11, ThreadingHTTPServer, ONNX Runtime CPUExecutionProvider, YOLOv8n ONNX | `8000` | `desk-srv-04` | Vehicle detection, directional roadway assignment, water segmentation (`POST /predict`), Dual-Layer Physical Triangulation, `GET /healthz`. |
 | **Storage** | Cloudflare R2, AWS Signature V4 | `443` | Cloudflare R2 (private bucket) | S3-compatible snapshot proof repository (`warded-proofs`), Vietnam ICT (`UTC+7`) key hierarchy (`YYYY-MM-DD/<camera_id>/<unix_ts>_<reason>.jpg`). Frames reach clients only through the authenticated `GET /api/archiver/snapshots/raw` route; the bucket has no public URL. |
 
 ### Tech Stack & Core Libraries
@@ -312,17 +312,17 @@ tensors (`--allow-untrained-head` stays `UNVERIFIED`). Evidence:
 | `HARVESTER_CONCURRENCY` | `15` | Worker pool concurrency for frame ingestion & R2 streaming |
 | `HARVESTER_CATCHUP_MINUTES` | `120` | Boot-time catch-up window: slots missed by a late start or restart fire once at startup (0 disables) |
 | `BACKUP_BUCKET_NAME` | `homelab-backup` | R2 backup bucket (prefix `warded/`) |
-| `BACKUP_KEEP_DAYS` | `14` | Retention days (`rclone delete`) |
+| `BACKUP_KEEP_DAYS` | `7` | Retention days (`rclone delete`) |
 | `BACKUP_CPU_LIMIT` / `BACKUP_MEMORY_LIMIT` | `0.10` / `128M` | Backup sidecar cgroup limits |
 
 #### CV Model Service (`services/cv-engine`)
 
 | Parameter | Configuration | Description |
 |---|---|---|
-| **Host** | `edge host` (`desk-srv-01`, Celeron N2930) | CPU-only; no CUDA or AVX |
+| **Host** | `desk-srv-04` | CV inference node; `desk-srv-01` keeps only a gated fallback |
 | **Model Runtime** | ONNX Runtime 1.19.2 `CPUExecutionProvider` | `yolov8n.onnx` mounted read-only at `/app/models` |
 | **Input Resolution** | 320 default (`CV_INPUT_RESOLUTION` 320/416/640) | Restart-scoped override; per-request `X-Target-Resolution` (320/416) |
-| **Resource Caps** | 1 vCPU / 512 MB RAM | Resource limits configured via Docker Compose stack |
+| **Resource Caps** | `docker-compose.cv.yml` | Staging fallback: 1 vCPU / 512 MB |
 | **API Endpoints** | `POST /predict`, `GET /healthz`, `GET /health`, `GET /info` | JPEG prediction; `/healthz` returns 200; `/info` reports compiled geometry |
 
 Operations: [Inference Capacity](docs/runbooks/inference_worker_capacity.md), [Operational Alerting](docs/runbooks/operational_alerting.md).

@@ -17,7 +17,7 @@ consistent SQLite snapshot into Cloudflare R2.
 | Recovery Time Objective (RTO) | minutes (manual, operator-driven) | restore is a download, gunzip and one file swap |
 | Recovery Point Objective (RPO) | <= 24 h | one snapshot per day at 03:15 `Asia/Ho_Chi_Minh` |
 | Integrity | `ok` | `PRAGMA integrity_check` and table counts after the restore |
-| Retention | 14 days | `rclone delete --min-age 14d` after every successful upload |
+| Retention | 7 days | `rclone delete --min-age 7d` after every successful upload |
 
 Out of scope: point-in-time recovery inside the RPO window, logical corruption
 introduced by the application, and R2 bucket or account deletion. This is a
@@ -84,7 +84,7 @@ stack environment:
 | `R2_ACCOUNT_ID` | `bb67574163a065e4aad475fb3aa6bb92` | Used to build the bucket-scoped endpoint, so a wrong account cannot reach AWS S3 |
 | `R2_REGION` | `auto` | R2 requires `auto` |
 | `BACKUP_BUCKET_NAME` | `homelab-backup` | Target bucket, prefix `warded/` |
-| `BACKUP_KEEP_DAYS` | `14` | Age passed to `rclone delete --min-age` |
+| `BACKUP_KEEP_DAYS` | `7` | Age passed to `rclone delete --min-age` |
 | `BACKUP_VOLUME_NAME` | `warded-backup-staging` | Named volume holding the snapshot and archive during a cycle |
 | `BACKUP_CONTAINER_NAME` | `warded-backup` | Container name |
 | `BACKUP_CPU_LIMIT` | `0.10` | cgroup CPU limit |
@@ -112,7 +112,7 @@ A healthy day ends with these lines:
 [INFO] sleeping 43200s until the next 03:15 Asia/Ho_Chi_Minh backup
 [INFO] 2026-11-21 03:15:00 +07 starting backup of camera-view.db
 [INFO] uploaded /backup/warded-20261121.sqlite3.gz to r2:homelab-backup/warded/
-[INFO] retention applied: objects older than 14d deleted
+[INFO] retention applied: objects older than 7d deleted
 [INFO] backup cycle finished
 ```
 
@@ -263,11 +263,11 @@ writing into a file you are about to swap.
 
 - **One writer.** Never run two backends against the same volume, and stop the
   writers before replacing the file.
-- **Retention is 14 days.** Restores older than that are impossible from this
+- **Retention is 7 days.** Restores older than that are impossible from this
   archive set; raise `BACKUP_KEEP_DAYS` before claiming a longer window, and
   check the bucket size it implies.
 - **Bucket lifecycle rules must not expire `warded/`.** A lifecycle rule that
-  deletes the prefix is data loss, not cleanup. The plan adds a `warded-14d`
+  deletes the prefix is data loss, not cleanup. The plan adds a `warded-7d`
   lifecycle rule that matches `BACKUP_KEEP_DAYS`.
 - **The sidecar is bounded, not unprivileged**: it runs as root on a writable
   rootfs because `apk add sqlite rclone tzdata` needs both, and it is contained
