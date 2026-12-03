@@ -42,7 +42,8 @@ import (
 // (Dependency Inversion Principle: consumer package hotset defines the interface,
 // composition root adapts the persistent store).
 type verdictStoreAdapter struct {
-	repo *store.VerdictRepo
+	repo                          *store.VerdictRepo
+	disableUnvalidatedFloodFields bool
 }
 
 // hotsetVerdictFromStore converts a persisted verdict into the in-memory/API shape.
@@ -79,6 +80,9 @@ func (a *verdictStoreAdapter) GetLatest() []hotset.Verdict {
 	out := make([]hotset.Verdict, len(verdicts))
 	for i, v := range verdicts {
 		out[i] = hotsetVerdictFromStore(v)
+		if a.disableUnvalidatedFloodFields {
+			stripUnvalidatedFloodFields(&out[i])
+		}
 	}
 	return out
 }
@@ -1474,7 +1478,7 @@ func (a *forecastWeatherAdapter) GetHistory(ctx context.Context, since, until ti
 
 // initForecastHandler configures the short-horizon congestion forecast service and starts its background reloader.
 func initForecastHandler(ctx context.Context, cfg *config.ServerConfig, camCatalog *camera.Catalog, verdictHistoryRepo *store.VerdictHistoryRepo, weatherRepo *store.WeatherRepo) *forecast.Handler {
-	if camCatalog == nil {
+	if cfg == nil || !cfg.EnableForecast || camCatalog == nil {
 		return nil
 	}
 	var forecastHistAdapter forecast.HistoryReader

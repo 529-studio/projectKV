@@ -121,28 +121,44 @@ def resolve_onnx_model_path(
     # 1. Explicit path given
     if explicit_path and explicit_path.strip():
         cand = explicit_path.strip()
-        if "int8" in os.path.basename(cand).lower() or "quant" in os.path.basename(cand).lower():
-            return cand, "int8", True
-        if req_precision in ("int8", "auto"):
-            stem, ext = os.path.splitext(cand)
-            int8_peer = f"{stem}_int8{ext}"
-            if os.path.isfile(int8_peer):
-                return int8_peer, "int8", True
-        if os.path.isfile(cand):
-            return cand, ("fp16" if req_precision == "fp16" else "fp32"), False
-        return cand, ("int8" if req_precision == "int8" else "fp32"), (req_precision == "int8")
+        # Issue #608 P0: an explicit CV_ONNX_MODEL must not bypass the untrained-head
+        # guard. If the operator points at a seg artifact whose metadata does not
+        # report head_status: trained, ignore it and fall through to the search dirs.
+        if "seg" in os.path.basename(cand).lower() and not is_seg_head_trained(
+            os.path.dirname(cand) or "."
+        ):
+            logger.warning(
+                "Ignoring CV_ONNX_MODEL=%s: metadata.yaml missing or head_status != trained "
+                "(Issue #608 P0); falling back to trained detection weights",
+                cand,
+            )
+        else:
+            if "int8" in os.path.basename(cand).lower() or "quant" in os.path.basename(cand).lower():
+                return cand, "int8", True
+            if req_precision in ("int8", "auto"):
+                stem, ext = os.path.splitext(cand)
+                int8_peer = f"{stem}_int8{ext}"
+                if os.path.isfile(int8_peer):
+                    return int8_peer, "int8", True
+            if os.path.isfile(cand):
+                return cand, ("fp16" if req_precision == "fp16" else "fp32"), False
+            return cand, ("int8" if req_precision == "int8" else "fp32"), (req_precision == "int8")
 
     # 2. Search in search_dirs
     search_dirs = [base_dir, "models", "data/models"]
     if req_precision in ("int8", "auto"):
         for d in search_dirs:
             for name in ("yolov8n_640_int8.onnx", "yolov8n_seg_int8.onnx", "yolov8n_int8.onnx"):
+                if "seg" in name and not is_seg_head_trained(d):
+                    continue
                 p = os.path.join(d, name)
                 if os.path.isfile(p):
                     return p, "int8", True
 
     for d in search_dirs:
         for name in ("yolov8n_640.onnx", "yolov8n_seg.onnx", "yolov8n.onnx"):
+            if "seg" in name and not is_seg_head_trained(d):
+                continue
             p = os.path.join(d, name)
             if os.path.isfile(p):
                 return p, ("fp16" if req_precision == "fp16" else "fp32"), False
@@ -168,6 +184,9 @@ compiled_input_shape = None
 ort_providers: List[str] = []
 effective_precision: str = "fp32"
 is_model_quantized: bool = False
+# Absolute path of the artifact actually loaded, reported by /info so an operator can
+# verify the segmentation guard without reading container logs (Issue #608 P0).
+loaded_model_file: str = ""
 
 try:
     import openvino as ov
@@ -201,7 +220,7 @@ DET_MODEL_XML = "yolov8n.xml"
 # override keeps 640 available for a deliberate, restart-scoped capacity change.
 HEADER_INPUT_RESOLUTIONS: Tuple[int, ...] = (320, 416)
 ENV_INPUT_RESOLUTIONS: Tuple[int, ...] = (320, 416, 640)
-DEFAULT_INPUT_RESOLUTION = 416
+DEFAULT_INPUT_RESOLUTION = 640
 
 
 def resolve_input_resolution(
@@ -215,7 +234,7 @@ def resolve_input_resolution(
       1. ``X-Target-Resolution`` request header (per-request load shedding, 320/416).
       2. ``CV_INPUT_RESOLUTION`` environment override (operator degradation, 320/416/640).
       3. The loaded OpenVINO model's static NCHW input shape.
-      4. ``DEFAULT_INPUT_RESOLUTION`` (416 px).
+      4. ``DEFAULT_INPUT_RESOLUTION`` (640 px).
 
     Each source has its own whitelist: the request header cannot select 640 px, while
     the environment override can. An out-of-contract header or environment value is
@@ -365,24 +384,61 @@ def box_polygon_anchor(
     return norm_cx, norm_by
 
 
+def is_seg_head_trained(model_dir: str) -> bool:
+    """Return True iff ``model_dir/metadata.yaml`` explicitly reports ``head_status: trained``.
+
+    Issue #608 P0 Honesty Guard: prevents an untrained/reinitialised segmentation
+    head (e.g. ``yolov8n_seg.xml``) from silently replacing the detector when its
+    mask head was never trained.
+    """
+    meta_path = os.path.join(model_dir, "metadata.yaml")
+    if not os.path.isfile(meta_path):
+        return False
+    try:
+        with open(meta_path, "r", encoding="utf-8") as fh:
+            for raw_line in fh:
+                line = raw_line.split("#", 1)[0].strip()
+                if not line or ":" not in line:
+                    continue
+                key, val = line.split(":", 1)
+                if key.strip() == "head_status":
+                    status = val.strip().strip("\"'").lower()
+                    return status == "trained"
+    except OSError as exc:
+        logger.warning("Failed to read %s: %s", meta_path, exc)
+    return False
+
+
 def select_model_xml(model_dir: str) -> Optional[str]:
     """Return the OpenVINO XML to load from `model_dir`, or None if none is mounted.
 
-    Precedence: segmentation weights, then detection weights, then any single XML in
-    the directory. Extracted from load_model() so the decision that determines which
-    weights the service actually runs is directly testable; keeping it inline is what
-    allowed a test to re-implement the loop and assert against its own copy.
+    Precedence: trained segmentation weights (only when ``metadata.yaml`` reports
+    ``head_status: trained`` per Issue #608 P0), then detection weights, then any
+    non-segmentation XML in the directory.
     """
-    for name in (SEG_MODEL_XML, DET_MODEL_XML):
-        candidate = os.path.join(model_dir, name)
-        if os.path.isfile(candidate):
-            return candidate
+    seg_trained = is_seg_head_trained(model_dir)
+    seg_candidate = os.path.join(model_dir, SEG_MODEL_XML)
+    if os.path.isfile(seg_candidate):
+        if seg_trained:
+            return seg_candidate
+        logger.warning(
+            "Skipping %s in %s: metadata.yaml missing or head_status != trained (Issue #608 P0)",
+            SEG_MODEL_XML,
+            model_dir,
+        )
+
+    det_candidate = os.path.join(model_dir, DET_MODEL_XML)
+    if os.path.isfile(det_candidate):
+        return det_candidate
 
     if not os.path.isdir(model_dir):
         logger.info("Model directory %s does not exist. Ready for dynamic model mounting.", model_dir)
         return None
 
-    xml_files = sorted(f for f in os.listdir(model_dir) if f.endswith(".xml"))
+    xml_files = sorted(
+        f for f in os.listdir(model_dir)
+        if f.endswith(".xml") and (seg_trained or "seg" not in f.lower())
+    )
     if not xml_files:
         logger.info("No OpenVINO model XML found in %s. Ready for dynamic model mounting.", model_dir)
         return None
@@ -643,7 +699,7 @@ def load_ort_model() -> None:
     ``/info`` rather than the requested list, which cannot distinguish the two.
     """
     global compiled_model, resolution_mode, compiled_input_shape, ort_providers
-    global effective_precision, is_model_quantized
+    global effective_precision, is_model_quantized, loaded_model_file
 
     # Imported lazily: the OpenVINO path must not pay ORT's import cost or fail on a
     # host image that only carries the Intel runtime.
@@ -699,6 +755,7 @@ def load_ort_model() -> None:
     )
     try:
         session, providers = open_ort_session(model_path)
+        loaded_model_file = model_path
         if "CUDAExecutionProvider" not in providers:
             logger.warning(
                 "CUDAExecutionProvider is unavailable; ONNX Runtime is executing on %s",
@@ -774,7 +831,7 @@ def load_model():
     a reload must not leave the handler describing a model that is no longer loaded.
     """
     global compiled_model, resolution_mode, compiled_input_shape, ort_providers
-    global effective_precision, is_model_quantized
+    global effective_precision, is_model_quantized, loaded_model_file
 
     compiled_model = None
     compiled_input_shape = None
@@ -782,6 +839,7 @@ def load_model():
     ort_providers = []
     effective_precision = "fp32"
     is_model_quantized = False
+    loaded_model_file = ""
 
     if CV_BACKEND == "ort":
         load_ort_model()
@@ -792,7 +850,7 @@ def load_model():
 
 def load_openvino_model():
     """Attempt to load and compile OpenVINO model if model files exist."""
-    global compiled_model, resolution_mode, compiled_input_shape
+    global compiled_model, resolution_mode, compiled_input_shape, loaded_model_file
     if not OPENVINO_AVAILABLE or not core:
         return
 
@@ -823,6 +881,7 @@ def load_openvino_model():
                 reshape_exc,
             )
         compiled_model = core.compile_model(model=model, device_name="CPU")
+        loaded_model_file = model_xml
         try:
             compiled_input_shape = list(compiled_model.input(0).shape)
         except Exception as exc:
@@ -1824,6 +1883,7 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                 "openvino_available": OPENVINO_AVAILABLE,
                 "available_devices": devices,
                 "model_dir": MODEL_DIR,
+                "model_file": loaded_model_file or None,
                 "onnx_model": CV_ONNX_MODEL if CV_BACKEND == "ort" else None,
                 "model_loaded": compiled_model is not None,
                 "resolution_mode": resolution_mode,
@@ -2298,23 +2358,41 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                         scale_multiplier,
                     )
 
-                traffic_severity = "CLEAR"
-                if vehicles > 35:
+                # Issue #608 P0 Honesty Guard: zero detections must yield UNKNOWN,
+                # never fabricate CLEAR on blind/empty frames.
+                if vehicles == 0:
+                    traffic_severity = "UNKNOWN"
+                    traffic_conf = 0.0
+                elif vehicles > 35:
                     traffic_severity = "CONGESTED"
+                    traffic_conf = 0.88
                 elif vehicles > 20:
                     traffic_severity = "HEAVY"
+                    traffic_conf = 0.88
                 elif vehicles > 8:
                     traffic_severity = "MODERATE"
+                    traffic_conf = 0.88
+                else:
+                    traffic_severity = "CLEAR"
+                    traffic_conf = 0.88
 
-                flood_verdict, flood_conf = triangulate_flood_verdict(
-                    water_ratio=water_ratio,
-                    max_delta_sub=max_delta_sub,
-                    depth_estimated_cm=depth_estimated_cm,
-                    motorcycles_observed=vehicle_counts["motorcycle"],
-                    pool_area_px=pool_area_px,
-                    observations=motorcycle_observations,
-                    pool_top_y=pool_top_y,
-                )
+                # Issue #608 P0 Honesty Guard: without the segmentation proto output
+                # the engine has no water evidence at all. triangulate_flood_verdict()
+                # would return CLEAR/0.95 for water_ratio=0, publishing a fabricated
+                # "dry" reading from a detector that cannot see water. UNKNOWN is the
+                # honest verdict; a served seg head (trained) still reports CLEAR.
+                if proto_data is None:
+                    flood_verdict, flood_conf = "UNKNOWN", 0.0
+                else:
+                    flood_verdict, flood_conf = triangulate_flood_verdict(
+                        water_ratio=water_ratio,
+                        max_delta_sub=max_delta_sub,
+                        depth_estimated_cm=depth_estimated_cm,
+                        motorcycles_observed=vehicle_counts["motorcycle"],
+                        pool_area_px=pool_area_px,
+                        observations=motorcycle_observations,
+                        pool_top_y=pool_top_y,
+                    )
 
                 # Physical hazard layer (§2.1-§2.5). Depth is measured only when a
                 # reference object is in the frame; otherwise it stays None and the
@@ -2392,7 +2470,11 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                     "traffic_severity": traffic_severity,
                     "flood_severity": flood_verdict,
                     "water_ratio": round(water_ratio, 4),
-                    "depth_estimated_cm": round(depth_estimated_cm, 1),
+                    # A detection-only model cannot measure depth: publish null rather
+                    # than the initialized 0.0, which means "dry, verified" (AC13).
+                    "depth_estimated_cm": (
+                        None if proto_data is None else round(depth_estimated_cm, 1)
+                    ),
                     # §5.1 additive hazard contract. An unmeasured depth is null,
                     # never 0.0: 0 means "dry, verified" (AC13).
                     "flood_depth_cm": (
@@ -2404,7 +2486,7 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                     "flood_hazard_basis": published_assessment.basis,
                     "flood_depth_confidence": published_assessment.depth_confidence,
                     "calibration_ref": published_assessment.calibration_ref,
-                    "confidence": round(float(flood_conf if flood_verdict != "CLEAR" else 0.88), 2),
+                    "confidence": round(float(flood_conf if flood_verdict != "CLEAR" else traffic_conf), 2),
                     "latency_ms": round(latency, 2),
                     "model": model_tag,
                     "input_resolution": [actual_w, actual_h],

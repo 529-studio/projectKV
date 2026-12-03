@@ -196,7 +196,7 @@ the expected geometry.
 
 1. **Remove the per-request header first.** Delete `X-Target-Resolution` from the serving
    loop. The next request falls back to `CV_INPUT_RESOLUTION` if it is set, otherwise to
-   416 px or the model shape, with no restart.
+   640 px or the model shape, with no restart.
 2. **Revert the environment override if it was used.** Set `CV_INPUT_RESOLUTION=416` or
    delete the variable, then recreate the container with `--force-recreate`. Verify with
    `docker compose exec warded-cv-engine printenv CV_INPUT_RESOLUTION`.

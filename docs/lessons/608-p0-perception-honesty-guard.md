@@ -1,0 +1,17 @@
+# Lesson #608 (P0): Perception Honesty Guard — Untrained Seg Gate, Zero-Detection UNKNOWN, and Feature-Flagged Retraction
+
+## Context
+Issue #608 identified three immediate safety/honesty hazards in the live CV pipeline before full P1–P5 slimming:
+1. `select_model_xml()` and `resolve_onnx_model_path()` preferred `yolov8n_seg.xml` / `yolov8n_seg*.onnx` unconditionally, even when the segmentation head was `reinitialised_untrained`.
+2. `_process_predict()` defaulted `traffic_severity = "CLEAR"` with `confidence = 0.88` whenever `vehicles == 0`, turning blind/night/empty-detection frames into false `CLEAR` verdicts.
+3. Unvalidated monocular flood depth, hazard level, and short-horizon congestion forecast surfaces were exposed in Go and Web without feature-flag isolation.
+
+## What Changed (Phase P0)
+1. **Segmentation Head Metadata Guard (`services/cv-engine/server.py`)**: Added `is_seg_head_trained(model_dir)` requiring `metadata.yaml` with `head_status: trained` before `yolov8n_seg.xml` or `yolov8n_seg*.onnx` can be loaded; otherwise falls back to detection weights. The guard also covers an explicit `CV_ONNX_MODEL` pointing at a seg artifact, and `/info` now reports the resolved `model_file` so the choice is verifiable without reading logs.
+2. **Zero-Detection `UNKNOWN` Guard (`services/cv-engine/server.py` + `internal/cvclient/cvengine.go`)**: `vehicles == 0` returns `traffic_severity = "UNKNOWN"` and `confidence = 0.0`. The Go analyzer skips the PCU calculator when there are no detections; previously the calculator's zero-count `CLEAR` overwrote the engine verdict, so the guard was invisible end-to-end and zero-detection frames were recorded as real `CLEAR` observations.
+3. **No Seg Head = `UNKNOWN` Flood (`server.py`)**: Without the segmentation proto output the engine has no water evidence, so `flood_severity` is `UNKNOWN` and `depth_estimated_cm` is `null`; previously `triangulate_flood_verdict()` returned `CLEAR/0.95` on `water_ratio=0`, fabricating a dry reading.
+4. **640px Code Default + 416px Staging Safety Override**: `DEFAULT_INPUT_RESOLUTION = 640` in `server.py` (keeping `HEADER_INPUT_RESOLUTIONS = (320, 416)` for anti-DoS load-shedding), while `docker-compose.stg.yml` sets `CV_INPUT_RESOLUTION=${CV_INPUT_RESOLUTION:-416}`. The deployed 320x320 static IR still executes at its baked shape; a static model ignores both the env override and the header.
+5. **Disabled-by-Default Feature Flags**:
+   - Go (`services/go-server`): `ENABLE_FORECAST=false` skips `initForecastHandler` and `/api/v1/cameras/:id/forecast` registration; `ENABLE_UNVALIDATED_FLOOD_FIELDS=false` strips CV-originated `FloodDepthCm`, `FloodHazardLevel`, and calibration metadata in one helper shared by the live fan-out, the boot-time preseed, and the store adapter that feeds corridor/traffic-status. Stripping only new verdicts would re-expose the last SQLite row after every restart.
+   - Web (`apps/web`): `FEATURE_FLAGS.ENABLE_FORECAST` and `FEATURE_FLAGS.ENABLE_FLOOD_DEPTH_HAZARD` default to `false`. `normalizeVerdict()` strips the hazard block at the single data-normalization point, which hides the modal badge, map tooltip, cluster level, pinned dock and mobile list together. `NEXT_PUBLIC_*` values are inlined at build time, so `apps/web/Dockerfile` accepts them as build args.
+6. **Traffic Gate Honesty (`tools/eval/benchmark.py`)**: the macro F1 averages only classes with support, so a run missing HEAVY/CONGESTED reports the gate as `INCOMPLETE` (and `--strict` fails) instead of `PASS`.

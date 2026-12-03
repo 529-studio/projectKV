@@ -623,7 +623,14 @@ func (a *CVEngineAnalyzer) Analyze(ctx context.Context, cam hotset.Camera) (hots
 	var saturationIndex float64
 	var directions []hotset.DirectionalVerdict
 
-	if len(resp.Regions) > 0 && a.calculator != nil {
+	// Issue #608 P0 honesty guard: a frame with no detections is the absence of a
+	// measurement, not free-flowing traffic. The PCU calculator maps zero counts to
+	// CLEAR by construction, so letting it run here would overwrite the engine's
+	// explicit UNKNOWN and persist a fabricated CLEAR into the verdict store,
+	// history and SSE feed. Skip the calculator entirely and keep the engine verdict.
+	hasDetections := resp.VehiclesDetected > 0 || resp.VehicleCounts.Total() > 0
+
+	if hasDetections && len(resp.Regions) > 0 && a.calculator != nil {
 		dirInputs := make([]DirectionalInput, len(resp.Regions))
 		for i, r := range resp.Regions {
 			share := r.CapacityShare
@@ -650,7 +657,7 @@ func (a *CVEngineAnalyzer) Analyze(ctx context.Context, cam hotset.Camera) (hots
 		saturationIndex = dirOut.WorstSI
 		pcuTotal = dirOut.TotalPCU
 		directions = dirOut.Directions
-	} else if a.calculator != nil {
+	} else if hasDetections && a.calculator != nil {
 		if cam.BaseCapacity > 0 && a.calculator.GetBaseCapacity(cam.ID) == a.calculator.CapacityFloor() {
 			a.calculator.SetBaseCapacity(cam.ID, cam.BaseCapacity)
 		}

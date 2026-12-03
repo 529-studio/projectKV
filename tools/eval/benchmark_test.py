@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 # Add tools/eval to sys.path
 EVAL_DIR = Path(__file__).resolve().parent
@@ -108,6 +109,21 @@ class TestMetricsComputation(unittest.TestCase):
         macro, weighted = benchmark.compute_summary_f1(metrics)
         expected_macro = (1.0 + (2 * 0.5 * 1.0 / 1.5)) / 2.0
         self.assertAlmostEqual(macro, expected_macro, places=4)
+
+    def test_missing_traffic_support_flags_unsupported_classes(self):
+        # The macro average is computed over supported classes only, so a dataset
+        # without HEAVY/CONGESTED must not be allowed to report the traffic gate as
+        # PASS (Issue #608 P0 baseline).
+        res = SimpleNamespace(
+            traffic_classes=["CLEAR", "MODERATE", "HEAVY", "CONGESTED"],
+            traffic_metrics={
+                "CLEAR": benchmark.ClassMetric("CLEAR", support=5),
+                "MODERATE": benchmark.ClassMetric("MODERATE", support=4),
+                "HEAVY": benchmark.ClassMetric("HEAVY", support=0),
+                "CONGESTED": benchmark.ClassMetric("CONGESTED", support=0),
+            },
+        )
+        self.assertEqual(benchmark.missing_traffic_support(res), ["HEAVY", "CONGESTED"])
 
 
 class TestFloodSafetyGate(unittest.TestCase):

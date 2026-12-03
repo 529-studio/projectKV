@@ -12,6 +12,7 @@ import { useGeolocation } from '../hooks/useGeolocation';
 import { FLOOD_I18N } from '../utils/floodUtils';
 import { buildNearMeResults, isWithinBounds, FLY_TO_ZOOM } from '../utils/geoDistance';
 import {
+  FEATURE_FLAGS,
   MAP_CONFIG,
   MOBILE_SEARCH_I18N,
   NEAR_ME_I18N,
@@ -397,7 +398,7 @@ export default function Home() {
           name: String(p.name || ''),
           severity: String(p.severity || 'CLEAR'),
           flood_severity: p.flood_severity ? String(p.flood_severity) : undefined,
-          flood_depth_cm: typeof p.flood_depth_cm === 'number' ? p.flood_depth_cm : undefined,
+          flood_depth_cm: FEATURE_FLAGS.ENABLE_FLOOD_DEPTH_HAZARD && typeof p.flood_depth_cm === 'number' ? p.flood_depth_cm : undefined,
           stale: Boolean(p.stale),
           coordinates: coords,
         };

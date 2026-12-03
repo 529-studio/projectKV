@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import type { CorridorRouteResponse, CorridorCameraPointProperties } from '../types/corridor.ts';
+import { FEATURE_FLAGS } from '../config/constants';
 
 interface CorridorRouteLayerProps {
   map: L.Map | null;
@@ -139,7 +140,7 @@ export default function CorridorRouteLayer({
         const props = feature.properties as CorridorCameraPointProperties;
         const camId = props.camera_id;
         const markerColor = props['marker-color'] || '#3b82f6';
-        const floodDepth = props.flood_depth_cm;
+        const floodDepth = FEATURE_FLAGS.ENABLE_FLOOD_DEPTH_HAZARD ? props.flood_depth_cm : undefined;
 
         // Interactive checkpoint circle marker
         const marker = L.circleMarker([lat, lon], {

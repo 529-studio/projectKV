@@ -2,6 +2,29 @@
 // CAMERA VIEW - SYSTEM-WIDE FRONTEND CONSTANTS
 // =======================================================
 
+// Issue #608 P0 Honesty Guard: unvalidated forecast and monocular depth/hazard
+// surfaces are gated off by default until P4 validation passes.
+//
+// The readers stay functions instead of module-level booleans so a test and a
+// runtime check see the same flag, and so `node --test` can exercise both modes
+// without re-importing this module. Next.js still inlines `NEXT_PUBLIC_*` at build.
+export function forecastEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_ENABLE_FORECAST === 'true';
+}
+
+export function floodDepthHazardEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_ENABLE_FLOOD_DEPTH_HAZARD === 'true';
+}
+
+export const FEATURE_FLAGS = Object.freeze({
+  get ENABLE_FORECAST(): boolean {
+    return forecastEnabled();
+  },
+  get ENABLE_FLOOD_DEPTH_HAZARD(): boolean {
+    return floodDepthHazardEnabled();
+  },
+});
+
 export const CAMERA_ZONES = Object.freeze({
   BA_RIA_VUNG_TAU: 'Bà Rịa - Vũng Tàu',
   BINH_DUONG: 'Bình Dương',
