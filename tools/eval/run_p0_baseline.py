@@ -125,7 +125,7 @@ def download_dataset_from_r2(r2_prefix: str, target_dir: Path, dry_run: bool) ->
     """Download labeled dataset frames from R2 via rclone."""
     _, bucket, _, _ = require_r2_config()
     cmd_setup = [sys.executable, str(REPO_ROOT / "tools/storage/setup_rclone.py")]
-    cmd_copy = ["rclone", "copy", f"r2:{bucket}/{r2_prefix.lstrip('/')}", str(target_dir)]
+    cmd_copy = ["rclone", "copy", f"R2:{bucket}/{r2_prefix.lstrip('/')}", str(target_dir)]
     print(f"[R2] Setup: {' '.join(cmd_setup)}")
     print(f"[R2] Copy:  {' '.join(cmd_copy)}")
     if dry_run:
@@ -218,7 +218,7 @@ def upload_artifacts_to_r2(
     if not dry_run:
         subprocess.run(cmd_setup, cwd=str(REPO_ROOT), check=True)
 
-    dest = f"r2:{bucket}/{r2_dest_prefix.strip('/')}/"
+    dest = f"R2:{bucket}/{r2_dest_prefix.strip('/')}/"
     for f in files:
         if not dry_run and not f.is_file():
             raise FileNotFoundError(f"Artifact not found for upload: {f}")
