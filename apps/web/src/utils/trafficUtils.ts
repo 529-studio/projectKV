@@ -1,3 +1,5 @@
+import { floodDepthHazardEnabled } from '../config/constants.ts';
+
 export interface TrafficVerdict {
   camera_id: string;
   severity: string;
@@ -68,17 +70,22 @@ export function normalizeVerdict(raw: any, ttlMs: number = DEFAULT_VERDICT_TTL_M
   // fallback; only `undefined` defers to the camelCase spelling (AC13).
   const pick = <T,>(snake: T | undefined, camel: T | undefined): T | undefined =>
     snake !== undefined ? snake : camel;
+  // Issue #608 P0: when the unvalidated depth/hazard surface is disabled, strip the
+  // fields at the single normalization point so every consumer (modal, map tooltip,
+  // cluster level, pinned dock, mobile list) hides them instead of each component
+  // re-implementing the flag.
+  const hazardEnabled = floodDepthHazardEnabled();
   return {
     ...raw,
     camera_id: raw.camera_id || raw.cameraId,
     flood_severity: raw.flood_severity || raw.floodSeverity,
     observed_at: raw.observed_at || raw.timestamp,
     stale: isStale,
-    flood_depth_cm: pick(raw.flood_depth_cm, raw.floodDepthCm),
-    flood_hazard_level: pick(raw.flood_hazard_level, raw.floodHazardLevel),
-    flood_hazard_basis: pick(raw.flood_hazard_basis, raw.floodHazardBasis),
-    flood_depth_confidence: pick(raw.flood_depth_confidence, raw.floodDepthConfidence),
-    flood_calibration_ref: pick(raw.flood_calibration_ref, raw.floodCalibrationRef),
+    flood_depth_cm: hazardEnabled ? pick(raw.flood_depth_cm, raw.floodDepthCm) : null,
+    flood_hazard_level: hazardEnabled ? pick(raw.flood_hazard_level, raw.floodHazardLevel) : null,
+    flood_hazard_basis: hazardEnabled ? pick(raw.flood_hazard_basis, raw.floodHazardBasis) : undefined,
+    flood_depth_confidence: hazardEnabled ? pick(raw.flood_depth_confidence, raw.floodDepthConfidence) : undefined,
+    flood_calibration_ref: hazardEnabled ? pick(raw.flood_calibration_ref, raw.floodCalibrationRef) : undefined,
   };
 }
 

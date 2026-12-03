@@ -111,6 +111,34 @@ func TestCVEngineAnalyzer_Analyze_PCUCalculation(t *testing.T) {
 	}
 }
 
+// Issue #608 P0: the engine reports zero detections as UNKNOWN/0.0. The PCU
+// calculator must not remap that to CLEAR, or a blind frame is published as
+// free-flowing traffic and recorded in verdict history as a real observation.
+func TestCVEngineAnalyzer_Analyze_ZeroDetectionsKeepsUnknown(t *testing.T) {
+	predictBody := `{"traffic_severity":"UNKNOWN","confidence":0.0,"vehicles_detected":0,"vehicle_counts":{"motorcycle":0,"car":0,"bus":0,"truck":0,"container":0}}`
+	srv, analyzer := makeCVEngineTestServer(t, http.StatusOK, http.StatusOK, predictBody)
+	analyzer.calculator = NewPCUCalculator(PCUConfig{})
+
+	cam := hotset.Camera{
+		ID:          "cam-zero-det",
+		SnapshotURL: srv.URL + "/snapshot/cam-zero-det.jpg",
+	}
+
+	v, err := analyzer.Analyze(context.Background(), cam)
+	if err != nil {
+		t.Fatalf("expected no error, got: %v", err)
+	}
+	if v.Severity != hotset.SeverityUnknown {
+		t.Errorf("expected severity UNKNOWN for zero detections, got %q", v.Severity)
+	}
+	if v.Confidence != 0.0 {
+		t.Errorf("expected confidence 0.0 for zero detections, got %f", v.Confidence)
+	}
+	if v.PCUTotal != 0 || v.SaturationIndex != 0 {
+		t.Errorf("expected no PCU series for zero detections, got pcu=%f si=%f", v.PCUTotal, v.SaturationIndex)
+	}
+}
+
 func TestCVEngineAnalyzer_Analyze_StandbyRejected(t *testing.T) {
 	predictBody := `{"source":"standby_dummy","confidence":0.0,"mode":"standby_ready"}`
 	srv, analyzer := makeCVEngineTestServer(t, http.StatusOK, http.StatusServiceUnavailable, predictBody)

@@ -123,7 +123,7 @@ func main() {
 		}
 		corridorOpts = append(corridorOpts, corridor.WithTidePredictor(&corridorTidePredictorAdapter{}))
 		corridorService = corridor.NewService(
-			camCatalog, &verdictStoreAdapter{repo: verdictRepo}, cfg.AppEnv, time.Duration(cfg.VerdictStaleTTLSeconds)*time.Second,
+			camCatalog, &verdictStoreAdapter{repo: verdictRepo, disableUnvalidatedFloodFields: !cfg.EnableUnvalidatedFloodFields}, cfg.AppEnv, time.Duration(cfg.VerdictStaleTTLSeconds)*time.Second,
 			corridorOpts...,
 		)
 	}
@@ -221,7 +221,7 @@ func main() {
 
 	hexAggregator, floodHexAggregator := initHexAggregators(cfg, camCatalog, liveHub)
 	startFloodHexReaper(appCtx, floodHexAggregator)
-	preseedHotsetFromStore(verdictRepo, hotsetStore, hexAggregator, floodHexAggregator, time.Duration(cfg.VerdictStaleTTLSeconds)*time.Second)
+	preseedHotsetFromStore(verdictRepo, hotsetStore, hexAggregator, floodHexAggregator, time.Duration(cfg.VerdictStaleTTLSeconds)*time.Second, !cfg.EnableUnvalidatedFloodFields)
 
 	// 8. Decoupled Multimodal Flood Pipeline & Storage/Archiver
 	floodHandler := initFloodPipeline(appCtx, cfg, camCatalog, weatherService, floodChokepoints, verdictRepo, floodHistoryRepo, floodHexAggregator, liveHub, dispatchFloodAlert)

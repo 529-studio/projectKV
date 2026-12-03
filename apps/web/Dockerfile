@@ -9,6 +9,13 @@ WORKDIR /app/web
 COPY apps/web/package*.json ./
 RUN npm ci
 
+# Issue #608 P0 flags. Next.js inlines NEXT_PUBLIC_* during `npm run build`, so a
+# runtime environment variable would have no effect: they must be build args.
+ARG NEXT_PUBLIC_ENABLE_FORECAST=false
+ARG NEXT_PUBLIC_ENABLE_FLOOD_DEPTH_HAZARD=false
+ENV NEXT_PUBLIC_ENABLE_FORECAST=$NEXT_PUBLIC_ENABLE_FORECAST
+ENV NEXT_PUBLIC_ENABLE_FLOOD_DEPTH_HAZARD=$NEXT_PUBLIC_ENABLE_FLOOD_DEPTH_HAZARD
+
 # Copy web source and build static export assets
 COPY apps/web ./
 RUN npm run build

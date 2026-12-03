@@ -1651,6 +1651,28 @@ class TestIssue608P0HonestyGuard(unittest.TestCase):
                 fh.write("head_status: trained\n")
             self.assertEqual(server.select_model_xml(tmp), seg)
 
+    def test_explicit_seg_onnx_rejected_without_trained_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            seg = os.path.join(tmp, "yolov8n_seg.onnx")
+            det = os.path.join(tmp, "yolov8n.onnx")
+            open(seg, "wb").write(b"seg")
+            open(det, "wb").write(b"det")
+            resolved, _, _ = server.resolve_onnx_model_path(
+                explicit_path=seg, precision="fp32", model_dir=tmp
+            )
+            self.assertEqual(resolved, det)
+
+    def test_explicit_seg_onnx_honored_when_head_status_trained(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            seg = os.path.join(tmp, "yolov8n_seg.onnx")
+            open(seg, "wb").write(b"seg")
+            with open(os.path.join(tmp, "metadata.yaml"), "w", encoding="utf-8") as fh:
+                fh.write("head_status: trained\n")
+            resolved, _, _ = server.resolve_onnx_model_path(
+                explicit_path=seg, precision="fp32", model_dir=tmp
+            )
+            self.assertEqual(resolved, seg)
+
     def test_zero_detections_returns_unknown_never_clear(self):
         class ZeroDetModel:
             def input(self, _idx):
@@ -1692,6 +1714,10 @@ class TestIssue608P0HonestyGuard(unittest.TestCase):
                 self.assertEqual(payload["traffic_severity"], "UNKNOWN")
                 self.assertEqual(payload["confidence"], 0.0)
                 self.assertEqual(payload["input_resolution"], [640, 640])
+                # A detection-only graph has no water proto; the engine must not
+                # publish the triangulator's fabricated CLEAR/0.95 dry reading.
+                self.assertEqual(payload["flood_severity"], "UNKNOWN")
+                self.assertIsNone(payload["depth_estimated_cm"])
         finally:
             httpd.shutdown()
             httpd.server_close()

@@ -310,7 +310,8 @@ tensors (`--allow-untrained-head` stays `UNVERIFIED`). Evidence:
 | `HARVESTER_SCHEDULE_HOURS` | `7,12,17` | Daily peak harvest schedule in ICT (UTC+7, e.g. `07:30,12:00,17:30`) |
 | `HARVESTER_RAIN_COOLDOWN_MINUTES` | `60` | Sliding window cooldown for rain watcher triggers (in minutes) |
 | `HARVESTER_CONCURRENCY` | `15` | Worker pool concurrency for frame ingestion & R2 streaming |
-| `HARVESTER_CATCHUP_MINUTES` | `120` | Boot-time catch-up window: slots missed by a late start or restart fire once at startup (0 disables) |
+| `HARVESTER_CATCHUP_MINUTES` | `120` | Boot-time catch-up for missed slots (0 disables) |
+| `ENABLE_FORECAST` / `ENABLE_UNVALIDATED_FLOOD_FIELDS` | `false` | Issue #608 P0 retractions (forecast API; CV depth/hazard) |
 | `BACKUP_BUCKET_NAME` | `homelab-backup` | R2 backup bucket (prefix `warded/`) |
 | `BACKUP_KEEP_DAYS` | `7` | Retention days (`rclone delete`) |
 | `BACKUP_CPU_LIMIT` / `BACKUP_MEMORY_LIMIT` | `0.10` / `128M` | Backup sidecar cgroup limits |
@@ -321,7 +322,7 @@ tensors (`--allow-untrained-head` stays `UNVERIFIED`). Evidence:
 |---|---|---|
 | **Host** | `desk-srv-04` | CV inference node; `desk-srv-01` keeps only a gated fallback |
 | **Model Runtime** | ONNX Runtime 1.19.2 `CPUExecutionProvider` | `yolov8n.onnx` mounted read-only at `/app/models` |
-| **Input Resolution** | 320 default (`CV_INPUT_RESOLUTION` 320/416/640) | Restart-scoped override; per-request `X-Target-Resolution` (320/416) |
+| **Input Resolution** | 640 code default (320/416/640) | Deployed static IR runs at its baked 320 |
 | **Resource Caps** | `docker-compose.cv.yml` | Staging fallback: 1 vCPU / 512 MB |
 | **API Endpoints** | `POST /predict`, `GET /healthz`, `GET /health`, `GET /info` | JPEG prediction; `/healthz` returns 200; `/info` reports compiled geometry |
 

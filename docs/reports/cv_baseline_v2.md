@@ -9,8 +9,10 @@
 | Gate Metric | Target | Actual Value | Verdict |
 |---|---|---|---|
 | **Flood False-Negative Rate (FNR)** | ≤ 5.0% | **0.0%** (0/0 missed) | **INCOMPLETE** (0 flood frames evaluated; passive accumulation window active) |
-| Traffic Macro F1 | ≥ 0.70 | **0.798** | **[PASS]** |
+| Traffic Macro F1 | ≥ 0.70 | **0.798** | **[INCOMPLETE]** (0 support: HEAVY, CONGESTED; macro covers 2 of 4 classes) |
 | Flood Macro F1 | ≥ 0.80 | **0.115** | **[FAIL]** (Below 0.80 Target) |
+
+> **Traffic gate note**: `compute_summary_f1` averages only classes with support. HEAVY and CONGESTED have 0 labeled frames in this run, so the 0.798 macro is a two-class figure and cannot satisfy the four-class gate (the missing classes would contribute 0.0 F1). Treat the traffic gate as **INCOMPLETE** until the composition targets in §2 are met.
 
 > **Safety Gate Rule (ADR-004 §D6)**: A flood false-negative (failing to detect standing water or deep floods) directs drivers into hazardous corridors. Until the flood FNR is rigorously ≤ 5.0% across ≥60 rain/flood frames, route verdicts cannot show an unrestricted 'clear' state.
 

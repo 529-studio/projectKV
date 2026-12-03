@@ -121,16 +121,28 @@ def resolve_onnx_model_path(
     # 1. Explicit path given
     if explicit_path and explicit_path.strip():
         cand = explicit_path.strip()
-        if "int8" in os.path.basename(cand).lower() or "quant" in os.path.basename(cand).lower():
-            return cand, "int8", True
-        if req_precision in ("int8", "auto"):
-            stem, ext = os.path.splitext(cand)
-            int8_peer = f"{stem}_int8{ext}"
-            if os.path.isfile(int8_peer):
-                return int8_peer, "int8", True
-        if os.path.isfile(cand):
-            return cand, ("fp16" if req_precision == "fp16" else "fp32"), False
-        return cand, ("int8" if req_precision == "int8" else "fp32"), (req_precision == "int8")
+        # Issue #608 P0: an explicit CV_ONNX_MODEL must not bypass the untrained-head
+        # guard. If the operator points at a seg artifact whose metadata does not
+        # report head_status: trained, ignore it and fall through to the search dirs.
+        if "seg" in os.path.basename(cand).lower() and not is_seg_head_trained(
+            os.path.dirname(cand) or "."
+        ):
+            logger.warning(
+                "Ignoring CV_ONNX_MODEL=%s: metadata.yaml missing or head_status != trained "
+                "(Issue #608 P0); falling back to trained detection weights",
+                cand,
+            )
+        else:
+            if "int8" in os.path.basename(cand).lower() or "quant" in os.path.basename(cand).lower():
+                return cand, "int8", True
+            if req_precision in ("int8", "auto"):
+                stem, ext = os.path.splitext(cand)
+                int8_peer = f"{stem}_int8{ext}"
+                if os.path.isfile(int8_peer):
+                    return int8_peer, "int8", True
+            if os.path.isfile(cand):
+                return cand, ("fp16" if req_precision == "fp16" else "fp32"), False
+            return cand, ("int8" if req_precision == "int8" else "fp32"), (req_precision == "int8")
 
     # 2. Search in search_dirs
     search_dirs = [base_dir, "models", "data/models"]
@@ -172,6 +184,9 @@ compiled_input_shape = None
 ort_providers: List[str] = []
 effective_precision: str = "fp32"
 is_model_quantized: bool = False
+# Absolute path of the artifact actually loaded, reported by /info so an operator can
+# verify the segmentation guard without reading container logs (Issue #608 P0).
+loaded_model_file: str = ""
 
 try:
     import openvino as ov
@@ -219,7 +234,7 @@ def resolve_input_resolution(
       1. ``X-Target-Resolution`` request header (per-request load shedding, 320/416).
       2. ``CV_INPUT_RESOLUTION`` environment override (operator degradation, 320/416/640).
       3. The loaded OpenVINO model's static NCHW input shape.
-      4. ``DEFAULT_INPUT_RESOLUTION`` (416 px).
+      4. ``DEFAULT_INPUT_RESOLUTION`` (640 px).
 
     Each source has its own whitelist: the request header cannot select 640 px, while
     the environment override can. An out-of-contract header or environment value is
@@ -684,7 +699,7 @@ def load_ort_model() -> None:
     ``/info`` rather than the requested list, which cannot distinguish the two.
     """
     global compiled_model, resolution_mode, compiled_input_shape, ort_providers
-    global effective_precision, is_model_quantized
+    global effective_precision, is_model_quantized, loaded_model_file
 
     # Imported lazily: the OpenVINO path must not pay ORT's import cost or fail on a
     # host image that only carries the Intel runtime.
@@ -740,6 +755,7 @@ def load_ort_model() -> None:
     )
     try:
         session, providers = open_ort_session(model_path)
+        loaded_model_file = model_path
         if "CUDAExecutionProvider" not in providers:
             logger.warning(
                 "CUDAExecutionProvider is unavailable; ONNX Runtime is executing on %s",
@@ -815,7 +831,7 @@ def load_model():
     a reload must not leave the handler describing a model that is no longer loaded.
     """
     global compiled_model, resolution_mode, compiled_input_shape, ort_providers
-    global effective_precision, is_model_quantized
+    global effective_precision, is_model_quantized, loaded_model_file
 
     compiled_model = None
     compiled_input_shape = None
@@ -823,6 +839,7 @@ def load_model():
     ort_providers = []
     effective_precision = "fp32"
     is_model_quantized = False
+    loaded_model_file = ""
 
     if CV_BACKEND == "ort":
         load_ort_model()
@@ -833,7 +850,7 @@ def load_model():
 
 def load_openvino_model():
     """Attempt to load and compile OpenVINO model if model files exist."""
-    global compiled_model, resolution_mode, compiled_input_shape
+    global compiled_model, resolution_mode, compiled_input_shape, loaded_model_file
     if not OPENVINO_AVAILABLE or not core:
         return
 
@@ -864,6 +881,7 @@ def load_openvino_model():
                 reshape_exc,
             )
         compiled_model = core.compile_model(model=model, device_name="CPU")
+        loaded_model_file = model_xml
         try:
             compiled_input_shape = list(compiled_model.input(0).shape)
         except Exception as exc:
@@ -1865,6 +1883,7 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                 "openvino_available": OPENVINO_AVAILABLE,
                 "available_devices": devices,
                 "model_dir": MODEL_DIR,
+                "model_file": loaded_model_file or None,
                 "onnx_model": CV_ONNX_MODEL if CV_BACKEND == "ort" else None,
                 "model_loaded": compiled_model is not None,
                 "resolution_mode": resolution_mode,
@@ -2357,15 +2376,23 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                     traffic_severity = "CLEAR"
                     traffic_conf = 0.88
 
-                flood_verdict, flood_conf = triangulate_flood_verdict(
-                    water_ratio=water_ratio,
-                    max_delta_sub=max_delta_sub,
-                    depth_estimated_cm=depth_estimated_cm,
-                    motorcycles_observed=vehicle_counts["motorcycle"],
-                    pool_area_px=pool_area_px,
-                    observations=motorcycle_observations,
-                    pool_top_y=pool_top_y,
-                )
+                # Issue #608 P0 Honesty Guard: without the segmentation proto output
+                # the engine has no water evidence at all. triangulate_flood_verdict()
+                # would return CLEAR/0.95 for water_ratio=0, publishing a fabricated
+                # "dry" reading from a detector that cannot see water. UNKNOWN is the
+                # honest verdict; a served seg head (trained) still reports CLEAR.
+                if proto_data is None:
+                    flood_verdict, flood_conf = "UNKNOWN", 0.0
+                else:
+                    flood_verdict, flood_conf = triangulate_flood_verdict(
+                        water_ratio=water_ratio,
+                        max_delta_sub=max_delta_sub,
+                        depth_estimated_cm=depth_estimated_cm,
+                        motorcycles_observed=vehicle_counts["motorcycle"],
+                        pool_area_px=pool_area_px,
+                        observations=motorcycle_observations,
+                        pool_top_y=pool_top_y,
+                    )
 
                 # Physical hazard layer (§2.1-§2.5). Depth is measured only when a
                 # reference object is in the frame; otherwise it stays None and the
@@ -2443,7 +2470,11 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                     "traffic_severity": traffic_severity,
                     "flood_severity": flood_verdict,
                     "water_ratio": round(water_ratio, 4),
-                    "depth_estimated_cm": round(depth_estimated_cm, 1),
+                    # A detection-only model cannot measure depth: publish null rather
+                    # than the initialized 0.0, which means "dry, verified" (AC13).
+                    "depth_estimated_cm": (
+                        None if proto_data is None else round(depth_estimated_cm, 1)
+                    ),
                     # §5.1 additive hazard contract. An unmeasured depth is null,
                     # never 0.0: 0 means "dry, verified" (AC13).
                     "flood_depth_cm": (

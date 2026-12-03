@@ -33,6 +33,21 @@ type HazardLeaf = {
   readonly en: string | ((arg: string | number) => string);
 };
 
+function withHazardFlag<T>(enabled: boolean, fn: () => T): T {
+  const key = 'NEXT_PUBLIC_ENABLE_FLOOD_DEPTH_HAZARD';
+  const previous = process.env[key];
+  process.env[key] = enabled ? 'true' : 'false';
+  try {
+    return fn();
+  } finally {
+    if (previous === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = previous;
+    }
+  }
+}
+
 function renderLeaf(name: string, leaf: HazardLeaf, lang: 'vi' | 'en'): string {
   const value = leaf[lang];
   if (typeof value === 'string') return value;
@@ -368,51 +383,76 @@ describe('HAZARD_I18N — bilingual, monochrome, honest (AC15, AC16)', () => {
 
 describe('normalizeVerdict — camelCase aliases for the hazard fields (§6.1)', () => {
   test('maps camelCase payload keys onto the snake_case contract', () => {
-    const normalized = normalizeVerdict({
-      camera_id: 'cam_dbp_01',
-      severity: 'CLEAR',
-      confidence: 0.8,
-      timestamp: '2026-11-14T09:12:30Z',
-      floodDepthCm: 14.5,
-      floodHazardLevel: 2,
-      floodHazardBasis: 'DEPTH_MEASURED',
-      floodDepthConfidence: 'MEASURED',
-      floodCalibrationRef: 'CURB_15CM',
-    }) as unknown as Record<string, unknown>;
+    withHazardFlag(true, () => {
+      const normalized = normalizeVerdict({
+        camera_id: 'cam_dbp_01',
+        severity: 'CLEAR',
+        confidence: 0.8,
+        timestamp: '2026-11-14T09:12:30Z',
+        floodDepthCm: 14.5,
+        floodHazardLevel: 2,
+        floodHazardBasis: 'DEPTH_MEASURED',
+        floodDepthConfidence: 'MEASURED',
+        floodCalibrationRef: 'CURB_15CM',
+      }) as unknown as Record<string, unknown>;
 
-    assert.equal(normalized.flood_depth_cm, 14.5);
-    assert.equal(normalized.flood_hazard_level, 2);
-    assert.equal(normalized.flood_hazard_basis, 'DEPTH_MEASURED');
-    assert.equal(normalized.flood_depth_confidence, 'MEASURED');
-    assert.equal(normalized.flood_calibration_ref, 'CURB_15CM');
+      assert.equal(normalized.flood_depth_cm, 14.5);
+      assert.equal(normalized.flood_hazard_level, 2);
+      assert.equal(normalized.flood_hazard_basis, 'DEPTH_MEASURED');
+      assert.equal(normalized.flood_depth_confidence, 'MEASURED');
+      assert.equal(normalized.flood_calibration_ref, 'CURB_15CM');
+    });
+  });
+
+  test('strips the hazard block when the P0 flag is off', () => {
+    withHazardFlag(false, () => {
+      const normalized = normalizeVerdict({
+        camera_id: 'cam_dbp_01',
+        severity: 'CLEAR',
+        confidence: 0.8,
+        timestamp: '2026-11-14T09:12:30Z',
+        flood_depth_cm: 14.5,
+        flood_hazard_level: 2,
+        flood_hazard_basis: 'DEPTH_MEASURED',
+      });
+
+      assert.equal(normalized.flood_depth_cm, null);
+      assert.equal(normalized.flood_hazard_level, null);
+      assert.equal(normalized.flood_hazard_basis, undefined);
+      assert.equal(resolveHazard(normalized), null);
+    });
   });
 
   test('leaves the snake_case payload untouched', () => {
-    const normalized = normalizeVerdict({
-      camera_id: 'cam_dbp_01',
-      severity: 'CLEAR',
-      confidence: 0.8,
-      timestamp: '2026-11-14T09:12:30Z',
-      flood_depth_cm: 14.5,
-      flood_hazard_level: 2,
-    });
+    withHazardFlag(true, () => {
+      const normalized = normalizeVerdict({
+        camera_id: 'cam_dbp_01',
+        severity: 'CLEAR',
+        confidence: 0.8,
+        timestamp: '2026-11-14T09:12:30Z',
+        flood_depth_cm: 14.5,
+        flood_hazard_level: 2,
+      });
 
-    assert.equal(normalized.flood_depth_cm, 14.5);
-    assert.equal(normalized.flood_hazard_level, 2);
+      assert.equal(normalized.flood_depth_cm, 14.5);
+      assert.equal(normalized.flood_hazard_level, 2);
+    });
   });
 
   test('a normalized camelCase payload resolves to the same hazard block', () => {
-    const verdict = normalizeVerdict({
-      camera_id: 'cam_dbp_01',
-      severity: 'CLEAR',
-      confidence: 0.8,
-      timestamp: '2026-11-14T09:12:30Z',
-      floodDepthCm: 14.5,
-    }) as VerdictLike;
+    withHazardFlag(true, () => {
+      const verdict = normalizeVerdict({
+        camera_id: 'cam_dbp_01',
+        severity: 'CLEAR',
+        confidence: 0.8,
+        timestamp: '2026-11-14T09:12:30Z',
+        floodDepthCm: 14.5,
+      }) as VerdictLike;
 
-    const hazard = resolveHazard(verdict);
-    assert.ok(hazard);
-    assert.equal(hazard.level, 2);
-    assert.equal(hazard.depthCm, 14.5);
+      const hazard = resolveHazard(verdict);
+      assert.ok(hazard);
+      assert.equal(hazard.level, 2);
+      assert.equal(hazard.depthCm, 14.5);
+    });
   });
 });

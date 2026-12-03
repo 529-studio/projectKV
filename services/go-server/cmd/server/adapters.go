@@ -42,7 +42,8 @@ import (
 // (Dependency Inversion Principle: consumer package hotset defines the interface,
 // composition root adapts the persistent store).
 type verdictStoreAdapter struct {
-	repo *store.VerdictRepo
+	repo                          *store.VerdictRepo
+	disableUnvalidatedFloodFields bool
 }
 
 // hotsetVerdictFromStore converts a persisted verdict into the in-memory/API shape.
@@ -79,6 +80,9 @@ func (a *verdictStoreAdapter) GetLatest() []hotset.Verdict {
 	out := make([]hotset.Verdict, len(verdicts))
 	for i, v := range verdicts {
 		out[i] = hotsetVerdictFromStore(v)
+		if a.disableUnvalidatedFloodFields {
+			stripUnvalidatedFloodFields(&out[i])
+		}
 	}
 	return out
 }

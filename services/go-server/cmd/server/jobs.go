@@ -96,11 +96,25 @@ func startFloodHexReaper(ctx context.Context, agg *live.FloodHexAggregator) {
 	}()
 }
 
+// stripUnvalidatedFloodFields removes the CV-originated depth/hazard block from a
+// verdict when ENABLE_UNVALIDATED_FLOOD_FIELDS is disabled (Issue #608 P0).
+//
+// It is deliberately one helper shared by the live fan-out and the boot-time
+// hydration path: stripping only on new verdicts would re-expose the last row in
+// SQLite after every restart.
+func stripUnvalidatedFloodFields(v *hotset.Verdict) {
+	v.FloodDepthCm = nil
+	v.FloodHazardLevel = nil
+	v.FloodHazardBasis = ""
+	v.FloodDepthConfidence = ""
+	v.FloodCalibrationRef = ""
+}
+
 // preseedHotsetFromStore pre-seeds in-memory hotset store and aggregators with
 // latest stored verdicts from SQLite so GET /api/v1/cameras/hotset/status,
 // GET /api/flood-hex, and GET /api/traffic-status return cached data immediately
 // on cold boot with sub-5ms latency.
-func preseedHotsetFromStore(repo *store.VerdictRepo, s *hotset.Store, hexAgg *live.HexAggregator, floodHexAgg *live.FloodHexAggregator, staleTTL time.Duration) {
+func preseedHotsetFromStore(repo *store.VerdictRepo, s *hotset.Store, hexAgg *live.HexAggregator, floodHexAgg *live.FloodHexAggregator, staleTTL time.Duration, disableUnvalidatedFloodFields bool) {
 	if repo == nil || s == nil {
 		return
 	}
@@ -122,6 +136,9 @@ func preseedHotsetFromStore(repo *store.VerdictRepo, s *hotset.Store, hexAgg *li
 			isStale = true
 		}
 		hv := hotsetVerdictFromStore(sv)
+		if disableUnvalidatedFloodFields {
+			stripUnvalidatedFloodFields(&hv)
+		}
 		hv.ObservedAt = obs
 		hv.Stale = isStale
 		s.Set(hv)
@@ -156,11 +173,7 @@ type hotsetDispatcherParams struct {
 func buildHotsetOnVerdict(p hotsetDispatcherParams) func(v hotset.Verdict) {
 	return func(v hotset.Verdict) {
 		if p.disableUnvalidatedFloodFields {
-			v.FloodDepthCm = nil
-			v.FloodHazardLevel = nil
-			v.FloodHazardBasis = ""
-			v.FloodDepthConfidence = ""
-			v.FloodCalibrationRef = ""
+			stripUnvalidatedFloodFields(&v)
 		}
 		now := time.Now()
 		if v.ObservedAt.IsZero() {

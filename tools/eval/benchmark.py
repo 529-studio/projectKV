@@ -976,6 +976,22 @@ def run_benchmark(
     )
 
 
+def missing_traffic_support(res: BenchmarkResult) -> List[str]:
+    """Return declared traffic classes with zero support in this dataset.
+
+    ``compute_summary_f1`` averages only observed classes, which is correct for the
+    metric but makes the gate claim look stronger than the dataset can support:
+    a run with no HEAVY/CONGESTED frames reports their F1 as absent and the macro
+    average silently covers just the easy classes. The gate must stay INCOMPLETE
+    until every declared class has frames (Issue #608 P0 baseline).
+    """
+    return [
+        cls
+        for cls in res.traffic_classes
+        if res.traffic_metrics.get(cls) is None or res.traffic_metrics[cls].support == 0
+    ]
+
+
 def generate_markdown_report(res: BenchmarkResult) -> str:
     """Generates a complete, publication-ready Markdown report."""
     lines = []
@@ -996,7 +1012,13 @@ def generate_markdown_report(res: BenchmarkResult) -> str:
     else:
         gate_badge = "**FAIL (SAFETY GATE BREACH)**"
 
-    traffic_badge = "**[PASS]**" if res.traffic_macro_f1 >= 0.7 else "**[FAIL]** (Below 0.70 Target)"
+    missing_traffic = missing_traffic_support(res)
+    if missing_traffic:
+        traffic_badge = f"**[INCOMPLETE]** (0 support: {', '.join(missing_traffic)})"
+    elif res.traffic_macro_f1 >= 0.7:
+        traffic_badge = "**[PASS]**"
+    else:
+        traffic_badge = "**[FAIL]** (Below 0.70 Target)"
     flood_badge = "**[PASS]**" if res.flood_macro_f1 >= 0.8 else "**[FAIL]** (Below 0.80 Target)"
 
     lines.append(f"| Gate Metric | Target | Actual Value | Verdict |")
@@ -1281,8 +1303,19 @@ def main():
         if json_path.name != "predictions_real.json" and not args.fixtures_dir:
             (repo_root / "predictions_real.json").write_text(json.dumps(export_data, indent=2) + "\n", encoding="utf-8")
 
-    if args.strict and not result.flood_gate.passed:
-        print("[FAIL] Accuracy gate breached. Exiting with code 1.", file=sys.stderr)
+    missing_traffic = missing_traffic_support(result)
+    fail_reasons: List[str] = []
+    if missing_traffic:
+        fail_reasons.append(
+            "traffic gate incomplete (0 support: " + ", ".join(missing_traffic) + ")"
+        )
+    elif result.traffic_macro_f1 < 0.7:
+        fail_reasons.append(f"traffic macro F1 {result.traffic_macro_f1:.3f} < 0.70")
+    if not result.flood_gate.passed:
+        fail_reasons.append("flood safety gate breached")
+
+    if args.strict and fail_reasons:
+        print("[FAIL] " + "; ".join(fail_reasons) + ". Exiting with code 1.", file=sys.stderr)
         sys.exit(1)
 
 
