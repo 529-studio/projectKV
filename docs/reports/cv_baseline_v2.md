@@ -115,8 +115,10 @@ request's cold start; it is excluded from these warm percentiles.
   `/opt/cv/models-640/yolov8n_640.onnx` on `desk-srv-04`. It is not a new fine-tune.
 - **Note**: The Colima rows were measured on Apple Silicon (`1.00 vCPU` cap). The on-host rows
   replace the former "must still be probed on-host" caveat: 640 is viable on the Celeron at
-  <100 ms p95. The `CV_INPUT_RESOLUTION=416` staging override was not removed by this report;
-  the live `warded-model` container still runs the 320 graph. On the 51 archived frames, 640
-  detected a mean of 6.18 vehicles vs 3.04 at 320 and reduced zero-detection `UNKNOWN` results
-  from 10 to 3, so switching resolution is a verdict-accuracy change as well as a latency
-  change and requires its own deploy decision.
+  <100 ms p95. The `CV_INPUT_RESOLUTION=416` staging override was not removed; the inference
+  host container is configured manually and now runs `CV_INPUT_RESOLUTION=640`. The live
+  `warded-model` container on `desk-srv-04` was switched to the 640 graph on 2026-12-03
+  (container `d1bf1313…`, stopped rollback container `warded-model-pre-640`). On the 51
+  archived frames, 640 detected a mean of 6.18 vehicles vs 3.04 at 320 and reduced
+  zero-detection `UNKNOWN` results from 10 to 3, so the cutover changed verdicts as well as
+  latency.
