@@ -40,7 +40,7 @@ VALID_BACKUP_SERVICE = """
     environment:
       - RCLONE_CONFIG_R2_TYPE=s3
       - BACKUP_BUCKET_NAME=${BACKUP_BUCKET_NAME:-homelab-backup}
-      - KEEP_DAYS=${BACKUP_KEEP_DAYS:-14}
+      - KEEP_DAYS=${BACKUP_KEEP_DAYS:-7}
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |

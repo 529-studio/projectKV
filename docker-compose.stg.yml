@@ -284,7 +284,7 @@ services:
       - RCLONE_CONFIG_R2_ENDPOINT=https://${R2_ACCOUNT_ID:-bb67574163a065e4aad475fb3aa6bb92}.r2.cloudflarestorage.com
       - RCLONE_CONFIG_R2_REGION=${R2_REGION:-auto}
       - BACKUP_BUCKET_NAME=${BACKUP_BUCKET_NAME:-homelab-backup}
-      - KEEP_DAYS=${BACKUP_KEEP_DAYS:-14}
+      - KEEP_DAYS=${BACKUP_KEEP_DAYS:-7}
     entrypoint: ["/bin/sh", "-c"]
     # No `set -e`: a failed night must log and wait for the next one, not
     # crash-loop. The R2 quota watchdog is the detection path for a stalled
