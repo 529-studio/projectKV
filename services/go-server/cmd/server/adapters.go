@@ -1474,7 +1474,7 @@ func (a *forecastWeatherAdapter) GetHistory(ctx context.Context, since, until ti
 
 // initForecastHandler configures the short-horizon congestion forecast service and starts its background reloader.
 func initForecastHandler(ctx context.Context, cfg *config.ServerConfig, camCatalog *camera.Catalog, verdictHistoryRepo *store.VerdictHistoryRepo, weatherRepo *store.WeatherRepo) *forecast.Handler {
-	if camCatalog == nil {
+	if cfg == nil || !cfg.EnableForecast || camCatalog == nil {
 		return nil
 	}
 	var forecastHistAdapter forecast.HistoryReader

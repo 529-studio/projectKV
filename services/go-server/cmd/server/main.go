@@ -260,6 +260,7 @@ func main() {
 			hotsetStore: hotsetStore, liveHub: liveHub, hexAggregator: hexAggregator,
 			floodHexAggregator: floodHexAggregator, dispatchFloodAlert: dispatchFloodAlert,
 			verdictRepo: verdictRepo, verdictHistoryRepo: verdictHistoryRepo, floodHistoryRepo: floodHistoryRepo, arch: arch, analyzerMode: cfg.Analyzer,
+			disableUnvalidatedFloodFields: !cfg.EnableUnvalidatedFloodFields,
 		})
 		sched := hotset.NewScheduler(hotsetRegistry, analyzer, time.Duration(cfg.HotsetIntervalSeconds)*time.Second, cfg.HotsetMaxParallel, onVerdict, nil)
 		sched.SetStore(hotsetStore)

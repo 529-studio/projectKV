@@ -7,6 +7,7 @@ package main
 
 import (
 	"testing"
+	"time"
 
 	"github.com/529-studio/projectKV/services/go-server/internal/hotset"
 	"github.com/529-studio/projectKV/services/go-server/internal/store"
@@ -66,5 +67,42 @@ func TestHotsetVerdictFromStore_PreservesNilAndMeasuredZero(t *testing.T) {
 	})
 	if measuredDry.FloodDepthCm == nil || *measuredDry.FloodDepthCm != 0.0 {
 		t.Fatalf("FloodDepthCm = %v, want a measured 0.0", measuredDry.FloodDepthCm)
+	}
+}
+
+func TestBuildHotsetOnVerdict_StripsUnvalidatedFloodFieldsWhenDisabled(t *testing.T) {
+	depth := 22.0
+	level := 2
+	hs := hotset.NewStore(3 * time.Minute)
+	cb := buildHotsetOnVerdict(hotsetDispatcherParams{
+		hotsetStore:                   hs,
+		disableUnvalidatedFloodFields: true,
+	})
+
+	cb(hotset.Verdict{
+		CameraID:             "cam_608_p0",
+		Severity:             hotset.SeverityClear,
+		FloodSeverity:        hotset.SeverityWet,
+		Confidence:           0.8,
+		Source:               "onnx",
+		FloodDepthCm:         &depth,
+		FloodHazardLevel:     &level,
+		FloodHazardBasis:     "CURB_ESTIMATED",
+		FloodDepthConfidence: "LOW",
+		FloodCalibrationRef:  "CURB_15CM",
+	})
+
+	got, ok := hs.Get("cam_608_p0")
+	if !ok {
+		t.Fatal("expected verdict in hotset store")
+	}
+	if got.FloodSeverity != hotset.SeverityWet {
+		t.Errorf("FloodSeverity = %q, want WET preserved", got.FloodSeverity)
+	}
+	if got.FloodDepthCm != nil || got.FloodHazardLevel != nil {
+		t.Fatalf("expected unvalidated depth/hazard stripped, got (%v, %v)", got.FloodDepthCm, got.FloodHazardLevel)
+	}
+	if got.FloodHazardBasis != "" || got.FloodDepthConfidence != "" || got.FloodCalibrationRef != "" {
+		t.Errorf("expected unvalidated hazard metadata stripped, got (%q, %q, %q)", got.FloodHazardBasis, got.FloodDepthConfidence, got.FloodCalibrationRef)
 	}
 }

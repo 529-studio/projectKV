@@ -415,6 +415,7 @@ class TestSegmentationModelSelection(unittest.TestCase):
     def test_prefers_segmentation_weights_when_both_exist(self):
         self._touch(DET_MODEL_XML)
         seg = self._touch(SEG_MODEL_XML)
+        (self.model_dir / "metadata.yaml").write_text("head_status: trained\n", encoding="utf-8")
         self.assertEqual(server.select_model_xml(str(self.model_dir)), seg)
 
     def test_falls_back_to_detection_weights(self):
@@ -668,14 +669,14 @@ class TestPredictPayload(unittest.TestCase):
         self.assertEqual(self.model.recorded_feeds, [{0: (1, 3, 416, 416)}])
         self.assertIn("static", "\n".join(logs.output))
 
-    def test_predict_ignores_640_header_and_falls_back_to_416(self):
-        # 640 px is an operator environment override only. A request header must not
-        # be able to quadruple the pixel count relative to 320 px.
+    def test_predict_ignores_640_header_and_falls_back_to_default(self):
+        # 640 px is not accepted via X-Target-Resolution header (which only allows
+        # 320/416); an out-of-contract header falls back to DEFAULT_INPUT_RESOLUTION (640).
         self._use_model(shape=(1, 3, -1, -1))
         status, payload = self._post_predict(extra_headers={"X-Target-Resolution": "640"})
         self.assertEqual(status, 200)
-        self.assertEqual(payload["input_resolution"], [416, 416])
-        self.assertEqual(self.model.recorded_feeds, [{0: (1, 3, 416, 416)}])
+        self.assertEqual(payload["input_resolution"], [640, 640])
+        self.assertEqual(self.model.recorded_feeds, [{0: (1, 3, 640, 640)}])
 
     def test_predict_reports_the_shape_actually_fed_to_the_model(self):
         # Guards the wire contract directly: payload resolution must equal the tensor
@@ -690,7 +691,7 @@ class TestPredictPayload(unittest.TestCase):
         self._use_model(shape=(1, 3, -1, -1))
         status, payload = self._post_predict(extra_headers={"X-Target-Resolution": "999"})
         self.assertEqual(status, 200)
-        self.assertEqual(payload["input_resolution"], [416, 416])
+        self.assertEqual(payload["input_resolution"], [640, 640])
 
     def test_response_carries_the_contract_block(self):
         status, payload = self._post_predict()
@@ -1611,6 +1612,86 @@ class TestIssue593PreInferenceFilter(unittest.TestCase):
             # 1 real inference + 4 cached skips => 80% reduction in model invocations
             self.assertEqual(counting_model.calls, 1)
             self.assertEqual(cache_hits, 4)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            server.compiled_model = prev_model
+            server.resolution_mode = prev_mode
+            server.compiled_input_shape = prev_shape
+
+
+class TestIssue608P0HonestyGuard(unittest.TestCase):
+    """Tests for Issue #608 Phase P0: metadata.yaml seg guard, zero-det UNKNOWN, 640px default."""
+
+    def test_seg_xml_skipped_without_trained_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            det = os.path.join(tmp, DET_MODEL_XML)
+            seg = os.path.join(tmp, SEG_MODEL_XML)
+            open(det, "wb").write(b"<net/>")
+            open(seg, "wb").write(b"<net/>")
+            self.assertEqual(server.select_model_xml(tmp), det)
+
+    def test_seg_xml_skipped_when_head_status_reinitialised(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            det = os.path.join(tmp, DET_MODEL_XML)
+            seg = os.path.join(tmp, SEG_MODEL_XML)
+            open(det, "wb").write(b"<net/>")
+            open(seg, "wb").write(b"<net/>")
+            with open(os.path.join(tmp, "metadata.yaml"), "w", encoding="utf-8") as fh:
+                fh.write("head_status: reinitialised_untrained\n")
+            self.assertEqual(server.select_model_xml(tmp), det)
+
+    def test_seg_xml_loaded_when_head_status_trained(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            det = os.path.join(tmp, DET_MODEL_XML)
+            seg = os.path.join(tmp, SEG_MODEL_XML)
+            open(det, "wb").write(b"<net/>")
+            open(seg, "wb").write(b"<net/>")
+            with open(os.path.join(tmp, "metadata.yaml"), "w", encoding="utf-8") as fh:
+                fh.write("head_status: trained\n")
+            self.assertEqual(server.select_model_xml(tmp), seg)
+
+    def test_zero_detections_returns_unknown_never_clear(self):
+        class ZeroDetModel:
+            def input(self, _idx):
+                return type("Inp", (), {"shape": [1, 3, 640, 640]})()
+
+            def create_infer_request(self):
+                class Req:
+                    def infer(self, _feeds):
+                        return [np.zeros((1, 84, 10), dtype=np.float32)]
+
+                return Req()
+
+        prev_model = server.compiled_model
+        prev_mode = server.resolution_mode
+        prev_shape = server.compiled_input_shape
+        server.compiled_model = ZeroDetModel()
+        server.resolution_mode = "static"
+        server.compiled_input_shape = [1, 3, 640, 640]
+        httpd = CVServer(("127.0.0.1", 0), CVRequestHandler)
+        t = threading.Thread(target=httpd.serve_forever, daemon=True)
+        t.start()
+        base = f"http://127.0.0.1:{httpd.server_address[1]}"
+        try:
+            arr = np.zeros((32, 32, 3), dtype=np.uint8)
+            arr[:16, :, :] = 60
+            arr[16:, :, :] = 140
+            buf = BytesIO()
+            Image.fromarray(arr).save(buf, format="JPEG")
+            req = urllib.request.Request(
+                f"{base}/predict",
+                data=buf.getvalue(),
+                headers={"Content-Type": "image/jpeg", "X-Camera-ID": "cam_608_zero_det"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                payload = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(payload["vehicles_detected"], 0)
+                self.assertEqual(payload["traffic_severity"], "UNKNOWN")
+                self.assertEqual(payload["confidence"], 0.0)
+                self.assertEqual(payload["input_resolution"], [640, 640])
         finally:
             httpd.shutdown()
             httpd.server_close()

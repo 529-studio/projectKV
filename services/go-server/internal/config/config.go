@@ -499,6 +499,8 @@ type ServerConfig struct {
 	PCUThresholdHeavy              float64       // default: 0.60 (PCU_THRESHOLD_HEAVY)
 	PCUThresholdCongested          float64       // default: 0.80 (PCU_THRESHOLD_CONGESTED)
 	HarvesterEnabled               bool          // default: false (HARVESTER_ENABLED)
+	EnableForecast                 bool          // default: false (ENABLE_FORECAST)
+	EnableUnvalidatedFloodFields   bool          // default: false (ENABLE_UNVALIDATED_FLOOD_FIELDS)
 	HarvesterScheduleHours         string        // default: "7,12,17" (HARVESTER_SCHEDULE_HOURS)
 	HarvesterRainCooldownMinutes   int           // default: 60 (HARVESTER_RAIN_COOLDOWN_MINUTES)
 	HarvesterConcurrency           int           // default: 15 (HARVESTER_CONCURRENCY)
@@ -697,6 +699,8 @@ func LoadConfig() *ServerConfig {
 	pcuThresholdCongested := parseEnvFloat("PCU_THRESHOLD_CONGESTED", 0.80, 0.0001)
 
 	harvesterEnabled := parseEnvBool("HARVESTER_ENABLED", false)
+	enableForecast := parseEnvBool("ENABLE_FORECAST", false)
+	enableUnvalidatedFloodFields := parseEnvBool("ENABLE_UNVALIDATED_FLOOD_FIELDS", false)
 	harvesterScheduleHours := parseEnvString("HARVESTER_SCHEDULE_HOURS", "7,12,17")
 	harvesterRainCooldownMinutes := parseEnvInt("HARVESTER_RAIN_COOLDOWN_MINUTES", 60, 1)
 	harvesterConcurrency := parseEnvInt("HARVESTER_CONCURRENCY", 15, 1)
@@ -760,6 +764,8 @@ func LoadConfig() *ServerConfig {
 		PCUThresholdHeavy:              pcuThresholdHeavy,
 		PCUThresholdCongested:          pcuThresholdCongested,
 		HarvesterEnabled:               harvesterEnabled,
+		EnableForecast:                 enableForecast,
+		EnableUnvalidatedFloodFields:   enableUnvalidatedFloodFields,
 		HarvesterScheduleHours:         harvesterScheduleHours,
 		HarvesterRainCooldownMinutes:   harvesterRainCooldownMinutes,
 		HarvesterConcurrency:           harvesterConcurrency,

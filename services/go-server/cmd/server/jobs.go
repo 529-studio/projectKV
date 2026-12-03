@@ -136,24 +136,32 @@ func preseedHotsetFromStore(repo *store.VerdictRepo, s *hotset.Store, hexAgg *li
 }
 
 type hotsetDispatcherParams struct {
-	proxyCache         *proxycache.Cache
-	frozenDetector     *hotset.FrozenDetector
-	hotsetStore        *hotset.Store
-	liveHub            *live.Hub
-	hexAggregator      *live.HexAggregator
-	floodHexAggregator *live.FloodHexAggregator
-	dispatchFloodAlert func(hotset.Verdict)
-	verdictRepo        *store.VerdictRepo
-	verdictHistoryRepo *store.VerdictHistoryRepo
-	floodHistoryRepo   *store.FloodHistoryRepo
-	arch               *archiver.Archiver
-	analyzerMode       string
+	proxyCache                    *proxycache.Cache
+	frozenDetector                *hotset.FrozenDetector
+	hotsetStore                   *hotset.Store
+	liveHub                       *live.Hub
+	hexAggregator                 *live.HexAggregator
+	floodHexAggregator            *live.FloodHexAggregator
+	dispatchFloodAlert            func(hotset.Verdict)
+	verdictRepo                   *store.VerdictRepo
+	verdictHistoryRepo            *store.VerdictHistoryRepo
+	floodHistoryRepo              *store.FloodHistoryRepo
+	arch                          *archiver.Archiver
+	analyzerMode                  string
+	disableUnvalidatedFloodFields bool
 }
 
 // buildHotsetOnVerdict constructs the fan-out callback invoked by hotset.Scheduler
 // whenever an analysis cycle completes for a camera.
 func buildHotsetOnVerdict(p hotsetDispatcherParams) func(v hotset.Verdict) {
 	return func(v hotset.Verdict) {
+		if p.disableUnvalidatedFloodFields {
+			v.FloodDepthCm = nil
+			v.FloodHazardLevel = nil
+			v.FloodHazardBasis = ""
+			v.FloodDepthConfidence = ""
+			v.FloodCalibrationRef = ""
+		}
 		now := time.Now()
 		if v.ObservedAt.IsZero() {
 			v.ObservedAt = now

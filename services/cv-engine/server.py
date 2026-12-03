@@ -137,12 +137,16 @@ def resolve_onnx_model_path(
     if req_precision in ("int8", "auto"):
         for d in search_dirs:
             for name in ("yolov8n_640_int8.onnx", "yolov8n_seg_int8.onnx", "yolov8n_int8.onnx"):
+                if "seg" in name and not is_seg_head_trained(d):
+                    continue
                 p = os.path.join(d, name)
                 if os.path.isfile(p):
                     return p, "int8", True
 
     for d in search_dirs:
         for name in ("yolov8n_640.onnx", "yolov8n_seg.onnx", "yolov8n.onnx"):
+            if "seg" in name and not is_seg_head_trained(d):
+                continue
             p = os.path.join(d, name)
             if os.path.isfile(p):
                 return p, ("fp16" if req_precision == "fp16" else "fp32"), False
@@ -201,7 +205,7 @@ DET_MODEL_XML = "yolov8n.xml"
 # override keeps 640 available for a deliberate, restart-scoped capacity change.
 HEADER_INPUT_RESOLUTIONS: Tuple[int, ...] = (320, 416)
 ENV_INPUT_RESOLUTIONS: Tuple[int, ...] = (320, 416, 640)
-DEFAULT_INPUT_RESOLUTION = 416
+DEFAULT_INPUT_RESOLUTION = 640
 
 
 def resolve_input_resolution(
@@ -365,24 +369,61 @@ def box_polygon_anchor(
     return norm_cx, norm_by
 
 
+def is_seg_head_trained(model_dir: str) -> bool:
+    """Return True iff ``model_dir/metadata.yaml`` explicitly reports ``head_status: trained``.
+
+    Issue #608 P0 Honesty Guard: prevents an untrained/reinitialised segmentation
+    head (e.g. ``yolov8n_seg.xml``) from silently replacing the detector when its
+    mask head was never trained.
+    """
+    meta_path = os.path.join(model_dir, "metadata.yaml")
+    if not os.path.isfile(meta_path):
+        return False
+    try:
+        with open(meta_path, "r", encoding="utf-8") as fh:
+            for raw_line in fh:
+                line = raw_line.split("#", 1)[0].strip()
+                if not line or ":" not in line:
+                    continue
+                key, val = line.split(":", 1)
+                if key.strip() == "head_status":
+                    status = val.strip().strip("\"'").lower()
+                    return status == "trained"
+    except OSError as exc:
+        logger.warning("Failed to read %s: %s", meta_path, exc)
+    return False
+
+
 def select_model_xml(model_dir: str) -> Optional[str]:
     """Return the OpenVINO XML to load from `model_dir`, or None if none is mounted.
 
-    Precedence: segmentation weights, then detection weights, then any single XML in
-    the directory. Extracted from load_model() so the decision that determines which
-    weights the service actually runs is directly testable; keeping it inline is what
-    allowed a test to re-implement the loop and assert against its own copy.
+    Precedence: trained segmentation weights (only when ``metadata.yaml`` reports
+    ``head_status: trained`` per Issue #608 P0), then detection weights, then any
+    non-segmentation XML in the directory.
     """
-    for name in (SEG_MODEL_XML, DET_MODEL_XML):
-        candidate = os.path.join(model_dir, name)
-        if os.path.isfile(candidate):
-            return candidate
+    seg_trained = is_seg_head_trained(model_dir)
+    seg_candidate = os.path.join(model_dir, SEG_MODEL_XML)
+    if os.path.isfile(seg_candidate):
+        if seg_trained:
+            return seg_candidate
+        logger.warning(
+            "Skipping %s in %s: metadata.yaml missing or head_status != trained (Issue #608 P0)",
+            SEG_MODEL_XML,
+            model_dir,
+        )
+
+    det_candidate = os.path.join(model_dir, DET_MODEL_XML)
+    if os.path.isfile(det_candidate):
+        return det_candidate
 
     if not os.path.isdir(model_dir):
         logger.info("Model directory %s does not exist. Ready for dynamic model mounting.", model_dir)
         return None
 
-    xml_files = sorted(f for f in os.listdir(model_dir) if f.endswith(".xml"))
+    xml_files = sorted(
+        f for f in os.listdir(model_dir)
+        if f.endswith(".xml") and (seg_trained or "seg" not in f.lower())
+    )
     if not xml_files:
         logger.info("No OpenVINO model XML found in %s. Ready for dynamic model mounting.", model_dir)
         return None
@@ -2298,13 +2339,23 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                         scale_multiplier,
                     )
 
-                traffic_severity = "CLEAR"
-                if vehicles > 35:
+                # Issue #608 P0 Honesty Guard: zero detections must yield UNKNOWN,
+                # never fabricate CLEAR on blind/empty frames.
+                if vehicles == 0:
+                    traffic_severity = "UNKNOWN"
+                    traffic_conf = 0.0
+                elif vehicles > 35:
                     traffic_severity = "CONGESTED"
+                    traffic_conf = 0.88
                 elif vehicles > 20:
                     traffic_severity = "HEAVY"
+                    traffic_conf = 0.88
                 elif vehicles > 8:
                     traffic_severity = "MODERATE"
+                    traffic_conf = 0.88
+                else:
+                    traffic_severity = "CLEAR"
+                    traffic_conf = 0.88
 
                 flood_verdict, flood_conf = triangulate_flood_verdict(
                     water_ratio=water_ratio,
@@ -2404,7 +2455,7 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                     "flood_hazard_basis": published_assessment.basis,
                     "flood_depth_confidence": published_assessment.depth_confidence,
                     "calibration_ref": published_assessment.calibration_ref,
-                    "confidence": round(float(flood_conf if flood_verdict != "CLEAR" else 0.88), 2),
+                    "confidence": round(float(flood_conf if flood_verdict != "CLEAR" else traffic_conf), 2),
                     "latency_ms": round(latency, 2),
                     "model": model_tag,
                     "input_resolution": [actual_w, actual_h],

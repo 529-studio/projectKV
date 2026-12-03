@@ -2,6 +2,13 @@
 // CAMERA VIEW - SYSTEM-WIDE FRONTEND CONSTANTS
 // =======================================================
 
+// Issue #608 P0 Honesty Guard: unvalidated forecast and monocular depth/hazard
+// surfaces are gated off by default until P4 validation passes.
+export const FEATURE_FLAGS = Object.freeze({
+  ENABLE_FORECAST: process.env.NEXT_PUBLIC_ENABLE_FORECAST === 'true',
+  ENABLE_FLOOD_DEPTH_HAZARD: process.env.NEXT_PUBLIC_ENABLE_FLOOD_DEPTH_HAZARD === 'true',
+});
+
 export const CAMERA_ZONES = Object.freeze({
   BA_RIA_VUNG_TAU: 'Bà Rịa - Vũng Tàu',
   BINH_DUONG: 'Bình Dương',
