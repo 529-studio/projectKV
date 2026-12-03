@@ -80,3 +80,15 @@ export function getSeverityLabel(severity?: string, lang: 'vi' | 'en' = 'vi'): s
   if (sev === 'UNKNOWN') return lang === 'vi' ? 'Chưa xác định' : 'Unknown';
   return severity || '';
 }
+
+/**
+ * Escapes HTML metacharacters before interpolating dynamic strings into Leaflet tooltip HTML.
+ */
+export function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}

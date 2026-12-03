@@ -506,9 +506,7 @@ export default function PinnedDock({
     const dockSeverity = getDockSeverity(verdict, appEnv);
     const severityLabel = getDockSeverityLabel(dockSeverity, lang);
     const severityVisual = getDockSeverityVisual(dockSeverity);
-    // S14-T3 / Issue #443: the pinned tile carries the physical flood depth, not
-    // only the traffic verdict, so a pinned commuter route answers "how deep?"
-    // without opening the modal.
+    // VLM / crowd flood severity for this pinned camera tile.
     const floodVerdict = floodVerdicts?.get(cam.id);
 
     return (

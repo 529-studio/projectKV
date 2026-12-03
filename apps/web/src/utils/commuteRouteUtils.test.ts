@@ -301,4 +301,14 @@ describe('S17-T4 / Issue #512: Commuter Journey Glance & Detour Recommendation',
       ['pham_van_dong', 'dien_bien_phu', 'nguyen_huu_canh']
     );
   });
+
+  it('Scenario 11: Returns UNKNOWN when corridor summaries are missing', () => {
+    const evalResult = evaluateCommuteRoute({
+      corridorKeys: ['vo_van_kiet'],
+      corridorSummaries: {},
+    });
+
+    assert.equal(evalResult.passability, 'UNKNOWN');
+    assert.equal(evalResult.status_color, '#71717a');
+  });
 });

@@ -3,6 +3,8 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import type { CorridorRouteResponse, CorridorCameraPointProperties } from '../types/corridor.ts';
+import { escapeHtml, getSeverityLabel } from '../utils/trafficUtils';
+import { FLOOD_I18N } from '../utils/floodUtils';
 
 interface CorridorRouteLayerProps {
   map: L.Map | null;
@@ -90,8 +92,8 @@ export default function CorridorRouteLayer({
 
           const tooltipContent = `
             <div class="font-mono text-xs text-white bg-zinc-950 p-2 rounded border border-zinc-800 shadow-xl min-w-[200px]">
-              <div class="font-bold text-sm tracking-wide mb-1 text-zinc-100">${summary.display_name}</div>
-              <div class="text-[11px] text-zinc-400 mb-1.5">${summary.description}</div>
+              <div class="font-bold text-sm tracking-wide mb-1 text-zinc-100">${escapeHtml(summary.display_name || '')}</div>
+              <div class="text-[11px] text-zinc-400 mb-1.5">${escapeHtml(summary.description || '')}</div>
               <div class="flex items-center justify-between text-[11px] mb-1">
                 <span class="text-zinc-400">${lang === 'vi' ? 'Độ dài:' : 'Length:'}</span>
                 <span class="font-semibold text-zinc-200">${summary.length_km.toFixed(1)} km</span>
@@ -150,13 +152,21 @@ export default function CorridorRouteLayer({
           });
         }
 
+        const trafficLabel = lang === 'vi' ? 'Giao thông' : 'Traffic';
+        const trafficValue = getSeverityLabel(props.severity || 'UNKNOWN', lang);
+        const floodLabel = lang === 'vi' ? 'Ngập' : 'Flood';
+        const floodValue =
+          props.flood_severity === 'FLOODED_DEEP'
+            ? FLOOD_I18N.DEEP_WATER[lang]
+            : FLOOD_I18N.SHALLOW_WATER[lang];
+
         const tooltipHtml = `
           <div class="font-mono text-xs text-white bg-zinc-950 p-2 rounded border border-zinc-800">
-            <div class="font-semibold text-zinc-100 mb-0.5">${props.name || camId}</div>
-            <div class="text-[11px] text-zinc-400">Giao thông: ${props.severity || 'UNKNOWN'}</div>
+            <div class="font-semibold text-zinc-100 mb-0.5">${escapeHtml(props.name || camId || '')}</div>
+            <div class="text-[11px] text-zinc-400">${escapeHtml(trafficLabel)}: ${escapeHtml(trafficValue)}</div>
             ${
               isFlooded
-                ? `<div class="text-[11px] font-bold text-rose-400 mt-0.5">Ngập: ${props.flood_severity}</div>`
+                ? `<div class="text-[11px] font-bold text-rose-400 mt-0.5">${escapeHtml(floodLabel)}: ${escapeHtml(floodValue)}</div>`
                 : ''
             }
           </div>

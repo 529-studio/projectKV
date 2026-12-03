@@ -354,6 +354,10 @@ export function evaluateCommuteRoute({
         coverage_pct: 0,
         chokepoint_count: 0,
       });
+      if (passabilityRank('UNKNOWN') > passabilityRank(worstVerdict)) {
+        worstVerdict = 'UNKNOWN';
+        worstStatusColor = '#71717a';
+      }
       continue;
     }
 

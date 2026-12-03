@@ -4,6 +4,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Camera } from '../hooks/useCameras';
 import { TrafficVerdict, isVerdictValid, getSeverityLabel } from '../hooks/useTraffic';
+import { escapeHtml } from '../utils/trafficUtils';
 import { useHotsetStatus } from '../hooks/useHotsetStatus';
 import {
   HotsetCameraStatus,
@@ -37,15 +38,6 @@ import {
   type CameraCluster,
 } from '../utils/mapClustering';
 import type { ActiveLensMode } from './HexOverlay';
-
-function escapeHtml(raw: string): string {
-  return raw
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 interface CustomCircleMarker extends L.CircleMarker {
   isDimmed?: boolean;
@@ -211,60 +203,60 @@ export default function MapComponent({
     userReport?: UserFloodReport
   ) => {
     let trafficInfo = '';
-    if (userReport && isUserReportActive(userReport)) {
-      const remainingMinutes = getUserReportRemainingMinutes(userReport);
-      const remainingText = USER_FLOOD_REPORT_I18N.REMAINING_MINUTES[lang](remainingMinutes);
-      const label = userReport.escalated
-        ? USER_FLOOD_REPORT_I18N.BADGE_ESCALATED[lang]
-        : USER_FLOOD_REPORT_I18N.BADGE_CANDIDATE[lang];
-      trafficInfo += `<br><span style="color:#f59e0b; font-weight:bold;">${label} ${remainingText}</span>`;
-      if (userReport.status === 'CORROBORATED' || (userReport.confidence !== undefined && userReport.confidence >= 0.5)) {
-        const pct = Math.round((userReport.confidence ?? 0.5) * 100);
-        trafficInfo += `<br><span style="color:#10b981; font-weight:bold;">${USER_FLOOD_REPORT_I18N.CAMERA_VERIFIED[lang](pct)}</span>`;
-      }
-    }
-    if (floodVerdict && !isFloodVerdictStale(floodVerdict)) {
-      const s = (floodVerdict.flood_severity || '').toUpperCase().trim();
-      if (s === 'FLOODED_DEEP') {
-        trafficInfo += `<br><span style="color:#ef4444; font-weight:bold;">[${MAP_TOOLTIP_I18N.CAMERA_CONFIRMED_DEEP[lang]}]</span>`;
-      } else if (s === 'FLOODED_SHALLOW') {
-        trafficInfo += `<br><span style="color:#0284c7; font-weight:bold;">[${MAP_TOOLTIP_I18N.CAMERA_CONFIRMED_SHALLOW[lang]}]</span>`;
-      } else if (s === 'WET') {
-        trafficInfo += `<br><span style="color:#38bdf8; font-weight:bold;">[${MAP_TOOLTIP_I18N.CAMERA_OBSERVED_WET[lang]}]</span>`;
-      }
-    }
     if (hotset) {
       const prefix = lang === 'vi' ? VERDICT_I18N.TRAFFIC_PREFIX.vi : VERDICT_I18N.TRAFFIC_PREFIX.en;
       const isStale = Boolean(hotset.stale);
       const isUnknown = !hotset.severity || hotset.severity.toUpperCase() === 'UNKNOWN';
 
       if (isStale) {
-        trafficInfo = `<br><span style="color:#a1a1aa; font-weight:bold;">${prefix}: ${HAZARD_I18N.STALE[lang]}</span>`;
+        trafficInfo += `<br><span style="color:#a1a1aa; font-weight:bold;">${escapeHtml(prefix)}: ${escapeHtml(HAZARD_I18N.STALE[lang])}</span>`;
       } else if (isUnknown) {
-        trafficInfo = `<br><span style="color:#a1a1aa; font-weight:bold;">${prefix}: ${VERDICT_I18N.SEVERITY.UNKNOWN[lang]}</span>`;
+        trafficInfo += `<br><span style="color:#a1a1aa; font-weight:bold;">${escapeHtml(prefix)}: ${escapeHtml(VERDICT_I18N.SEVERITY.UNKNOWN[lang])}</span>`;
       } else {
         const sevLabel = getSeverityLabel(hotset.severity, lang);
-        trafficInfo = `<br><span style="color:${fillColor}; font-weight:bold;">${prefix}: ${sevLabel}</span>`;
+        trafficInfo += `<br><span style="color:${fillColor}; font-weight:bold;">${escapeHtml(prefix)}: ${escapeHtml(sevLabel)}</span>`;
       }
       trafficInfo += buildHotsetTooltipSection(hotset, lang);
     } else if (isVerdictValid(verdict)) {
       const prefix = lang === 'vi' ? VERDICT_I18N.TRAFFIC_PREFIX.vi : VERDICT_I18N.TRAFFIC_PREFIX.en;
       if (verdict.stale) {
-        trafficInfo = `<br><span style="color:#a1a1aa; font-weight:bold;">${prefix}: ${HAZARD_I18N.STALE[lang]}</span>`;
+        trafficInfo += `<br><span style="color:#a1a1aa; font-weight:bold;">${escapeHtml(prefix)}: ${escapeHtml(HAZARD_I18N.STALE[lang])}</span>`;
       } else if (verdict.source !== 'mock' || appEnv === 'dev') {
         const isUnknown = !verdict.severity || verdict.severity.toUpperCase() === 'UNKNOWN';
         const textColor = isUnknown ? '#a1a1aa' : fillColor;
         const sevLabel = getSeverityLabel(verdict.severity, lang);
-        trafficInfo = `<br><span style="color:${textColor}; font-weight:bold;">${prefix}: ${sevLabel}</span>`;
+        trafficInfo += `<br><span style="color:${textColor}; font-weight:bold;">${escapeHtml(prefix)}: ${escapeHtml(sevLabel)}</span>`;
+      }
+    }
+    if (floodVerdict && !isFloodVerdictStale(floodVerdict)) {
+      const s = (floodVerdict.flood_severity || '').toUpperCase().trim();
+      if (s === 'FLOODED_DEEP') {
+        trafficInfo += `<br><span style="color:#ef4444; font-weight:bold;">[${escapeHtml(MAP_TOOLTIP_I18N.CAMERA_CONFIRMED_DEEP[lang])}]</span>`;
+      } else if (s === 'FLOODED_SHALLOW') {
+        trafficInfo += `<br><span style="color:#0284c7; font-weight:bold;">[${escapeHtml(MAP_TOOLTIP_I18N.CAMERA_CONFIRMED_SHALLOW[lang])}]</span>`;
+      } else if (s === 'WET') {
+        trafficInfo += `<br><span style="color:#38bdf8; font-weight:bold;">[${escapeHtml(MAP_TOOLTIP_I18N.CAMERA_OBSERVED_WET[lang])}]</span>`;
+      }
+    }
+    if (userReport && isUserReportActive(userReport)) {
+      const remainingMinutes = getUserReportRemainingMinutes(userReport);
+      const remainingText = USER_FLOOD_REPORT_I18N.REMAINING_MINUTES[lang](remainingMinutes);
+      const label = userReport.escalated
+        ? USER_FLOOD_REPORT_I18N.BADGE_ESCALATED[lang]
+        : USER_FLOOD_REPORT_I18N.BADGE_CANDIDATE[lang];
+      trafficInfo += `<br><span style="color:#f59e0b; font-weight:bold;">${escapeHtml(label)} ${escapeHtml(remainingText)}</span>`;
+      if (userReport.status === 'CORROBORATED' || (userReport.confidence !== undefined && userReport.confidence >= 0.5)) {
+        const pct = Math.round((userReport.confidence ?? 0.5) * 100);
+        trafficInfo += `<br><span style="color:#10b981; font-weight:bold;">${escapeHtml(USER_FLOOD_REPORT_I18N.CAMERA_VERIFIED[lang](pct))}</span>`;
       }
     }
     if (cam.isGhost) {
-      trafficInfo += `<br><span style="color:#f59e0b; font-weight:bold;">[${MAP_TOOLTIP_I18N.GHOST[lang]}]</span>`;
+      trafficInfo += `<br><span style="color:#f59e0b; font-weight:bold;">[${escapeHtml(MAP_TOOLTIP_I18N.GHOST[lang])}]</span>`;
     } else if (cam.duplicateOf) {
-      trafficInfo += `<br><span style="color:#a1a1aa;">[${MAP_TOOLTIP_I18N.DUPLICATE_SOURCE[lang]}]</span>`;
+      trafficInfo += `<br><span style="color:#a1a1aa;">[${escapeHtml(MAP_TOOLTIP_I18N.DUPLICATE_SOURCE[lang])}]</span>`;
     }
 
-    return `<b>${cam.displayName || cam.title}</b><br><span style="color:#a1a1aa;">${cam.zone}</span>${trafficInfo}`;
+    return `<b>${escapeHtml(cam.displayName || cam.title || '')}</b><br><span style="color:#a1a1aa;">${escapeHtml(cam.zone || '')}</span>${trafficInfo}`;
   }, [lang, appEnv]);
 
   const getRadius = (z: number, isFew: boolean = false) => {

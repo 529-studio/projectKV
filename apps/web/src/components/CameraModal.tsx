@@ -903,7 +903,7 @@ export default function CameraModal({
           </button>
         </div>
 
-        {/* SCROLLABLE MODAL BODY (SNAPSHOT & FORECAST TIMELINE) */}
+        {/* SCROLLABLE MODAL BODY (SNAPSHOT & ARCHIVE COMPARISON) */}
         <div className="overflow-y-auto flex-1 min-h-0">
           {/* IMAGE WRAPPER */}
           <div

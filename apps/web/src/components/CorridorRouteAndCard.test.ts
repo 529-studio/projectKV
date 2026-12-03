@@ -115,12 +115,12 @@ describe('S15-T2: Commuter Route Polyline & Corridor Overview Card Verification'
   test('Scenario 4: Passability verdict and metrics formatting in Vietnamese and English', () => {
     const verdictsMap = {
       PASSABLE: { vi: 'THÔNG THOÁNG', en: 'PASSABLE', color: '#22c55e' },
-      CAUTION: { vi: 'CẢNH BÁO XE GẦM THẤP', en: 'CAUTION (LOW CLEARANCE)', color: '#eab308' },
-      IMPASSABLE: { vi: 'NGUY CƠ CHẾT MÁY / THỦY KÍCH', en: 'IMPASSABLE (DEEP FLOOD)', color: '#ef4444' },
-      UNKNOWN: { vi: 'CHƯA ĐỦ DỮ LIỆU', en: 'UNKNOWN', color: '#71717a' },
+      CAUTION: { vi: 'CẢNH BÁO DI CHUYỂN CHẬM', en: 'CAUTION', color: '#eab308' },
+      IMPASSABLE: { vi: 'NGẬP SÂU / KHÔNG NÊN ĐI', en: 'IMPASSABLE', color: '#ef4444' },
+      UNKNOWN: { vi: 'CHƯA XÁC ĐỊNH', en: 'UNKNOWN', color: '#71717a' },
     };
 
-    assert.equal(verdictsMap[sampleSummary.passability_verdict].vi, 'NGUY CƠ CHẾT MÁY / THỦY KÍCH');
+    assert.equal(verdictsMap[sampleSummary.passability_verdict].vi, 'NGẬP SÂU / KHÔNG NÊN ĐI');
     assert.equal(verdictsMap[sampleSummary.passability_verdict].color, '#ef4444');
   });
 

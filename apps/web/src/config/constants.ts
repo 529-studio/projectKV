@@ -660,9 +660,9 @@ export const NEAR_ME_I18N = Object.freeze({
 // AVOIDANCE_ADVICE deliberately contains no number: avoidance proves the lane is
 // blocked, never how deep the water is (AC10).
 export const HAZARD_I18N = Object.freeze({
-  LEVEL_1: { vi: 'Bấp bênh / Bắn nước', en: 'Splash zone — low risk' },
-  LEVEL_2: { vi: 'Cảnh báo xe ga gầm thấp', en: 'Caution — low-clearance scooters' },
-  LEVEL_3: { vi: 'Nguy cơ chết máy cao', en: 'High stall risk — do not enter' },
+  LEVEL_1: { vi: 'Đường ướt / Bắn nước', en: 'Wet road — splash zone' },
+  LEVEL_2: { vi: 'Ngập nông / Hạn chế tốc độ', en: 'Shallow flood — proceed with caution' },
+  LEVEL_3: { vi: 'Ngập sâu — hạn chế lưu thông', en: 'Deep flood — avoid entry' },
   STALE: { vi: 'Dữ liệu cũ', en: 'Stale data' },
 });
 

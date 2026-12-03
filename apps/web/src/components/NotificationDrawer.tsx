@@ -1,7 +1,7 @@
 'use client';
 /**
  * NotificationDrawer.tsx — Monochromatic, accessible slide-over drawer for citizen
- * flood-alert preferences, Web Push subscriptions, route targeting, and vehicle threshold selection.
+ * flood-alert preferences, Web Push subscriptions, and route targeting.
  * Issue #550 / Sprint 19 Task 2.
  * Strictly zero emoji per AGENTS.md Rule 1. Every interactive target >= 48px.
  */
