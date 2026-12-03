@@ -1,4 +1,4 @@
-import { getSeverityLabel } from './trafficUtils.ts';
+import { escapeHtml, getSeverityLabel } from './trafficUtils.ts';
 
 export interface HotsetCameraStatus {
   camera_id: string;
@@ -112,11 +112,11 @@ export function buildHotsetTooltipSection(
   lang: 'vi' | 'en' = 'vi'
 ): string {
   const isUnknown = !status.severity || status.severity.toUpperCase() === 'UNKNOWN';
-  if (isUnknown) {
+  if (status.stale || isUnknown) {
     return '';
   }
 
-  const label = getSeverityLabel(status.severity, lang);
+  const label = escapeHtml(getSeverityLabel(status.severity, lang));
   if (lang === 'vi') {
     return `<br><span style="color:#e4e4e7; font-family:monospace; font-size:10px;">Giao thông: <b>${label}</b></span>`;
   }

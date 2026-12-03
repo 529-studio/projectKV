@@ -652,13 +652,11 @@ export const NEAR_ME_I18N = Object.freeze({
 // PHYSICAL HAZARD LAYER (Issue #401 / Sprint 12 Task 3)
 // =======================================================
 // Riders act on centimetres, not on area ratios: 0.25 across a 12 m arterial and
-// 0.25 in a 3 m alley are different dangers, and neither says whether the water
-// reaches the exhaust outlet. Labels are keyed by hazard level (spec §2.3) and
-// every leaf ships in VI (default, full diacritics) and EN, zero emoji.
-//
-// LEVEL_1_ADVICE may say "you can pass" only because a depth exists.
-// AVOIDANCE_ADVICE deliberately contains no number: avoidance proves the lane is
-// blocked, never how deep the water is (AC10).
+// =======================================================
+// CLUSTER FLOOD SEVERITY LABELS (Issue #443 / #608 P3)
+// =======================================================
+// Labels are keyed by aggregated severity tier (1=wet/splash, 2=shallow, 3=deep)
+// and every leaf ships in VI (default, full diacritics) and EN, zero emoji.
 export const HAZARD_I18N = Object.freeze({
   LEVEL_1: { vi: 'Đường ướt / Bắn nước', en: 'Wet road — splash zone' },
   LEVEL_2: { vi: 'Ngập nông / Hạn chế tốc độ', en: 'Shallow flood — proceed with caution' },

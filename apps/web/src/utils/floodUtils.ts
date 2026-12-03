@@ -138,8 +138,8 @@ export const FLOOD_MODAL_I18N = Object.freeze({
     vi: '[NGẬP SÂU]',
     en: '[DEEP FLOOD]',
     title: {
-      vi: 'Ngập sâu lòng đường, nguy cơ chết máy cao',
-      en: 'Deep roadway water accumulation, severe stall risk',
+      vi: 'Ngập sâu lòng đường, hạn chế lưu thông',
+      en: 'Deep roadway flooding, avoid entering',
     },
   },
 });

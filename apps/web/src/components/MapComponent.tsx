@@ -10,7 +10,6 @@ import {
   HotsetCameraStatus,
   getHotsetMarkerStyle,
   isHotsetStatusValid,
-  buildHotsetTooltipSection,
 } from '../utils/hotsetUtils';
 import {
   MAP_CONFIG,
@@ -216,7 +215,6 @@ export default function MapComponent({
         const sevLabel = getSeverityLabel(hotset.severity, lang);
         trafficInfo += `<br><span style="color:${fillColor}; font-weight:bold;">${escapeHtml(prefix)}: ${escapeHtml(sevLabel)}</span>`;
       }
-      trafficInfo += buildHotsetTooltipSection(hotset, lang);
     } else if (isVerdictValid(verdict)) {
       const prefix = lang === 'vi' ? VERDICT_I18N.TRAFFIC_PREFIX.vi : VERDICT_I18N.TRAFFIC_PREFIX.en;
       if (verdict.stale) {

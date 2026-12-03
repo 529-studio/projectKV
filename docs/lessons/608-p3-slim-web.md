@@ -39,7 +39,7 @@ routing passability, and tooltips with the Go backend contract:
 
 ## Verification
 
-- `apps/web`: `npx tsc --noEmit`, `npm test` (89 suites, 434 tests), and
+- `apps/web`: `npx tsc --noEmit`, `npm test` (89 suites, 435 tests), and
   `npm run build` static export passed cleanly after the final edit.
 - Live E2E check against `services/go-server` (`PORT=3001`) + static `apps/web/out`
   (`PORT=3000`) in Playwright (desktop `1440x900` and mobile `390x844`):
