@@ -649,10 +649,6 @@ export const NEAR_ME_I18N = Object.freeze({
 });
 
 // =======================================================
-// PHYSICAL HAZARD LAYER (Issue #401 / Sprint 12 Task 3)
-// =======================================================
-// Riders act on centimetres, not on area ratios: 0.25 across a 12 m arterial and
-// =======================================================
 // CLUSTER FLOOD SEVERITY LABELS (Issue #443 / #608 P3)
 // =======================================================
 // Labels are keyed by aggregated severity tier (1=wet/splash, 2=shallow, 3=deep)
