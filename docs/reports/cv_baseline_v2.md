@@ -94,9 +94,29 @@
 |---|---|---|---|---|
 | Wall (decode + letterbox + analyze) | 114.901 ms | 153.502 ms | 190.142 ms | 200 |
 | Sequential `/predict` HTTP probe (`yolov8n_ort_640`, local Colima 1.00 vCPU cap) | 154.42 ms | 184.17 ms | 191.67 ms (max) | 40 |
+| Interleaved `/predict`, 320 static (`yolov8n.onnx`) on `desk-srv-04` | 58.3 ms | 67.6 ms | 70.1 ms | 100 |
+| Interleaved `/predict`, 640 static (`yolov8n_640.onnx`) on `desk-srv-04` | 85.7 ms | 92.3 ms | 96.3 ms | 100 |
+
+The on-host probe ran on the CV engine container on guest `desk-srv-04` (Intel Celeron N2930
+host; container limits `--cpus=4 --memory=2g`, `ORT_NUM_THREADS=4`,
+`CV_INFERENCE_CONCURRENCY=1`), using the same 61 KB CCTV proof JPEG for alternating 320/640
+requests (110 pairs, first 10 discarded). 640 adds ~27 ms p50 and ~25 ms p95 over 320 on this
+host and remains under 100 ms p95. The earlier single-run outlier (1448 ms max) was the first
+request's cold start; it is excluded from these warm percentiles.
 
 ## 8. Provenance & R2 Artifacts
 
 - **Dataset Source**: `R2:warded-proofs/labels/2026-12-02` & `R2:warded-proofs/proofs/2026-12-02` (200 stratified frames).
 - **R2 Archive**: `R2:warded-proofs/reports/issue-608/` (`cv_baseline_v2.md`, `cv_baseline_v2.json`, `cv_baseline_v2_latency.json`).
-- **Note**: Latency above was measured on local Colima (`1.00 vCPU` Docker cap on Apple Silicon); `desk-srv-01` (Intel Celeron N2930) `640px` latency must still be probed on-host before removing the `CV_INPUT_RESOLUTION=416` staging override.
+- **On-host 640 artifact**: `yolov8n_640.onnx`, 12.3 MB, SHA-256
+  `b7eda33a1a165d9446a076b7852a3e5a3e21d5626ac2b96620eb71d30583765f`, exported 2026-12-03 from the
+  stock Ultralytics `yolov8n.pt` (COCO, same origin as the deployed 320 graph) with Ultralytics
+  `8.4.226`, `imgsz=640`, `opset=12`, `simplify=True`; stored at
+  `/opt/cv/models-640/yolov8n_640.onnx` on `desk-srv-04`. It is not a new fine-tune.
+- **Note**: The Colima rows were measured on Apple Silicon (`1.00 vCPU` cap). The on-host rows
+  replace the former "must still be probed on-host" caveat: 640 is viable on the Celeron at
+  <100 ms p95. The `CV_INPUT_RESOLUTION=416` staging override was not removed by this report;
+  the live `warded-model` container still runs the 320 graph. On the 51 archived frames, 640
+  detected a mean of 6.18 vehicles vs 3.04 at 320 and reduced zero-detection `UNKNOWN` results
+  from 10 to 3, so switching resolution is a verdict-accuracy change as well as a latency
+  change and requires its own deploy decision.
