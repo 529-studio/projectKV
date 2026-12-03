@@ -71,14 +71,27 @@ def require_r2_config() -> Tuple[str, str, str, str]:
 
 
 def build_stratified_subset(
-    labels_file: Path, limit: int = 200, output_file: Path = DEFAULT_SUBSET_PATH
+    labels_source: Path, limit: int = 200, output_file: Path = DEFAULT_SUBSET_PATH
 ) -> List[Dict[str, Any]]:
-    """Select up to *limit* frames balanced across traffic labels."""
-    raw = json.loads(labels_file.read_text(encoding="utf-8"))
-    if isinstance(raw, dict):
-        entries = list(raw.values())
+    """Select up to *limit* frames balanced across traffic labels.
+
+    *labels_source* may be a single JSON file (list/dict) or a directory of
+    per-frame JSON files.
+    """
+    if labels_source.is_dir():
+        entries = []
+        for p in sorted(labels_source.glob("*.json")):
+            item = json.loads(p.read_text(encoding="utf-8"))
+            img_path = item.get("image_path", "")
+            if img_path.startswith("proofs/") and not (REPO_ROOT / img_path).exists():
+                item["image_path"] = f"data/{img_path}"
+            entries.append(item)
     else:
-        entries = list(raw)
+        raw = json.loads(labels_source.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            entries = list(raw.values())
+        else:
+            entries = list(raw)
 
     if len(entries) <= limit:
         subset = entries
@@ -121,18 +134,40 @@ def compute_percentiles(latencies_ms: Sequence[float]) -> Dict[str, float]:
     }
 
 
-def download_dataset_from_r2(r2_prefix: str, target_dir: Path, dry_run: bool) -> None:
-    """Download labeled dataset frames from R2 via rclone."""
+def download_dataset_from_r2(
+    dataset_date: str, dry_run: bool
+) -> Tuple[Path, Path]:
+    """Download labels/<date> and proofs/<date> from R2 via rclone.
+
+    Returns (local_labels_dir, local_proofs_dir).
+    """
     _, bucket, _, _ = require_r2_config()
     cmd_setup = [sys.executable, str(REPO_ROOT / "tools/storage/setup_rclone.py")]
-    cmd_copy = ["rclone", "copy", f"R2:{bucket}/{r2_prefix.lstrip('/')}", str(target_dir)]
-    print(f"[R2] Setup: {' '.join(cmd_setup)}")
-    print(f"[R2] Copy:  {' '.join(cmd_copy)}")
+    local_labels = Path(f"/tmp/p0_labels_{dataset_date}")
+    local_proofs = REPO_ROOT / "data/proofs" / dataset_date
+    cmd_labels = [
+        "rclone",
+        "copy",
+        f"R2:{bucket}/labels/{dataset_date}",
+        str(local_labels),
+    ]
+    cmd_proofs = [
+        "rclone",
+        "copy",
+        f"R2:{bucket}/proofs/{dataset_date}",
+        str(local_proofs),
+    ]
+    print(f"[R2] Setup:  {' '.join(cmd_setup)}")
+    print(f"[R2] Labels: {' '.join(cmd_labels)}")
+    print(f"[R2] Proofs: {' '.join(cmd_proofs)}")
     if dry_run:
-        return
+        return local_labels, local_proofs
     subprocess.run(cmd_setup, cwd=str(REPO_ROOT), check=True)
-    target_dir.mkdir(parents=True, exist_ok=True)
-    subprocess.run(cmd_copy, cwd=str(REPO_ROOT), check=True)
+    local_labels.mkdir(parents=True, exist_ok=True)
+    local_proofs.mkdir(parents=True, exist_ok=True)
+    subprocess.run(cmd_labels, cwd=str(REPO_ROOT), check=True)
+    subprocess.run(cmd_proofs, cwd=str(REPO_ROOT), check=True)
+    return local_labels, local_proofs
 
 
 def run_accuracy_eval(
@@ -253,9 +288,13 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument(
         "--download-dataset",
         action="store_true",
-        help="Download data/proofs/2026-10-08 from R2 before running eval",
+        help="Download labels/<date> and proofs/<date> from R2 before running eval",
     )
-    parser.add_argument("--r2-dataset-prefix", default="proofs/2026-10-08")
+    parser.add_argument(
+        "--dataset-date",
+        default="2026-12-02",
+        help="R2 date folder under labels/ and proofs/ (default: 2026-12-02)",
+    )
     parser.add_argument(
         "--upload-r2",
         action="store_true",
@@ -270,16 +309,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     load_dotenv_file(REPO_ROOT / ".env")
     args = parse_args(argv)
 
+    labels_source = args.labels_file
     if args.download_dataset:
-        download_dataset_from_r2(
-            args.r2_dataset_prefix,
-            REPO_ROOT / "data/proofs/2026-10-08",
+        local_labels, local_proofs = download_dataset_from_r2(
+            args.dataset_date,
             dry_run=args.dry_run,
         )
+        labels_source = local_labels
+        if args.latency_glob == str(REPO_ROOT / "data/proofs/**/*.jpg"):
+            args.latency_glob = str(local_proofs / "**/*.jpg")
 
     if args.mode in ("accuracy", "all"):
         run_accuracy_eval(
-            labels_file=args.labels_file,
+            labels_file=labels_source,
             subset_file=args.subset_file,
             limit=args.limit,
             cv_engine_url=args.cv_engine_url,
