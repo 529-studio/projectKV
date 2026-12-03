@@ -52,9 +52,36 @@ export default function HexOverlay({
   trafficLoading = false,
 }: HexOverlayProps) {
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
+  const isMapDraggingRef = useRef(false);
+  const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
+  const [dragSettledEpoch, setDragSettledEpoch] = useState(0);
   const [internalMode, setInternalMode] = useState<ActiveLensMode>('traffic');
 
   const currentMode = mode ?? internalMode;
+
+  useEffect(() => {
+    if (!map) return;
+
+    const handleDragStart = () => {
+      isMapDraggingRef.current = true;
+    };
+    const handleDragEnd = () => {
+      isMapDraggingRef.current = false;
+      setDragSettledEpoch((n) => n + 1);
+    };
+    const handleMouseDown = (e: L.LeafletMouseEvent) => {
+      pointerDownPosRef.current = { x: e.containerPoint.x, y: e.containerPoint.y };
+    };
+
+    map.on('dragstart', handleDragStart);
+    map.on('dragend', handleDragEnd);
+    map.on('mousedown', handleMouseDown);
+    return () => {
+      map.off('dragstart', handleDragStart);
+      map.off('dragend', handleDragEnd);
+      map.off('mousedown', handleMouseDown);
+    };
+  }, [map]);
 
   const handleSelectMode = (newMode: ActiveLensMode) => {
     // If clicking already active mode, toggle it off for clean map exploration
@@ -85,6 +112,9 @@ export default function HexOverlay({
     if (!layerGroupRef.current) {
       layerGroupRef.current = L.layerGroup().addTo(map);
     }
+    if (isMapDraggingRef.current) {
+      return;
+    }
     const layerGroup = layerGroupRef.current;
     layerGroup.clearLayers();
 
@@ -111,14 +141,16 @@ export default function HexOverlay({
 
     const attachCommonEvents = (polygon: CustomPolygon, baseFill: number) => {
       polygon._baseFillOpacity = baseFill;
-      polygon.on('mousedown', (e) => {
-        if (e.originalEvent && typeof e.originalEvent.preventDefault === 'function') {
-          e.originalEvent.preventDefault();
-        }
-      });
 
       polygon.on('click', (e) => {
         if (!isFloodVisibleAtZoom(map.getZoom())) return;
+        if (pointerDownPosRef.current) {
+          const dx = e.containerPoint.x - pointerDownPosRef.current.x;
+          const dy = e.containerPoint.y - pointerDownPosRef.current.y;
+          if (Math.hypot(dx, dy) > 6) {
+            return;
+          }
+        }
         L.DomEvent.stopPropagation(e);
         polygon.closeTooltip();
 
@@ -350,7 +382,9 @@ export default function HexOverlay({
     return () => {
       map.off('zoomstart', handleZoomStart);
       map.off('zoomend', handleZoomEnd);
-      layerGroup.clearLayers();
+      if (!isMapDraggingRef.current) {
+        layerGroup.clearLayers();
+      }
     };
   }, [
     map,
@@ -359,6 +393,7 @@ export default function HexOverlay({
     radarHexCells,
     currentMode,
     lang,
+    dragSettledEpoch,
   ]);
 
   useEffect(() => {
@@ -421,8 +456,8 @@ export default function HexOverlay({
           <path d="M8 14v6" />
           <path d="M12 16v6" />
         </svg>
-        <span className="hidden sm:inline">{FLOOD_I18N.LAYER_RADAR[lang]}</span>
-        <span className="sm:hidden">{FLOOD_I18N.LAYER_RADAR_SHORT[lang]}</span>
+        <span className="hidden lg:inline">{FLOOD_I18N.LAYER_RADAR[lang]}</span>
+        <span className="lg:hidden">{FLOOD_I18N.LAYER_RADAR_SHORT[lang]}</span>
         {radarLoading ? (
           <span className="w-1.5 h-1.5 rounded-full bg-sky-300 animate-pulse ml-0.5" />
         ) : radarRainActive ? (
@@ -474,10 +509,10 @@ export default function HexOverlay({
         >
           <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
         </svg>
-        <span className="hidden sm:inline">
+        <span className="hidden lg:inline">
           {lang === 'vi' ? 'Camera ngập' : 'Camera flood'}
         </span>
-        <span className="sm:hidden">
+        <span className="lg:hidden">
           {lang === 'vi' ? 'Ngập' : 'Flood'}
         </span>
         {floodLoading ? (
@@ -535,8 +570,8 @@ export default function HexOverlay({
           <path d="M9 17h6" />
           <circle cx="17" cy="17" r="2" />
         </svg>
-        <span className="hidden sm:inline">{FLOOD_I18N.LAYER_TRAFFIC[lang]}</span>
-        <span className="sm:hidden">{FLOOD_I18N.LAYER_TRAFFIC_SHORT[lang]}</span>
+        <span className="hidden lg:inline">{FLOOD_I18N.LAYER_TRAFFIC[lang]}</span>
+        <span className="lg:hidden">{FLOOD_I18N.LAYER_TRAFFIC_SHORT[lang]}</span>
         {trafficLoading ? (
           <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 animate-pulse ml-0.5" />
         ) : congestedCount > 0 ? (

@@ -22,7 +22,6 @@ export default function CorridorRouteLayer({
   showPolyline = true,
 }: CorridorRouteLayerProps) {
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
-  const activeRoadKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!map) return;
@@ -41,16 +40,10 @@ export default function CorridorRouteLayer({
     layerGroup.clearLayers();
 
     if (!routeData || !routeData.geojson || !routeData.geojson.features) {
-      activeRoadKeyRef.current = null;
       return;
     }
 
     const { summary, geojson } = routeData;
-    const isNewCorridor = activeRoadKeyRef.current !== summary.road_key;
-    activeRoadKeyRef.current = summary.road_key;
-
-    let corridorPolyline: L.Polyline | null = null;
-    let initialFitBounds: L.LatLngBounds | null = null;
 
     // 1. Render LineString corridor route (if polyline visibility is enabled)
     for (const feature of geojson.features) {
@@ -72,8 +65,6 @@ export default function CorridorRouteLayer({
           lineCap: 'round',
           lineJoin: 'round',
         });
-
-        initialFitBounds = coreLine.getBounds();
 
         if (showPolyline) {
           // Outer glow polyline for high-contrast sunlight readability
@@ -121,7 +112,6 @@ export default function CorridorRouteLayer({
 
           layerGroup.addLayer(glowLine);
           layerGroup.addLayer(coreLine);
-          corridorPolyline = coreLine;
         }
       }
     }
@@ -174,18 +164,6 @@ export default function CorridorRouteLayer({
         marker.bindTooltip(tooltipHtml, { direction: 'top' });
 
         layerGroup.addLayer(marker);
-      }
-    }
-
-    // 3. Smoothly animate and fit viewport bounds on initial corridor selection
-    if (isNewCorridor) {
-      const bounds = initialFitBounds || (corridorPolyline ? corridorPolyline.getBounds() : null);
-      if (bounds && bounds.isValid()) {
-        map.fitBounds(bounds, {
-          padding: [60, 60],
-          maxZoom: 15,
-          animate: true,
-        });
       }
     }
 

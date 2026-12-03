@@ -36,15 +36,33 @@ routing passability, and tooltips with the Go backend contract:
     severity badges from `FLOOD_I18N` when active flooding/wetness is observed.
   - `hotsetUtils.ts` renders tooltips and marker colors from canonical traffic
     `severity` without `pcu_total` or `saturation_index`.
+- **Map-first UI declutter & interaction fixes**:
+  - `PhuongTreeFilter.tsx` auto-switches to the `corridors` tab when selecting a
+    corridor pill without an active ward filter and smoothly scrolls the expanded
+    corridor row into view inside the sidebar container (`scrollIntoView`), plus
+    collapses the sidebar toggleable (`«` / `»`) and hides the dry citywide banner.
+  - `MapComponent.tsx`, `CorridorRouteLayer.tsx`, and `HexOverlay.tsx` guard
+    `fitBounds` with a logical `filterKey` transition ref and `isMapDraggingRef`
+    (`dragstart` / `dragend`), remove duplicate `fitBounds` calls and `mousedown`
+    `preventDefault()`, and ignore clicks after drags (`> 6px`) so SSE camera
+    updates never snap the user's panned viewport back onto the selected corridor.
+  - Decluttered `page.tsx`, `CorridorOverviewCard.tsx`, `HourlyTimelineScrubber.tsx`,
+    `PinnedDock.tsx`, `MapLegend.tsx`, and `TrafficSyncBanner.tsx`: moved Web Push
+    opt-in, camera counts, and secondary dock presets into popovers/drawers,
+    defaulted corridor overview & hourly scrubber cards to collapsed summaries,
+    auto-dismissed `TrafficSyncBanner` once verdicts load, moved Zoom controls to
+    `topright`, and set tablet (`< 1024px`) sidebar to start collapsed.
 
 ## Verification
 
-- `apps/web`: `npx tsc --noEmit`, `npm test` (89 suites, 435 tests), and
-  `npm run build` static export passed cleanly after the final edit.
-- Live E2E check against `services/go-server` (`PORT=3001`) + static `apps/web/out`
-  (`PORT=3000`) in Playwright (desktop `1440x900` and mobile `390x844`):
-  confirmed 200 OK across `/api/cameras`, `/api/corridors/commute-eval` (without
-  `?vehicle=`), `/api/roads/*/route`, `/api/forecast/hourly`, zero requests to
-  deleted `/forecast` or `/history` endpoints, zero JS console/CORS errors from
-  P3 surfaces, clean `CameraModal`, `CorridorOverviewCard`, `PinnedDock`, and
-  `NotificationDrawer` rendering.
+- `apps/web`: `npx tsc --noEmit`, `npm test` (89 suites, 437 tests),
+  `npx eslint --no-cache src`, and `npm run build` static export passed cleanly
+  after the final edit.
+- Live E2E check against `services/go-server` (`:3000`) + Next dev/static UI
+  (`:3001`) in Playwright across **Desktop (`1440x900`)**, **Tablet (`768x1024`)**,
+  and **Mobile (`390x844`)**: confirmed 200 OK across `/api/cameras`,
+  `/api/corridors/commute-eval` (without `?vehicle=`), `/api/roads/*/route`,
+  `/api/forecast/hourly`, zero requests to deleted `/forecast` or `/history`
+  endpoints, zero JS console/CORS errors, zero horizontal overflow, clean
+  non-overlapping top/bottom HUD layout across all 3 viewports, sidebar corridor
+  auto-scroll, and uninterrupted sustained hold-drag map panning without snap-back.

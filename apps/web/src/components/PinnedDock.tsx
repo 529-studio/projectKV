@@ -56,9 +56,10 @@ export default function PinnedDock({
   const [isMobileExpanded, setIsMobileExpanded] = useState(false);
   // Desktop dock collapsed state
   const [isDesktopCollapsed, setIsDesktopCollapsed] = useState(false);
+  const [showDockMenu, setShowDockMenu] = useState(false);
 
   // Size preset & view mode (persisted in localStorage)
-  const [sizePreset, setSizePreset] = useState<DockSizePreset>('M');
+  const [sizePreset, setSizePreset] = useState<DockSizePreset>('S');
   const [viewMode, setViewMode] = useState<DockViewMode>('strip');
 
   // Drag-to-reorder state via Pointer Events
@@ -746,74 +747,85 @@ export default function PinnedDock({
             )}
           </div>
 
-          {/* Right: Controls (Size Presets, Grid Toggle, Clear, Collapse) */}
-          <div className="flex items-center gap-2">
-            {/* Size Presets (S / M / L) */}
-            <div className="flex items-center bg-zinc-950 border border-zinc-800 rounded p-0.5 text-[10.5px]">
-              {(['S', 'M', 'L'] as DockSizePreset[]).map((size) => (
-                <button
-                  key={size}
-                  type="button"
-                  onClick={() => handleSizeChange(size)}
-                  className={`min-h-[48px] min-w-[48px] px-2 py-0.5 rounded-sm transition cursor-pointer font-bold ${
-                    sizePreset === size
-                      ? 'bg-zinc-800 text-white shadow-sm'
-                      : 'text-zinc-400 hover:text-zinc-200'
-                  }`}
-                  title={`${PINNED_DOCK_I18N.SIZE_PRESETS[size][lang]}`}
-                  aria-label={`Size preset: ${size}`}
-                >
-                  {size}
-                </button>
-              ))}
-            </div>
-
-            {/* View Mode Toggle (Strip vs Full-width Grid) */}
-            <div className="flex items-center bg-zinc-950 border border-zinc-800 rounded p-0.5 text-[10.5px]">
-              <button
-                type="button"
-                onClick={() => handleViewModeChange('strip')}
-                className={`min-h-[48px] min-w-[48px] px-3 py-0.5 rounded-sm transition cursor-pointer flex items-center gap-1 ${
-                  viewMode === 'strip'
-                    ? 'bg-zinc-800 text-white'
-                    : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-                title={PINNED_DOCK_I18N.VIEW_MODE.STRIP[lang]}
-                aria-label={PINNED_DOCK_I18N.VIEW_MODE.STRIP[lang]}
-              >
-                <span>▤</span>
-                <span>{PINNED_DOCK_I18N.VIEW_MODE.STRIP[lang]}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleViewModeChange('grid')}
-                className={`min-h-[48px] min-w-[48px] px-3 py-0.5 rounded-sm transition cursor-pointer flex items-center gap-1 ${
-                  viewMode === 'grid'
-                    ? 'bg-zinc-800 text-white'
-                    : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-                title={PINNED_DOCK_I18N.FULL_WIDTH_GRID[lang]}
-                aria-label={PINNED_DOCK_I18N.FULL_WIDTH_GRID[lang]}
-              >
-                <span>▦</span>
-                <span>{PINNED_DOCK_I18N.VIEW_MODE.GRID[lang]}</span>
-              </button>
-            </div>
-
-            {/* Clear All button */}
+          {/* Right: Compact Layout Settings Menu + Collapse Toggle */}
+          <div className="relative flex items-center gap-1.5">
             <button
               type="button"
-              onClick={onClear}
-              className="min-h-[48px] min-w-[48px] px-3 py-0.5 bg-zinc-950 border border-zinc-700 hover:border-red-500 text-zinc-400 hover:text-red-400 rounded transition cursor-pointer text-[10.5px]"
+              onClick={() => setShowDockMenu((prev) => !prev)}
+              className="min-h-[36px] min-w-[36px] px-2.5 py-1 rounded bg-zinc-950 border border-zinc-700 hover:border-zinc-500 text-zinc-300 hover:text-white transition cursor-pointer text-[11px]"
+              aria-expanded={showDockMenu}
+              aria-label={lang === 'vi' ? 'Tuỳ chọn hiển thị dock' : 'Dock layout options'}
+              title={lang === 'vi' ? 'Kích thước & Bố cục' : 'Size & Layout'}
             >
-              {PINNED_DOCK_I18N.CLEAR_ALL[lang]}
+              ⋯ {sizePreset}
             </button>
+
+            {showDockMenu && (
+              <div className="absolute right-0 bottom-full mb-1.5 z-[860] w-52 bg-zinc-950/95 border border-zinc-700 rounded-lg shadow-2xl backdrop-blur-md p-2 flex flex-col gap-2 text-xs">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] text-zinc-400 uppercase">{lang === 'vi' ? 'Cỡ ô' : 'Size'}</span>
+                  <div className="flex items-center bg-zinc-900 border border-zinc-800 rounded p-0.5 text-[10.5px]">
+                    {(['S', 'M', 'L'] as DockSizePreset[]).map((size) => (
+                      <button
+                        key={size}
+                        type="button"
+                        onClick={() => handleSizeChange(size)}
+                        className={`min-h-[32px] min-w-[32px] px-1.5 rounded-sm transition cursor-pointer font-bold ${
+                          sizePreset === size
+                            ? 'bg-zinc-700 text-white'
+                            : 'text-zinc-400 hover:text-zinc-200'
+                        }`}
+                        title={`${PINNED_DOCK_I18N.SIZE_PRESETS[size][lang]}`}
+                        aria-label={`Size preset: ${size}`}
+                      >
+                        {size}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] text-zinc-400 uppercase">{lang === 'vi' ? 'Dạng' : 'View'}</span>
+                  <div className="flex items-center bg-zinc-900 border border-zinc-800 rounded p-0.5 text-[10.5px]">
+                    <button
+                      type="button"
+                      onClick={() => handleViewModeChange('strip')}
+                      className={`min-h-[32px] px-2 rounded-sm transition cursor-pointer ${
+                        viewMode === 'strip' ? 'bg-zinc-700 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      {PINNED_DOCK_I18N.VIEW_MODE.STRIP[lang]}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleViewModeChange('grid')}
+                      className={`min-h-[32px] px-2 rounded-sm transition cursor-pointer ${
+                        viewMode === 'grid' ? 'bg-zinc-700 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      {PINNED_DOCK_I18N.VIEW_MODE.GRID[lang]}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDockMenu(false);
+                    onClear();
+                  }}
+                  className="w-full min-h-[36px] px-2 bg-zinc-900 border border-zinc-700 hover:border-red-500 text-zinc-300 hover:text-red-400 rounded transition cursor-pointer text-[11px]"
+                >
+                  {PINNED_DOCK_I18N.CLEAR_ALL[lang]}
+                </button>
+              </div>
+            )}
 
             {/* Collapse / Expand Toggle */}
             <button
               type="button"
               onClick={() => setIsDesktopCollapsed((prev) => !prev)}
-              className="min-h-[48px] min-w-[48px] px-2 py-0.5 text-zinc-400 hover:text-white transition cursor-pointer text-xs"
+              className="min-h-[36px] min-w-[36px] px-2 py-0.5 text-zinc-400 hover:text-white transition cursor-pointer text-xs"
               title={
                 isDesktopCollapsed
                   ? PINNED_DOCK_I18N.EXPAND[lang]
