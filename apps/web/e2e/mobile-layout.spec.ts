@@ -1,6 +1,6 @@
 /**
  * Playwright e2e spec: Mobile HUD layout deconfliction across iPhone SE (375x667) and iPhone 16 (393x852).
- * Verifies zero overlap between NotificationPromptBanner, 2-row floating header, bottom FABs, and HourlyTimelineScrubber.
+ * Verifies zero overlap between the top header row, lens bar, bottom FABs, and HourlyTimelineScrubber.
  * All assertions are in English per AGENTS.md Rule 1 (zero emoji).
  */
 import { test, expect } from '@playwright/test';
@@ -59,7 +59,7 @@ for (const vp of VIEWPORTS) {
   test.describe(`Mobile HUD layout deconfliction on ${vp.name} (${vp.width}x${vp.height})`, () => {
     test.use({ viewport: { width: vp.width, height: vp.height } });
 
-    test('no overlap between NotificationPromptBanner, top header, bottom FABs, and HourlyTimelineScrubber', async ({ page }) => {
+    test('no overlap between top header, lens controls, bottom FABs, and HourlyTimelineScrubber', async ({ page }) => {
       await page.addInitScript(() => {
         localStorage.setItem('warded_landing_seen_v1', Date.now().toString());
         Object.defineProperty(window, 'Notification', {
@@ -90,22 +90,24 @@ for (const vp of VIEWPORTS) {
 
       await page.goto('/');
 
-      const banner = page.getByRole('region', { name: /Get Flood Alerts For Your Route|Nhận cảnh báo ngập/i });
-      await expect(banner).toBeVisible({ timeout: 8_000 });
-      const bannerBox = await banner.boundingBox();
-      expect(bannerBox).not.toBeNull();
-
-      // Top mobile search trigger (rendered after OVERLAY STACK in DOM) must sit below banner with readable width
+      // Top mobile search trigger sits flush near top without persistent banner overlap
       const searchButtons = page.getByRole('button', {
         name: /Tìm camera theo đường, phường|Search cameras by street, ward/i,
       });
       const headerSearchBtn = searchButtons.last();
-      await expect(headerSearchBtn).toBeVisible();
+      await expect(headerSearchBtn).toBeVisible({ timeout: 8_000 });
       const headerSearchBox = await headerSearchBtn.boundingBox();
       expect(headerSearchBox).not.toBeNull();
-      expect(headerSearchBox!.y).toBeGreaterThanOrEqual(bannerBox!.y + bannerBox!.height - 1);
+      expect(headerSearchBox!.y).toBeLessThanOrEqual(24);
       expect(headerSearchBox!.width).toBeGreaterThanOrEqual(180);
       expect(headerSearchBox!.height).toBeGreaterThanOrEqual(48);
+
+      // Map lens pill bar sits below Row 1 header without colliding with Row 1
+      const radarLensBtn = page.getByRole('button', { name: /Radar/i }).first();
+      await expect(radarLensBtn).toBeVisible({ timeout: 8_000 });
+      const radarBox = await radarLensBtn.boundingBox();
+      expect(radarBox).not.toBeNull();
+      expect(radarBox!.y).toBeGreaterThanOrEqual(headerSearchBox!.y + headerSearchBox!.height - 1);
 
       // HourlyTimelineScrubber must be visible and bottom FABs must sit strictly above it
       const scrubber = page.getByRole('region', { name: /Hourly tide & rain timeline scrubber|Thanh trượt dự báo/i });
@@ -128,8 +130,6 @@ for (const vp of VIEWPORTS) {
 
       // Also verify the whole layout fits horizontally within viewport width
       expect(scrubberBox!.width).toBeLessThanOrEqual(vp.width);
-
-      await page.screenshot({ path: `/tmp/fixed-${vp.slug}.png` });
     });
   });
 }
@@ -137,7 +137,7 @@ for (const vp of VIEWPORTS) {
 test.describe('Desktop HUD toolbar stability (1440x900)', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('toggling CHÚ GIẢI legend popover does not shift toolbar buttons', async ({ page }) => {
+  test('toggling LAYERS legend popover does not shift toolbar buttons', async ({ page }) => {
     await page.addInitScript(() => {
       localStorage.setItem('warded_landing_seen_v1', Date.now().toString());
     });
@@ -150,8 +150,10 @@ test.describe('Desktop HUD toolbar stability (1440x900)', () => {
     });
     await page.goto('/', { waitUntil: 'networkidle' });
 
-    const legendBtn = page.getByRole('button', { name: /Toggle map legend|Đóng\/mở chú giải bản đồ/i });
-    const routeBtn = page.getByRole('button', { name: /Lộ trình|My Route/i }).first();
+    const legendBtn = page.getByRole('button', {
+      name: /Toggle map layers & legend|Đóng\/mở lớp & chú giải bản đồ/i,
+    });
+    const routeBtn = page.getByRole('button', { name: /Lộ trình|My Commute Route|My Route/i }).first();
     await expect(legendBtn).toBeVisible({ timeout: 8_000 });
     await expect(routeBtn).toBeVisible();
     await page.waitForTimeout(200);

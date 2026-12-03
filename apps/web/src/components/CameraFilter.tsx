@@ -18,20 +18,16 @@ export default function CameraFilter({
   lang = 'vi',
 }: CameraFilterProps) {
   const counterText = CAMERA_FILTER_I18N.COUNTER[lang](visibleCount, totalCount);
-  const counterCompactText = CAMERA_FILTER_I18N.COUNTER_COMPACT[lang](visibleCount, totalCount);
   const buttonText = hideOfflineCameras
     ? CAMERA_FILTER_I18N.SHOW_OFFLINE_BTN[lang]
     : CAMERA_FILTER_I18N.HIDE_OFFLINE_BTN[lang];
-  const buttonCompactText = hideOfflineCameras
-    ? CAMERA_FILTER_I18N.SHOW_OFFLINE_BTN_COMPACT[lang]
-    : CAMERA_FILTER_I18N.HIDE_OFFLINE_BTN_COMPACT[lang];
   const tooltipText = CAMERA_FILTER_I18N.TOOLTIP[lang](hideOfflineCameras);
 
   return (
-    <div className="flex items-center gap-1.5 pointer-events-auto">
+    <div className="flex flex-col gap-1.5 w-full pointer-events-auto">
       {/* Camera Counter Badge */}
       <div
-        className="bg-zinc-950/95 border border-zinc-700 text-zinc-300 px-2.5 py-1.5 rounded-lg shadow-xl backdrop-blur-md font-mono text-xs select-none flex items-center gap-2 transition-all"
+        className="w-full bg-zinc-900/90 border border-zinc-800 text-zinc-300 px-3 py-2 rounded-lg font-mono text-xs select-none flex items-center gap-2 transition-all"
         role="status"
         aria-live="polite"
       >
@@ -40,9 +36,8 @@ export default function CameraFilter({
             hideOfflineCameras ? 'bg-emerald-400' : 'bg-zinc-500'
           }`}
         />
-        <span className="font-semibold text-zinc-200 text-[11px] md:text-xs whitespace-nowrap">
-          <span className="hidden sm:inline">{counterText}</span>
-          <span className="sm:hidden">{counterCompactText}</span>
+        <span className="font-semibold text-zinc-200 text-[11px] sm:text-xs truncate">
+          {counterText}
         </span>
       </div>
 
@@ -53,15 +48,21 @@ export default function CameraFilter({
         title={tooltipText}
         aria-label={buttonText}
         aria-pressed={hideOfflineCameras}
-        className={`px-2.5 py-1.5 rounded-lg font-mono text-[11px] md:text-xs font-semibold border shadow-xl backdrop-blur-md transition-all cursor-pointer flex items-center gap-1 whitespace-nowrap active:scale-[0.98] select-none ${
+        className={`w-full px-3 py-2 rounded-lg font-mono text-[11px] sm:text-xs font-semibold border transition-all cursor-pointer flex items-center justify-between gap-2 active:scale-[0.99] select-none ${
           hideOfflineCameras
-            ? 'bg-zinc-900/90 border-zinc-700 text-zinc-300 hover:border-zinc-500 hover:bg-zinc-800 hover:text-white'
-            : 'bg-zinc-900/90 border-zinc-600 text-zinc-100 hover:bg-zinc-800 hover:border-zinc-400'
+            ? 'bg-emerald-950/50 border-emerald-700/70 text-emerald-200 hover:bg-emerald-950/70'
+            : 'bg-zinc-900/90 border-zinc-700 text-zinc-200 hover:bg-zinc-800 hover:border-zinc-500 hover:text-white'
         }`}
       >
-        <span className="leading-none">
-          <span className="hidden sm:inline">{buttonText}</span>
-          <span className="sm:hidden">{buttonCompactText}</span>
+        <span className="leading-snug text-left">{buttonText}</span>
+        <span
+          className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded shrink-0 ${
+            hideOfflineCameras
+              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+              : 'bg-zinc-800 text-zinc-400 border border-zinc-700'
+          }`}
+        >
+          {hideOfflineCameras ? (lang === 'vi' ? 'Đang ẩn' : 'Hidden') : (lang === 'vi' ? 'Hiện hết' : 'All')}
         </span>
       </button>
     </div>
