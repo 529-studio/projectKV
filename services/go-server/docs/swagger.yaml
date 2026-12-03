@@ -84,7 +84,6 @@ definitions:
         description: '[[x, y], ...] normalized to [0, 1]'
         items:
           items:
-            format: float64
             type: number
           type: array
         type: array
@@ -197,7 +196,6 @@ definitions:
         description: Normalized [[x, y], ...] in [0, 1] range
         items:
           items:
-            format: float64
             type: number
           type: array
         type: array
@@ -210,10 +208,6 @@ definitions:
         type: string
       confidence:
         type: number
-      flood_depth_cm:
-        type: number
-      flood_hazard_level:
-        type: integer
       flood_severity:
         type: string
       latitude:
@@ -256,8 +250,6 @@ definitions:
         type: string
       total_distance_km:
         type: number
-      vehicle:
-        $ref: '#/definitions/corridor.VehicleType'
       worst_bottleneck:
         $ref: '#/definitions/corridor.CommuteHazardBottleneck'
     type: object
@@ -271,38 +263,12 @@ definitions:
         type: string
       description:
         type: string
-      flood_depth_cm:
-        type: number
-      flood_hazard_level:
-        type: integer
       flood_severity:
         type: string
       name:
         type: string
       severity:
         type: string
-    type: object
-  corridor.CorridorHistoryResponse:
-    properties:
-      hours:
-        type: integer
-      road_key:
-        type: string
-      station:
-        description: '"phu_an" | "nha_be"'
-        type: string
-      station_name:
-        additionalProperties:
-          type: string
-        description: 'e.g. {"vi": "Trạm Phú An (Sông Sài Gòn)", "en": "Phu An Station
-          (Saigon River)"}'
-        type: object
-      summary:
-        $ref: '#/definitions/corridor.HistorySummary'
-      timeline:
-        items:
-          $ref: '#/definitions/corridor.HourlyHistoryItem'
-        type: array
     type: object
   corridor.CorridorRouteSummary:
     properties:
@@ -324,10 +290,6 @@ definitions:
         type: number
       length_km:
         type: number
-      max_depth_cm:
-        type: number
-      max_hazard_level:
-        type: integer
       passability_verdict:
         $ref: '#/definitions/corridor.PassabilityVerdict'
       road_key:
@@ -341,8 +303,6 @@ definitions:
         type: array
       total_cameras:
         type: integer
-      vehicle:
-        $ref: '#/definitions/corridor.VehicleType'
       verified_cameras:
         type: integer
       worst_flood_severity:
@@ -359,8 +319,6 @@ definitions:
           $ref: '#/definitions/corridor.CameraVerdict'
         type: array
       coverage_pct:
-        type: number
-      max_depth_cm:
         type: number
       oldest_observation_age_s:
         type: integer
@@ -396,8 +354,6 @@ definitions:
         type: integer
       is_dry_route:
         type: boolean
-      max_depth_cm:
-        type: number
       original_corridor_key:
         type: string
       original_corridor_name:
@@ -405,44 +361,6 @@ definitions:
       passability_verdict:
         $ref: '#/definitions/corridor.PassabilityVerdict'
       reason:
-        type: string
-    type: object
-  corridor.HistorySummary:
-    properties:
-      headline:
-        additionalProperties:
-          type: string
-        type: object
-      max_depth_cm:
-        type: number
-      peak_flood_time:
-        type: string
-      peak_tide_level_m:
-        type: number
-      peak_tide_time:
-        type: string
-    type: object
-  corridor.HourlyHistoryItem:
-    properties:
-      avg_depth_cm:
-        description: Arithmetic mean depth in cm (0.0 if dry/unmeasured)
-        type: number
-      hazard_level:
-        description: '"CLEAR" | "CAUTION" | "IMPASSABLE"'
-        type: string
-      hour_label:
-        description: e.g. "17:00"
-        type: string
-      max_depth_cm:
-        description: Peak flood depth observed along the corridor in cm
-        type: number
-      tide_alert_level:
-        description: '"NORMAL" | "LEVEL_1" | "LEVEL_2" | "LEVEL_3"'
-        type: string
-      tide_level_m:
-        description: Astronomical tide height in meters
-        type: number
-      time:
         type: string
     type: object
   corridor.PassabilityVerdict:
@@ -457,11 +375,6 @@ definitions:
       PassabilityImpassable: NGUY CƠ CHẾT MÁY / THỦY KÍCH
       PassabilityPassable: THÔNG THOÁNG
       PassabilityUnknown: CHƯA ĐỦ DỮ LIỆU
-    x-enum-descriptions:
-    - THÔNG THOÁNG
-    - CẢNH BÁO XE GẦM THẤP / ÙN TẮC
-    - NGUY CƠ CHẾT MÁY / THỦY KÍCH
-    - CHƯA ĐỦ DỮ LIỆU
     x-enum-varnames:
     - PassabilityPassable
     - PassabilityCaution
@@ -514,18 +427,6 @@ definitions:
     - TidalGateClosedPumping
     - TidalGateOpenGravity
     - TidalGateMaintenance
-  corridor.VehicleType:
-    enum:
-    - scooter
-    - motorbike
-    - sedan
-    - suv
-    type: string
-    x-enum-varnames:
-    - VehicleScooter
-    - VehicleMotorbike
-    - VehicleSedan
-    - VehicleSUV
   feedback.ErrorResponse:
     properties:
       error:
@@ -588,195 +489,6 @@ definitions:
       remaining_rpm:
         type: integer
     type: object
-  forecast.AvailabilityStatus:
-    enum:
-    - ok
-    - insufficient_history
-    - model_unvalidated
-    - stale
-    - ok
-    - insufficient_history
-    - model_unvalidated
-    - stale
-    type: string
-    x-enum-varnames:
-    - StatusOk
-    - StatusInsufficientHistory
-    - StatusModelUnvalidated
-    - StatusStale
-    - AvailabilityOK
-    - AvailabilityInsufficientHistory
-    - AvailabilityModelUnvalidated
-    - AvailabilityStale
-  forecast.ConfidenceIntervals:
-    properties:
-      saturation_index:
-        $ref: '#/definitions/forecast.Interval'
-      speed_kmh:
-        $ref: '#/definitions/forecast.Interval'
-    type: object
-  forecast.CurrentCondition:
-    properties:
-      confidence:
-        type: number
-      observed_at:
-        type: string
-      saturation_index:
-        type: number
-      severity:
-        type: string
-      speed_kmh:
-        type: number
-    type: object
-  forecast.ErrorKind:
-    enum:
-    - invalid_parameter
-    - not_found
-    - insufficient_history
-    - model_unvalidated
-    - service_unavailable
-    type: string
-    x-enum-varnames:
-    - KindInvalidParameter
-    - KindNotFound
-    - KindInsufficientHistory
-    - KindModelUnvalidated
-    - KindServiceUnavailable
-  forecast.ErrorResponse:
-    properties:
-      availability:
-        $ref: '#/definitions/forecast.AvailabilityStatus'
-      error:
-        $ref: '#/definitions/forecast.ErrorKind'
-      message:
-        type: string
-      model:
-        $ref: '#/definitions/forecast.ModelMetadata'
-      requirements:
-        $ref: '#/definitions/forecast.Requirements'
-    type: object
-  forecast.FitWindow:
-    properties:
-      end:
-        type: string
-      start:
-        type: string
-    type: object
-  forecast.HorizonMetric:
-    properties:
-      horizon_minutes:
-        type: integer
-      mae:
-        type: number
-      rmse:
-        type: number
-      sample_count:
-        type: integer
-    type: object
-  forecast.HorizonPrediction:
-    properties:
-      confidence:
-        type: number
-      confidence_intervals:
-        $ref: '#/definitions/forecast.ConfidenceIntervals'
-      horizon_minutes:
-        type: integer
-      predicted_saturation_index:
-        type: number
-      predicted_severity:
-        type: string
-      predicted_speed_kmh:
-        type: number
-      target_time:
-        type: string
-    type: object
-  forecast.Interval:
-    properties:
-      lower_95:
-        type: number
-      upper_95:
-        type: number
-    type: object
-  forecast.ModelMetadata:
-    properties:
-      artifact_sha256:
-        type: string
-      experimental:
-        type: boolean
-      fit_cameras:
-        type: integer
-      fit_data_sha256:
-        type: string
-      fit_rows:
-        type: integer
-      fit_source:
-        type: string
-      fit_window:
-        $ref: '#/definitions/forecast.FitWindow'
-      mae:
-        type: number
-      metrics:
-        items:
-          $ref: '#/definitions/forecast.HorizonMetric'
-        type: array
-      name:
-        type: string
-      sha256:
-        type: string
-      target_mode:
-        type: string
-      validated:
-        type: boolean
-      version:
-        type: string
-    type: object
-  forecast.MultiHorizonResponse:
-    properties:
-      availability:
-        $ref: '#/definitions/forecast.AvailabilityStatus'
-      base_time:
-        type: string
-      camera_id:
-        type: string
-      current:
-        $ref: '#/definitions/forecast.CurrentCondition'
-      experimental:
-        type: boolean
-      generated_at:
-        type: string
-      horizons:
-        items:
-          $ref: '#/definitions/forecast.HorizonPrediction'
-        type: array
-      model:
-        $ref: '#/definitions/forecast.ModelMetadata'
-      road_key:
-        type: string
-      source_data:
-        $ref: '#/definitions/forecast.SourceData'
-    type: object
-  forecast.Requirements:
-    properties:
-      min_observations:
-        type: integer
-      observed_samples:
-        type: integer
-      required_window_minutes:
-        type: integer
-    type: object
-  forecast.SourceData:
-    properties:
-      age_minutes:
-        type: number
-      last_observed_at:
-        type: string
-      sample_count:
-        type: integer
-      stale:
-        type: boolean
-      window_minutes:
-        type: integer
-    type: object
   harvester.RainWatcherStatus:
     properties:
       cooldown_minutes:
@@ -788,6 +500,14 @@ definitions:
     type: object
   harvester.RunRecord:
     properties:
+      breaker_skipped:
+        description: |-
+          Degraded breakdown: a camera skipped by its open circuit breaker never
+          issued an upstream request; a stale fallback had a last good frame but
+          produced no fresh one; unknown means no usable state at all.
+        type: integer
+      degraded:
+        type: integer
       duration_ms:
         type: integer
       error:
@@ -801,16 +521,26 @@ definitions:
         type: string
       slot:
         type: string
+      stale_fallbacks:
+        type: integer
       started_at:
         type: string
       total_cameras:
         type: integer
+      unknown_fallbacks:
+        type: integer
     type: object
   harvester.RunTotals:
     properties:
+      cameras_breaker_skipped:
+        type: integer
+      cameras_degraded:
+        type: integer
       cameras_failed:
         type: integer
       cameras_harvested:
+        type: integer
+      cameras_stale_fallback:
         type: integer
       rain_runs:
         type: integer
@@ -866,12 +596,6 @@ definitions:
         type: number
       expected_bins:
         type: integer
-      history_coverage_hours:
-        type: number
-      horizon_eligibility:
-        additionalProperties:
-          type: boolean
-        type: object
       longest_gap_seconds:
         type: integer
       observation_bounds:
@@ -884,27 +608,6 @@ definitions:
         type: integer
       window:
         type: string
-    type: object
-  hotset.DirectionalVerdict:
-    properties:
-      capacity_share:
-        type: number
-      direction:
-        description: '"a" or "b"'
-        type: string
-      pcu_total:
-        type: number
-      region_id:
-        type: string
-      saturation_index:
-        type: number
-      severity:
-        description: '"CLEAR" | "MODERATE" | "HEAVY" | "CONGESTED"'
-        type: string
-      vehicle_counts:
-        $ref: '#/definitions/hotset.VehicleCounts'
-      water_ratio:
-        type: number
     type: object
   hotset.FloodStatusResponse:
     properties:
@@ -946,59 +649,21 @@ definitions:
           $ref: '#/definitions/hotset.Verdict'
         type: array
     type: object
-  hotset.VehicleCounts:
-    properties:
-      bus:
-        type: integer
-      car:
-        type: integer
-      container:
-        type: integer
-      motorcycle:
-        type: integer
-      truck:
-        type: integer
-    type: object
   hotset.Verdict:
     properties:
       camera_id:
         type: string
       confidence:
         type: number
-      directions:
-        items:
-          $ref: '#/definitions/hotset.DirectionalVerdict'
-        type: array
-      flood_calibration_ref:
-        type: string
-      flood_depth_cm:
-        description: |-
-          Physical hazard layer (Issue #401, ADR-013 D6).
-
-          Pointers are mandatory: `omitempty` on a bare float64 would erase a measured
-          0.0 and make "dry, verified" indistinguishable from "never measured". Because
-          TrafficStatusResponse, FloodStatusResponse and HotsetStatusResponse all marshal
-          this struct, these five tags carry the fields to every endpoint at once.
-        type: number
-      flood_depth_confidence:
-        type: string
-      flood_hazard_basis:
-        type: string
-      flood_hazard_level:
-        description: 1|2|3; nil unknown
-        type: integer
       flood_severity:
-        description: 'Flood severity: "DRY" | "WET" | "FLOODED_SHALLOW" | "FLOODED_DEEP"
-          | "UNKNOWN"'
+        description: 'Flood severity from the VLM only: "DRY" | "WET" | "FLOODED_SHALLOW"
+          | "FLOODED_DEEP" | "UNKNOWN"'
         type: string
       observed_at:
         type: string
-      pcu_total:
-        type: number
-      saturation_index:
-        type: number
       severity:
-        description: 'Traffic severity: e.g. "CLEAR" | "MODERATE" | "HEAVY" | "CONGESTED"'
+        description: 'Traffic severity: e.g. "CLEAR" | "MODERATE" | "HEAVY" | "CONGESTED"
+          | "UNKNOWN"'
         type: string
       source:
         description: '"mock" | "vlm" | "onnx"'
@@ -1022,7 +687,6 @@ definitions:
         description: '[[lat,lng], ...] boundary for rendering'
         items:
           items:
-            format: float64
             type: number
           type: array
         type: array
@@ -1642,10 +1306,6 @@ paths:
         name: corridors
         required: true
         type: string
-      - description: Vehicle clearance profile (scooter, motorbike, sedan, suv)
-        in: query
-        name: vehicle
-        type: string
       produces:
       - application/json
       responses:
@@ -1665,12 +1325,7 @@ paths:
   /api/corridors/overview:
     get:
       description: Returns list of all arterial commuter corridors with real-time
-        passability verdicts, travel delay in seconds, and peak flood depth.
-      parameters:
-      - description: Vehicle clearance profile (scooter, motorbike, sedan, suv)
-        in: query
-        name: vehicle
-        type: string
+        passability verdicts and travel delay in seconds.
       produces:
       - application/json
       responses:
@@ -1893,36 +1548,6 @@ paths:
       summary: List all known road keys
       tags:
       - Corridor
-  /api/roads/{road_key}/history:
-    get:
-      description: Returns hourly historical flood depths (average and peak) and correlated
-        astronomical river tide elevations for a corridor.
-      parameters:
-      - description: Road Key identifier (e.g. vo_van_kiet, nguyen_huu_canh)
-        in: path
-        name: road_key
-        required: true
-        type: string
-      - description: Number of hours of history to query (default 24, min 1, max 72)
-        in: query
-        name: hours
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/corridor.CorridorHistoryResponse'
-        "404":
-          description: Corridor not found
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      summary: Get downsampled corridor flood history and tidal correlation
-      tags:
-      - Corridor
   /api/roads/{road_key}/route:
     get:
       description: Returns pre-computed GeoJSON FeatureCollection containing LineString
@@ -1933,10 +1558,6 @@ paths:
         in: path
         name: road_key
         required: true
-        type: string
-      - description: Vehicle clearance profile (scooter, motorbike, sedan, suv)
-        in: query
-        name: vehicle
         type: string
       produces:
       - application/json
@@ -2237,52 +1858,6 @@ paths:
       summary: Get latest traffic congestion verdicts
       tags:
       - Traffic
-  /api/v1/cameras/{id}/forecast:
-    get:
-      description: Returns short-horizon congestion forecasts (10, 20, 30 min) for
-        a camera segment using Ridge delta regression or baseline models.
-      parameters:
-      - description: Camera ID
-        in: path
-        name: id
-        required: true
-        type: string
-      - description: Base timestamp in RFC3339 format (default current UTC)
-        in: query
-        name: timestamp
-        type: string
-      - description: Model selector (ridge_delta, persistence, historical_median;
-          default ridge_delta)
-        in: query
-        name: model
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/forecast.MultiHorizonResponse'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/forecast.ErrorResponse'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/forecast.ErrorResponse'
-        "422":
-          description: Unprocessable Entity
-          schema:
-            $ref: '#/definitions/forecast.ErrorResponse'
-        "503":
-          description: Service Unavailable
-          schema:
-            $ref: '#/definitions/forecast.ErrorResponse'
-      summary: Short-horizon congestion forecast
-      tags:
-      - Forecast
-      - Traffic
   /api/v1/cameras/{id}/report-flood:
     post:
       description: Accepts crowd-sourced flood observation, enforces 5-minute per-IP
@@ -2317,8 +1892,8 @@ paths:
       - feedback
   /api/v1/cameras/hotset/status:
     get:
-      description: Returns cached traffic severity, saturation index, and PCU counts
-        for the 50 Hot Set priority arterial cameras with sub-5ms latency.
+      description: Returns cached traffic severity and confidence for the Hot Set
+        priority arterial cameras with sub-5ms latency.
       produces:
       - application/json
       responses:
@@ -2332,15 +1907,14 @@ paths:
             additionalProperties:
               type: string
             type: object
-      summary: Get latest 50 Hot Set traffic status and Saturation Index
+      summary: Get latest Hot Set traffic status
       tags:
       - Cameras
       - Traffic
   /api/v1/hotset/history/coverage:
     get:
       description: Reports observation bounds, 10m bin counts, coverage ratio, longest
-        gap, and per-horizon prediction eligibility across a trailing window (default
-        72h).
+        gap, and total observations across a trailing window (default 72h).
       parameters:
       - description: Camera ID (empty for aggregate across all cameras)
         in: query

@@ -489,18 +489,7 @@ type ServerConfig struct {
 	HexResolution                  int           // default: 7 (HEX_RESOLUTION)
 	HexMinCameras                  int           // default: 3 (HEX_MIN_CAMERAS)
 	HexPolygonFilePath             string        // default: resolvePath("h3_hex_polygons.json")
-	PCUWeightMotorcycle            float64       // default: 0.3 (PCU_WEIGHT_MOTORCYCLE)
-	PCUWeightCar                   float64       // default: 1.0 (PCU_WEIGHT_CAR)
-	PCUWeightBus                   float64       // default: 2.5 (PCU_WEIGHT_BUS)
-	PCUWeightTruck                 float64       // default: 2.0 (PCU_WEIGHT_TRUCK)
-	PCUWeightContainer             float64       // default: 2.0 (PCU_WEIGHT_CONTAINER, folded into Truck per ADR-005 T6)
-	PCUCapacityFloor               float64       // default: 15.0 (PCU_CAPACITY_FLOOR)
-	PCUThresholdModerate           float64       // default: 0.30 (PCU_THRESHOLD_MODERATE)
-	PCUThresholdHeavy              float64       // default: 0.60 (PCU_THRESHOLD_HEAVY)
-	PCUThresholdCongested          float64       // default: 0.80 (PCU_THRESHOLD_CONGESTED)
 	HarvesterEnabled               bool          // default: false (HARVESTER_ENABLED)
-	EnableForecast                 bool          // default: false (ENABLE_FORECAST)
-	EnableUnvalidatedFloodFields   bool          // default: false (ENABLE_UNVALIDATED_FLOOD_FIELDS)
 	HarvesterScheduleHours         string        // default: "7,12,17" (HARVESTER_SCHEDULE_HOURS)
 	HarvesterRainCooldownMinutes   int           // default: 60 (HARVESTER_RAIN_COOLDOWN_MINUTES)
 	HarvesterConcurrency           int           // default: 15 (HARVESTER_CONCURRENCY)
@@ -687,20 +676,7 @@ func LoadConfig() *ServerConfig {
 	hexMinCameras := parseEnvInt("HEX_MIN_CAMERAS", 3, 1)
 	hexPolygonFilePath := parseEnvString("HEX_POLYGON_FILE_PATH", resolvePath("h3_hex_polygons.json"))
 
-	pcuWeightMotorcycle := parseEnvFloat("PCU_WEIGHT_MOTORCYCLE", 0.3, 0.0)
-	pcuWeightCar := parseEnvFloat("PCU_WEIGHT_CAR", 1.0, 0.0)
-	pcuWeightBus := parseEnvFloat("PCU_WEIGHT_BUS", 2.5, 0.0)
-	pcuWeightTruck := parseEnvFloat("PCU_WEIGHT_TRUCK", 2.0, 0.0)
-	pcuWeightContainer := parseEnvFloat("PCU_WEIGHT_CONTAINER", pcuWeightTruck, 0.0)
-
-	pcuCapacityFloor := parseEnvFloat("PCU_CAPACITY_FLOOR", 15.0, 0.0001)
-	pcuThresholdModerate := parseEnvFloat("PCU_THRESHOLD_MODERATE", 0.30, 0.0001)
-	pcuThresholdHeavy := parseEnvFloat("PCU_THRESHOLD_HEAVY", 0.60, 0.0001)
-	pcuThresholdCongested := parseEnvFloat("PCU_THRESHOLD_CONGESTED", 0.80, 0.0001)
-
 	harvesterEnabled := parseEnvBool("HARVESTER_ENABLED", false)
-	enableForecast := parseEnvBool("ENABLE_FORECAST", false)
-	enableUnvalidatedFloodFields := parseEnvBool("ENABLE_UNVALIDATED_FLOOD_FIELDS", false)
 	harvesterScheduleHours := parseEnvString("HARVESTER_SCHEDULE_HOURS", "7,12,17")
 	harvesterRainCooldownMinutes := parseEnvInt("HARVESTER_RAIN_COOLDOWN_MINUTES", 60, 1)
 	harvesterConcurrency := parseEnvInt("HARVESTER_CONCURRENCY", 15, 1)
@@ -754,18 +730,7 @@ func LoadConfig() *ServerConfig {
 		HexResolution:                  hexResolution,
 		HexMinCameras:                  hexMinCameras,
 		HexPolygonFilePath:             hexPolygonFilePath,
-		PCUWeightMotorcycle:            pcuWeightMotorcycle,
-		PCUWeightCar:                   pcuWeightCar,
-		PCUWeightBus:                   pcuWeightBus,
-		PCUWeightTruck:                 pcuWeightTruck,
-		PCUWeightContainer:             pcuWeightContainer,
-		PCUCapacityFloor:               pcuCapacityFloor,
-		PCUThresholdModerate:           pcuThresholdModerate,
-		PCUThresholdHeavy:              pcuThresholdHeavy,
-		PCUThresholdCongested:          pcuThresholdCongested,
 		HarvesterEnabled:               harvesterEnabled,
-		EnableForecast:                 enableForecast,
-		EnableUnvalidatedFloodFields:   enableUnvalidatedFloodFields,
 		HarvesterScheduleHours:         harvesterScheduleHours,
 		HarvesterRainCooldownMinutes:   harvesterRainCooldownMinutes,
 		HarvesterConcurrency:           harvesterConcurrency,

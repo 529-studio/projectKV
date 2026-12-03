@@ -28,8 +28,6 @@ type CorridorAlert struct {
 	RoadName           string    `json:"road_name"`
 	Passability        string    `json:"passability"` // "CLEAR" | "CAUTION" | "IMPASSABLE"
 	WorstFloodSeverity string    `json:"worst_flood_severity,omitempty"`
-	MaxDepthCm         *float64  `json:"max_depth_cm,omitempty"`
-	PeakLocation       string    `json:"peak_location,omitempty"`
 	EstimatedDelayMin  int       `json:"estimated_delay_min,omitempty"`
 	ObservedAt         time.Time `json:"observed_at"`
 	RouteWebURL        string    `json:"route_web_url,omitempty"`

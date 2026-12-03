@@ -395,14 +395,12 @@ func TestGetHotsetStatus_Returns50Cameras(t *testing.T) {
 	for i := 1; i <= 50; i++ {
 		camID := fmt.Sprintf("cam_%03d", i)
 		st.Set(hotset.Verdict{
-			CameraID:        camID,
-			Severity:        hotset.SeverityModerate,
-			Confidence:      0.88,
-			Source:          "onnx",
-			ObservedAt:      now,
-			Timestamp:       now,
-			SaturationIndex: 0.42,
-			PCUTotal:        35.0,
+			CameraID:   camID,
+			Severity:   hotset.SeverityModerate,
+			Confidence: 0.88,
+			Source:     "onnx",
+			ObservedAt: now,
+			Timestamp:  now,
 		})
 	}
 
@@ -431,9 +429,6 @@ func TestGetHotsetStatus_Returns50Cameras(t *testing.T) {
 		if len(resp.Cameras) != 50 {
 			t.Errorf("%s: expected 50 cameras in slice, got %d", ep, len(resp.Cameras))
 		}
-		if resp.Cameras[0].SaturationIndex != 0.42 || resp.Cameras[0].PCUTotal != 35.0 {
-			t.Errorf("%s: expected SI=0.42, PCU=35.0, got SI=%f, PCU=%f", ep, resp.Cameras[0].SaturationIndex, resp.Cameras[0].PCUTotal)
-		}
 	}
 }
 
@@ -441,7 +436,7 @@ func TestGetHotsetStatus_OmitsMockWhenNotDev(t *testing.T) {
 	store := &mockStorer{
 		verdicts: []hotset.Verdict{
 			{CameraID: "cam_mock", Severity: "CLEAR", Source: "mock"},
-			{CameraID: "cam_onnx", Severity: "HEAVY", Source: "onnx", SaturationIndex: 0.75},
+			{CameraID: "cam_onnx", Severity: "HEAVY", Source: "onnx"},
 		},
 	}
 	hProd := hotset.NewHandlerWithConfig(store, true, "production")
@@ -466,14 +461,12 @@ func TestGetHotsetStatus_Sub5msLatency(t *testing.T) {
 	for i := 1; i <= 50; i++ {
 		camID := fmt.Sprintf("cam_%03d", i)
 		st.Set(hotset.Verdict{
-			CameraID:        camID,
-			Severity:        hotset.SeverityModerate,
-			Confidence:      0.88,
-			Source:          "onnx",
-			ObservedAt:      now,
-			Timestamp:       now,
-			SaturationIndex: 0.42,
-			PCUTotal:        35.0,
+			CameraID:   camID,
+			Severity:   hotset.SeverityModerate,
+			Confidence: 0.88,
+			Source:     "onnx",
+			ObservedAt: now,
+			Timestamp:  now,
 		})
 	}
 
@@ -532,15 +525,7 @@ func TestGetHistoryCoverage_Success(t *testing.T) {
 				Latest:   &now,
 			},
 			LongestGapSeconds: 900,
-			HorizonEligibility: map[string]bool{
-				"10m":              true,
-				"20m":              true,
-				"30m":              true,
-				"serving_eligible": true,
-				"refit_eligible":   true,
-			},
-			HistoryCoverageHours: 72.0,
-			Status:               "ok",
+			Status:            "ok",
 		},
 	})
 	r := newTestRouter(h)

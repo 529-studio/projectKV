@@ -114,7 +114,6 @@ type CameraVerdictInfo struct {
 	CameraID      string
 	Severity      string
 	FloodSeverity string
-	FloodDepthCm  *float64
 	Confidence    float64
 	ObservedAt    time.Time
 }

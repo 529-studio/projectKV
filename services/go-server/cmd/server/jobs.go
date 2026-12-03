@@ -9,7 +9,6 @@ import (
 
 	"github.com/529-studio/projectKV/services/go-server/internal/archiver"
 	"github.com/529-studio/projectKV/services/go-server/internal/flood"
-	"github.com/529-studio/projectKV/services/go-server/internal/forecast"
 	"github.com/529-studio/projectKV/services/go-server/internal/harvester"
 	"github.com/529-studio/projectKV/services/go-server/internal/hotset"
 	"github.com/529-studio/projectKV/services/go-server/internal/live"
@@ -96,25 +95,11 @@ func startFloodHexReaper(ctx context.Context, agg *live.FloodHexAggregator) {
 	}()
 }
 
-// stripUnvalidatedFloodFields removes the CV-originated depth/hazard block from a
-// verdict when ENABLE_UNVALIDATED_FLOOD_FIELDS is disabled (Issue #608 P0).
-//
-// It is deliberately one helper shared by the live fan-out and the boot-time
-// hydration path: stripping only on new verdicts would re-expose the last row in
-// SQLite after every restart.
-func stripUnvalidatedFloodFields(v *hotset.Verdict) {
-	v.FloodDepthCm = nil
-	v.FloodHazardLevel = nil
-	v.FloodHazardBasis = ""
-	v.FloodDepthConfidence = ""
-	v.FloodCalibrationRef = ""
-}
-
 // preseedHotsetFromStore pre-seeds in-memory hotset store and aggregators with
 // latest stored verdicts from SQLite so GET /api/v1/cameras/hotset/status,
 // GET /api/flood-hex, and GET /api/traffic-status return cached data immediately
 // on cold boot with sub-5ms latency.
-func preseedHotsetFromStore(repo *store.VerdictRepo, s *hotset.Store, hexAgg *live.HexAggregator, floodHexAgg *live.FloodHexAggregator, staleTTL time.Duration, disableUnvalidatedFloodFields bool) {
+func preseedHotsetFromStore(repo *store.VerdictRepo, s *hotset.Store, hexAgg *live.HexAggregator, floodHexAgg *live.FloodHexAggregator, staleTTL time.Duration) {
 	if repo == nil || s == nil {
 		return
 	}
@@ -136,9 +121,6 @@ func preseedHotsetFromStore(repo *store.VerdictRepo, s *hotset.Store, hexAgg *li
 			isStale = true
 		}
 		hv := hotsetVerdictFromStore(sv)
-		if disableUnvalidatedFloodFields {
-			stripUnvalidatedFloodFields(&hv)
-		}
 		hv.ObservedAt = obs
 		hv.Stale = isStale
 		s.Set(hv)
@@ -153,28 +135,24 @@ func preseedHotsetFromStore(repo *store.VerdictRepo, s *hotset.Store, hexAgg *li
 }
 
 type hotsetDispatcherParams struct {
-	proxyCache                    *proxycache.Cache
-	frozenDetector                *hotset.FrozenDetector
-	hotsetStore                   *hotset.Store
-	liveHub                       *live.Hub
-	hexAggregator                 *live.HexAggregator
-	floodHexAggregator            *live.FloodHexAggregator
-	dispatchFloodAlert            func(hotset.Verdict)
-	verdictRepo                   *store.VerdictRepo
-	verdictHistoryRepo            *store.VerdictHistoryRepo
-	floodHistoryRepo              *store.FloodHistoryRepo
-	arch                          *archiver.Archiver
-	analyzerMode                  string
-	disableUnvalidatedFloodFields bool
+	proxyCache         *proxycache.Cache
+	frozenDetector     *hotset.FrozenDetector
+	hotsetStore        *hotset.Store
+	liveHub            *live.Hub
+	hexAggregator      *live.HexAggregator
+	floodHexAggregator *live.FloodHexAggregator
+	dispatchFloodAlert func(hotset.Verdict)
+	verdictRepo        *store.VerdictRepo
+	verdictHistoryRepo *store.VerdictHistoryRepo
+	floodHistoryRepo   *store.FloodHistoryRepo
+	arch               *archiver.Archiver
+	analyzerMode       string
 }
 
 // buildHotsetOnVerdict constructs the fan-out callback invoked by hotset.Scheduler
 // whenever an analysis cycle completes for a camera.
 func buildHotsetOnVerdict(p hotsetDispatcherParams) func(v hotset.Verdict) {
 	return func(v hotset.Verdict) {
-		if p.disableUnvalidatedFloodFields {
-			stripUnvalidatedFloodFields(&v)
-		}
 		now := time.Now()
 		if v.ObservedAt.IsZero() {
 			v.ObservedAt = now
@@ -220,27 +198,21 @@ func buildHotsetOnVerdict(p hotsetDispatcherParams) func(v hotset.Verdict) {
 		// Fan-out 2: persist to SQLite for GET /api/traffic-status hydration.
 		if p.verdictRepo != nil {
 			sv := store.Verdict{
-				CameraID:             v.CameraID,
-				Severity:             v.Severity,
-				Confidence:           v.Confidence,
-				Source:               v.Source,
-				ObservedAt:           v.ObservedAt,
-				Timestamp:            v.Timestamp,
-				FloodSeverity:        v.FloodSeverity,
-				FloodDepthCm:         v.FloodDepthCm,
-				FloodHazardLevel:     v.FloodHazardLevel,
-				FloodHazardBasis:     v.FloodHazardBasis,
-				FloodDepthConfidence: v.FloodDepthConfidence,
-				FloodCalibrationRef:  v.FloodCalibrationRef,
+				CameraID:      v.CameraID,
+				Severity:      v.Severity,
+				Confidence:    v.Confidence,
+				Source:        v.Source,
+				ObservedAt:    v.ObservedAt,
+				Timestamp:     v.Timestamp,
+				FloodSeverity: v.FloodSeverity,
 			}
 			if err := p.verdictRepo.Save(context.Background(), sv); err != nil {
 				log.Printf("[WARN] Failed to persist verdict for %s: %v", v.CameraID, err)
 			}
 		}
 
-		// Fan-out 2b: append to the Hot Set time series consumed by the
-		// short-horizon congestion forecast feature store (Issue #302).
-		// The recordability gate lives in hotset.RecordableObservation so the
+		// Fan-out 2b: append to the honest severity time series. The
+		// recordability gate lives in hotset.RecordableObservation so the
 		// 24h coverage verification harness shares one definition with
 		// production (Issue #441).
 		if p.verdictHistoryRepo != nil && hotset.RecordableObservation(v) {
@@ -248,43 +220,20 @@ func buildHotsetOnVerdict(p hotsetDispatcherParams) func(v hotset.Verdict) {
 			if observedAt.IsZero() {
 				observedAt = v.Timestamp
 			}
-			// 1. Frame-wide observation (direction = '')
 			hv := store.VerdictHistory{
-				CameraID:        v.CameraID,
-				Direction:       "",
-				RegionID:        "",
-				PCUTotal:        v.PCUTotal,
-				SaturationIndex: v.SaturationIndex,
-				Severity:        v.Severity,
-				Confidence:      v.Confidence,
-				Source:          v.Source,
-				ObservedAt:      observedAt,
+				CameraID:   v.CameraID,
+				Severity:   v.Severity,
+				Confidence: v.Confidence,
+				Source:     v.Source,
+				ObservedAt: observedAt,
 			}
 			if err := p.verdictHistoryRepo.Record(context.Background(), hv); err != nil {
 				log.Printf("[WARN] Failed to record verdict history for %s: %v", v.CameraID, err)
 			}
-
-			// 2. Directional observations (ADR-012 D1)
-			for _, dir := range v.Directions {
-				dirHV := store.VerdictHistory{
-					CameraID:        v.CameraID,
-					Direction:       dir.Direction,
-					RegionID:        dir.RegionID,
-					PCUTotal:        dir.PCUTotal,
-					SaturationIndex: dir.SaturationIndex,
-					Severity:        dir.Severity,
-					Confidence:      v.Confidence,
-					Source:          v.Source,
-					ObservedAt:      observedAt,
-				}
-				if err := p.verdictHistoryRepo.Record(context.Background(), dirHV); err != nil {
-					log.Printf("[WARN] Failed to record directional verdict history for %s (dir %s): %v", v.CameraID, dir.Direction, err)
-				}
-			}
 		}
 
-		// Fan-out 2c: append to flood verdict history if flood metrics are present (Issue #526).
-		if p.floodHistoryRepo != nil && (v.FloodSeverity != "" || v.FloodDepthCm != nil) {
+		// Fan-out 2c: append flood severity history (Issue #526).
+		if p.floodHistoryRepo != nil && v.FloodSeverity != "" && v.FloodSeverity != hotset.SeverityUnknown {
 			observedAt := v.ObservedAt
 			if observedAt.IsZero() {
 				observedAt = v.Timestamp
@@ -293,13 +242,9 @@ func buildHotsetOnVerdict(p hotsetDispatcherParams) func(v hotset.Verdict) {
 				observedAt = time.Now().UTC()
 			}
 			rec := store.FloodHistoryRecord{
-				CameraID:             v.CameraID,
-				FloodDepthCm:         v.FloodDepthCm,
-				FloodHazardLevel:     v.FloodHazardLevel,
-				FloodSeverity:        v.FloodSeverity,
-				FloodDepthConfidence: v.FloodDepthConfidence,
-				FloodCalibrationRef:  v.FloodCalibrationRef,
-				ObservedAt:           observedAt,
+				CameraID:      v.CameraID,
+				FloodSeverity: v.FloodSeverity,
+				ObservedAt:    observedAt,
 			}
 			if err := p.floodHistoryRepo.Record(context.Background(), rec); err != nil {
 				log.Printf("[WARN] Failed to record flood history from hotset for %s: %v", v.CameraID, err)
@@ -338,16 +283,6 @@ func startWeatherSamplerJob(ctx context.Context, sampler *weather.Sampler, inter
 		return
 	}
 	go sampler.Start(ctx, interval)
-}
-
-// startForecastReloaderJob starts the periodic forecast model file reloader.
-func startForecastReloaderJob(ctx context.Context, forecastService *forecast.Service) {
-	if forecastService == nil {
-		return
-	}
-	if forecastService.ReloadInterval() > 0 && forecastService.ModelPath() != "" {
-		forecastService.StartReloader(ctx, forecastService.ReloadInterval())
-	}
 }
 
 // startFloodEnvironmentalTrigger starts the environmental rain polling loop.

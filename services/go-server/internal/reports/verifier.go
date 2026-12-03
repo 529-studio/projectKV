@@ -162,15 +162,6 @@ func scoreVerdict(v CameraVerdictInfo) float64 {
 	case "WET":
 		return 0.5
 	}
-	if v.FloodDepthCm != nil {
-		if *v.FloodDepthCm >= 20.0 {
-			return 1.0
-		} else if *v.FloodDepthCm >= 10.0 {
-			return 0.8
-		} else if *v.FloodDepthCm > 0.0 {
-			return 0.5
-		}
-	}
 	return 0.0
 }
 

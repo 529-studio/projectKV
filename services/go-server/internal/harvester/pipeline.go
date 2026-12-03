@@ -71,29 +71,23 @@ func DetermineWaterlineDepth(weather *WeatherInfo) (flood, depth, anchor, weathe
 	return "UNKNOWN", "UNKNOWN", "unknown", weatherCond
 }
 
-// DetermineTrafficSeverity maps inference prediction to traffic density and queue reason.
+// DetermineTrafficSeverity maps the engine's severity label to traffic density
+// and queue reason. An absent label is UNKNOWN, never a fabricated CLEAR.
 func DetermineTrafficSeverity(res *PredictionResult) (severity, queueReason string) {
 	if res == nil {
-		return "CLEAR", "free_flow"
+		return "UNKNOWN", "unknown"
 	}
 
 	severity = res.TrafficSeverity
 	if severity == "" {
-		switch {
-		case res.SaturationIndex >= 0.80:
-			severity = "CONGESTED"
-		case res.SaturationIndex >= 0.60:
-			severity = "HEAVY"
-		case res.SaturationIndex >= 0.30:
-			severity = "MODERATE"
-		default:
-			severity = "CLEAR"
-		}
+		return "UNKNOWN", "unknown"
 	}
 
 	switch severity {
 	case "HEAVY", "CONGESTED":
 		queueReason = "bottleneck"
+	case "UNKNOWN":
+		queueReason = "unknown"
 	default:
 		queueReason = "free_flow"
 	}
@@ -297,17 +291,17 @@ func (p *Pipeline) processCamera(ctx context.Context, cam Camera, scope Scope, w
 	// under a new timestamp because that would pollute the ground-truth set.
 	p.staleFrames.record(cam.ID, frameData)
 
-	// Step 3: Run OpenVINO inference
+	// Step 3: Run ONNX Runtime inference
 	pred, err := p.predictor.Predict(ctx, cam, frameData)
 	if err != nil {
-		slog.Warn("harvester: prediction failed, using fallback clear", "camera_id", cam.ID, "err", err)
+		slog.Warn("harvester: prediction failed, recording UNKNOWN", "camera_id", cam.ID, "err", err)
 		pred = &PredictionResult{
-			TrafficSeverity: "CLEAR",
-			Confidence:      0.5,
+			TrafficSeverity: "UNKNOWN",
+			Confidence:      0,
 		}
 	}
 
-	// Step 4: Map directional PCU and environmental anchors
+	// Step 4: Map severity and environmental anchors
 	trafficSev, queueReason := DetermineTrafficSeverity(pred)
 	floodSev, waterlineDepth, floodAnchor, weatherCond := DetermineWaterlineDepth(weather)
 

@@ -282,57 +282,7 @@ const (
 	PassabilityUnknown    PassabilityVerdict = "UNKNOWN"    // CHƯA ĐỦ DỮ LIỆU
 )
 
-// VehicleType represents the commuter vehicle profile for hazard threshold evaluation (Issue #510).
-type VehicleType string
-
-const (
-	VehicleScooter   VehicleType = "scooter"
-	VehicleMotorbike VehicleType = "motorbike"
-	VehicleSedan     VehicleType = "sedan"
-	VehicleSUV       VehicleType = "suv"
-)
-
-// VehicleClearanceThresholds defines depth boundaries in cm for each vehicle category.
-type VehicleClearanceThresholds struct {
-	CautionDepthCm    float64
-	ImpassableDepthCm float64
-}
-
-// VehicleThresholds maps each vehicle category to its empirical physical immersion limits.
-var VehicleThresholds = map[VehicleType]VehicleClearanceThresholds{
-	VehicleScooter: {
-		CautionDepthCm:    10.0,
-		ImpassableDepthCm: 20.0,
-	},
-	VehicleMotorbike: {
-		CautionDepthCm:    15.0,
-		ImpassableDepthCm: 28.0,
-	},
-	VehicleSedan: {
-		CautionDepthCm:    15.0,
-		ImpassableDepthCm: 25.0,
-	},
-	VehicleSUV: {
-		CautionDepthCm:    25.0,
-		ImpassableDepthCm: 40.0,
-	},
-}
-
-// NormalizeVehicleType parses and normalizes input vehicle string, defaulting safely to VehicleScooter.
-func NormalizeVehicleType(v string) VehicleType {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "motorbike", "motorcycle", "xe_so", "xe_con":
-		return VehicleMotorbike
-	case "sedan", "car", "o_to":
-		return VehicleSedan
-	case "suv", "truck", "ban_tai":
-		return VehicleSUV
-	default:
-		return VehicleScooter
-	}
-}
-
-// CorridorRouteSummary provides aggregated travel duration, cumulative hazard index, and passability verdict.
+// CorridorRouteSummary provides aggregated travel duration and passability verdict.
 type CorridorRouteSummary struct {
 	RoadKey            string             `json:"road_key"`
 	DisplayName        string             `json:"display_name"`
@@ -344,15 +294,12 @@ type CorridorRouteSummary struct {
 	DelaySeconds       int                `json:"delay_seconds"`
 	WorstSeverity      string             `json:"worst_severity"`       // "CLEAR" | "MODERATE" | "HEAVY" | "CONGESTED" | "UNKNOWN"
 	WorstFloodSeverity string             `json:"worst_flood_severity"` // "DRY" | "WET" | "FLOODED_SHALLOW" | "FLOODED_DEEP" | "UNKNOWN"
-	MaxDepthCm         *float64           `json:"max_depth_cm"`
-	MaxHazardLevel     *int               `json:"max_hazard_level"`
 	PassabilityVerdict PassabilityVerdict `json:"passability_verdict"`
 	StatusColor        string             `json:"status_color"` // "#22c55e" | "#eab308" | "#ef4444" | "#71717a"
 	TotalCameras       int                `json:"total_cameras"`
 	VerifiedCameras    int                `json:"verified_cameras"`
 	CoveragePct        float64            `json:"coverage_pct"`
 	ChokepointCount    int                `json:"chokepoint_count"`
-	Vehicle            VehicleType        `json:"vehicle,omitempty"`
 	TidalGates         []TidalGate        `json:"tidal_gates,omitempty"`
 }
 
@@ -432,15 +379,13 @@ type GeoJSONFeatureCollection struct {
 
 // CommuteHazardBottleneck isolates the single most severe hazard along a commuter journey.
 type CommuteHazardBottleneck struct {
-	CameraID         string   `json:"camera_id"`
-	Name             string   `json:"name"`
-	Severity         string   `json:"severity"`
-	FloodSeverity    string   `json:"flood_severity"`
-	FloodDepthCm     *float64 `json:"flood_depth_cm,omitempty"`
-	FloodHazardLevel *int     `json:"flood_hazard_level,omitempty"`
-	CorridorKey      string   `json:"corridor_key"`
-	CorridorName     string   `json:"corridor_name"`
-	Description      string   `json:"description"`
+	CameraID      string `json:"camera_id"`
+	Name          string `json:"name"`
+	Severity      string `json:"severity"`
+	FloodSeverity string `json:"flood_severity"`
+	CorridorKey   string `json:"corridor_key"`
+	CorridorName  string `json:"corridor_name"`
+	Description   string `json:"description"`
 }
 
 // DetourSuggestion represents a recommended alternative bypass corridor when the primary route is impassable or hazardous.
@@ -452,7 +397,6 @@ type DetourSuggestion struct {
 	DetourPath            []string           `json:"detour_path,omitempty"`
 	DetourPathNames       []string           `json:"detour_path_names,omitempty"`
 	PassabilityVerdict    PassabilityVerdict `json:"passability_verdict"`
-	MaxDepthCm            *float64           `json:"max_depth_cm,omitempty"`
 	DelaySeconds          int                `json:"delay_seconds"`
 	EstimatedDeltaSeconds int                `json:"estimated_delta_seconds"`
 	IsDryRoute            bool               `json:"is_dry_route"`
@@ -471,7 +415,6 @@ type CommuteEvaluationResponse struct {
 	Detour             *DetourSuggestion        `json:"detour,omitempty"`
 	Detours            []DetourSuggestion       `json:"detours,omitempty"`
 	Corridors          []CorridorRouteSummary   `json:"corridors"`
-	Vehicle            VehicleType              `json:"vehicle"`
 }
 
 // LookupCorridor finds a registered arterial corridor definition by roadKey or alias.

@@ -33,19 +33,17 @@ type ObservationBounds struct {
 
 // CoverageReport represents the continuous data accumulation and bin coverage statistics (ADR-012 D2).
 type CoverageReport struct {
-	CameraID             string            `json:"camera_id,omitempty"`
-	Window               string            `json:"window"`
-	BinIntervalMinutes   int               `json:"bin_interval_minutes"`
-	ExpectedBins         int               `json:"expected_bins"`
-	ObservedBins         int               `json:"observed_bins"`
-	CoverageRatio        float64           `json:"coverage_ratio"`
-	TotalObservations    int               `json:"total_observations"`
-	ObservationBounds    ObservationBounds `json:"observation_bounds"`
-	LongestGapSeconds    int64             `json:"longest_gap_seconds"`
-	HorizonEligibility   map[string]bool   `json:"horizon_eligibility"`
-	HistoryCoverageHours float64           `json:"history_coverage_hours"`
-	Status               string            `json:"status"`
-	CamerasCount         int               `json:"cameras_count,omitempty"`
+	CameraID           string            `json:"camera_id,omitempty"`
+	Window             string            `json:"window"`
+	BinIntervalMinutes int               `json:"bin_interval_minutes"`
+	ExpectedBins       int               `json:"expected_bins"`
+	ObservedBins       int               `json:"observed_bins"`
+	CoverageRatio      float64           `json:"coverage_ratio"`
+	TotalObservations  int               `json:"total_observations"`
+	ObservationBounds  ObservationBounds `json:"observation_bounds"`
+	LongestGapSeconds  int64             `json:"longest_gap_seconds"`
+	Status             string            `json:"status"`
+	CamerasCount       int               `json:"cameras_count,omitempty"`
 }
 
 // TrafficStatusResponse represents the response payload for GET /api/traffic-status.
@@ -245,8 +243,8 @@ func (h *Handler) GetFloodStatus(c *gin.Context) {
 }
 
 // GetHotsetStatus godoc
-// @Summary Get latest 50 Hot Set traffic status and Saturation Index
-// @Description Returns cached traffic severity, saturation index, and PCU counts for the 50 Hot Set priority arterial cameras with sub-5ms latency.
+// @Summary Get latest Hot Set traffic status
+// @Description Returns cached traffic severity and confidence for the Hot Set priority arterial cameras with sub-5ms latency.
 // @Tags Cameras, Traffic
 // @Produce json
 // @Success 200 {object} hotset.HotsetStatusResponse
@@ -295,7 +293,7 @@ func (h *Handler) GetHotsetStatus(c *gin.Context) {
 
 // GetHistoryCoverage godoc
 // @Summary      Get Hot Set time-series data accumulation and bin coverage
-// @Description  Reports observation bounds, 10m bin counts, coverage ratio, longest gap, and per-horizon prediction eligibility across a trailing window (default 72h).
+// @Description  Reports observation bounds, 10m bin counts, coverage ratio, longest gap, and total observations across a trailing window (default 72h).
 // @Tags         Traffic
 // @Produce      json
 // @Param        camera_id query string false "Camera ID (empty for aggregate across all cameras)"

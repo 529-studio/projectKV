@@ -19,7 +19,6 @@ import (
 	"github.com/529-studio/projectKV/services/go-server/internal/corridor"
 	"github.com/529-studio/projectKV/services/go-server/internal/feedback"
 	"github.com/529-studio/projectKV/services/go-server/internal/flood"
-	"github.com/529-studio/projectKV/services/go-server/internal/forecast"
 	"github.com/529-studio/projectKV/services/go-server/internal/harvester"
 	"github.com/529-studio/projectKV/services/go-server/internal/hotset"
 	"github.com/529-studio/projectKV/services/go-server/internal/httpserver"
@@ -43,7 +42,6 @@ type routerConfig struct {
 	proxyHandler      *proxycache.Handler
 	hotsetHandler     *hotset.Handler
 	corridorHandler   *corridor.Handler
-	forecastHandler   *forecast.Handler
 	weatherHandler    *weather.Handler
 	tideHandler       *tide.Handler
 	tileHandler       *tilecache.Handler
@@ -173,10 +171,6 @@ func setupRouter(p routerConfig) *gin.Engine {
 		// Traffic corridor status endpoints (ADR-004 §D1 / Issue #75)
 		if p.corridorHandler != nil {
 			p.corridorHandler.RegisterRoutes(api)
-		}
-		// Short-horizon congestion forecast endpoints (Issue #302 / S9-T6)
-		if p.forecastHandler != nil {
-			p.forecastHandler.RegisterRoutes(api)
 		}
 		// Live weather forecast & radar metadata endpoints (Issue #120)
 		if p.weatherHandler != nil {

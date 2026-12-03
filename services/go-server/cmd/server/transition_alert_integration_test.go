@@ -129,13 +129,11 @@ func TestTransitionAlertIntegration_EndToEnd(t *testing.T) {
 		t.Fatalf("Scenario 1 failed: expected camera state CLEAR, got %s", notifyMgr.StateTracker().GetCameraState(camID))
 	}
 
-	// Update corridor verdict provider with shallow flood (15cm)
-	d15 := 15.0
+	// Update corridor verdict provider with shallow flood
 	vShallow := hotset.Verdict{
 		CameraID:      camID,
 		Severity:      "MODERATE",
 		FloodSeverity: "FLOODED_SHALLOW",
-		FloodDepthCm:  &d15,
 		Confidence:    0.85,
 		ObservedAt:    t0.Add(2 * time.Minute),
 		Timestamp:     t0.Add(2 * time.Minute),
@@ -158,7 +156,6 @@ func TestTransitionAlertIntegration_EndToEnd(t *testing.T) {
 		CameraID:      camID,
 		Severity:      "MODERATE",
 		FloodSeverity: "FLOODED_SHALLOW",
-		FloodDepthCm:  &d15,
 		Confidence:    0.85,
 		ObservedAt:    t0.Add(5 * time.Minute),
 		Timestamp:     t0.Add(5 * time.Minute),
@@ -171,13 +168,11 @@ func TestTransitionAlertIntegration_EndToEnd(t *testing.T) {
 		t.Fatalf("Scenario 3 failed: expected flood alerts to remain 1, got %d", mockChan.FloodCount())
 	}
 
-	// Update corridor verdict provider with deep flood (40cm)
-	d40 := 40.0
+	// Update corridor verdict provider with deep flood
 	vDeep := hotset.Verdict{
 		CameraID:      camID,
 		Severity:      "HEAVY",
 		FloodSeverity: "FLOODED_DEEP",
-		FloodDepthCm:  &d40,
 		Confidence:    0.95,
 		ObservedAt:    t0.Add(8 * time.Minute),
 		Timestamp:     t0.Add(8 * time.Minute),
@@ -212,7 +207,6 @@ func TestTransitionAlertIntegration_EndToEnd(t *testing.T) {
 		CameraID:      camID,
 		Severity:      "MODERATE",
 		FloodSeverity: "FLOODED_SHALLOW",
-		FloodDepthCm:  &d15,
 		Confidence:    0.85,
 		ObservedAt:    t0.Add(90 * time.Minute),
 		Timestamp:     t0.Add(90 * time.Minute),

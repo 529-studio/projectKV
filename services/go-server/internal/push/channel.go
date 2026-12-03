@@ -132,9 +132,6 @@ func (c *WebPushChannel) SendCorridor(ctx context.Context, alert notify.Corridor
 	}
 	title := fmt.Sprintf("CẢNH BÁO TUYẾN ĐƯỜNG: %s", roadName)
 	body := fmt.Sprintf("Trạng thái lưu thông: %s", alert.Passability)
-	if alert.MaxDepthCm != nil && *alert.MaxDepthCm > 0 {
-		body += fmt.Sprintf(" - Ngập đỉnh: %.0f cm", *alert.MaxDepthCm)
-	}
 	if alert.EstimatedDelayMin > 0 {
 		body += fmt.Sprintf(" (+%d phút)", alert.EstimatedDelayMin)
 	}

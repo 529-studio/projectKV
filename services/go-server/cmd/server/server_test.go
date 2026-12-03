@@ -281,11 +281,9 @@ func TestStartup_HotsetStatusEndpoint_ServesCachedState(t *testing.T) {
 			Total     int    `json:"total"`
 			UpdatedAt string `json:"updated_at"`
 			Cameras   []struct {
-				CameraID        string  `json:"camera_id"`
-				Severity        string  `json:"severity"`
-				SaturationIndex float64 `json:"saturation_index"`
-				PCUTotal        float64 `json:"pcu_total"`
-				Source          string  `json:"source"`
+				CameraID string `json:"camera_id"`
+				Severity string `json:"severity"`
+				Source   string `json:"source"`
 			} `json:"cameras"`
 		}
 

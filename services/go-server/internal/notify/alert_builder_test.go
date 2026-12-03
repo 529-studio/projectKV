@@ -66,15 +66,12 @@ func TestBuildFloodAlert_ZeroObservedAt_FallsBackToNow(t *testing.T) {
 }
 
 func TestBuildCorridorAlert(t *testing.T) {
-	depth := 35.0
 	obs := time.Date(2026, 11, 16, 8, 30, 0, 0, time.UTC)
 	alert := BuildCorridorAlert(
 		"vo_van_kiet",
 		"Đại lộ Võ Văn Kiệt",
 		"IMPASSABLE",
 		"FLOODED_DEEP",
-		&depth,
-		"Cầu Rạch Chiếc",
 		25,
 		obs,
 		"https://warded.529studio.site/roads/vo_van_kiet",
@@ -89,12 +86,6 @@ func TestBuildCorridorAlert(t *testing.T) {
 	if alert.Passability != "IMPASSABLE" {
 		t.Errorf("Passability: got %q", alert.Passability)
 	}
-	if alert.MaxDepthCm == nil || *alert.MaxDepthCm != 35.0 {
-		t.Errorf("MaxDepthCm: got %v, want 35.0", alert.MaxDepthCm)
-	}
-	if alert.PeakLocation != "Cầu Rạch Chiếc" {
-		t.Errorf("PeakLocation: got %q", alert.PeakLocation)
-	}
 	if alert.EstimatedDelayMin != 25 {
 		t.Errorf("EstimatedDelayMin: got %d, want 25", alert.EstimatedDelayMin)
 	}
@@ -103,7 +94,7 @@ func TestBuildCorridorAlert(t *testing.T) {
 	}
 
 	// Fallback test
-	fallback := BuildCorridorAlert("cong_hoa", "", "", "", nil, "", 0, time.Time{}, "")
+	fallback := BuildCorridorAlert("cong_hoa", "", "", "", 0, time.Time{}, "")
 	if fallback.RoadName != "cong_hoa" {
 		t.Errorf("RoadName fallback: got %q, want cong_hoa", fallback.RoadName)
 	}

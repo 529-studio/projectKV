@@ -232,32 +232,25 @@ func RenderUnsubscribed(t Target, label string) string {
 }
 
 // RenderCorridorReport builds an initial condition report for a corridor. Strictly zero emojis per Rule 1.
-func RenderCorridorReport(label string, status string, maxDepthCm *float64, webURL string) string {
+func RenderCorridorReport(label string, status string, webURL string) string {
 	var statusVI, statusEN string
 	switch strings.ToUpper(status) {
-	case "IMPASSABLE":
-		statusVI = "NGẬP SÂU - ÙN TẮC"
+	case "IMPASSABLE", "FLOODED_DEEP":
+		statusVI = "NGẬP SÂU - KHÔNG THỂ ĐI QUA"
 		statusEN = "IMPASSABLE"
-	case "CAUTION":
+	case "CAUTION", "FLOODED_SHALLOW":
 		statusVI = "CẢNH BÁO - CHẬM TRỄ"
 		statusEN = "CAUTION"
-	case "CLEAR":
+	case "CLEAR", "DRY":
 		statusVI = "THÔNG THOÁNG"
 		statusEN = "CLEAR"
 	default:
-		statusVI = "BÌNH THƯỜNG"
-		statusEN = "NORMAL"
+		statusVI = "CHƯA ĐỦ DỮ LIỆU"
+		statusEN = "UNKNOWN"
 	}
 
-	depthStrVI := "Không ghi nhận điểm ngập sâu"
-	depthStrEN := "No deep flooding recorded"
-	if maxDepthCm != nil && *maxDepthCm > 0 {
-		depthStrVI = fmt.Sprintf("Mức nước cao nhất: %.0f cm", *maxDepthCm)
-		depthStrEN = fmt.Sprintf("Peak water depth: %.0f cm", *maxDepthCm)
-	}
-
-	vi := fmt.Sprintf("Tình trạng hiện tại: %s\n- Trạng thái: %s\n- %s", escapeHTML(label), statusVI, depthStrVI)
-	en := fmt.Sprintf("Current condition: %s\n- Status: %s\n- %s", escapeHTML(label), statusEN, depthStrEN)
+	vi := fmt.Sprintf("Tình trạng hiện tại: %s\n- Trạng thái: %s", escapeHTML(label), statusVI)
+	en := fmt.Sprintf("Current condition: %s\n- Status: %s", escapeHTML(label), statusEN)
 
 	if webURL != "" {
 		vi += fmt.Sprintf("\nXem bản đồ lộ trình: %s", escapeHTML(webURL))
@@ -268,9 +261,9 @@ func RenderCorridorReport(label string, status string, maxDepthCm *float64, webU
 }
 
 // RenderSubscribedWithCorridorStatus combines confirmation with the current corridor condition report.
-func RenderSubscribedWithCorridorStatus(t Target, label string, status string, maxDepthCm *float64, webURL string) string {
+func RenderSubscribedWithCorridorStatus(t Target, label string, status string, webURL string) string {
 	confirmation := RenderSubscribed(t, label)
-	report := RenderCorridorReport(label, status, maxDepthCm, webURL)
+	report := RenderCorridorReport(label, status, webURL)
 	return confirmation + "\n\n" + report
 }
 

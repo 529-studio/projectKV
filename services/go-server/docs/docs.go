@@ -427,12 +427,6 @@ const docTemplate = `{
                         "name": "corridors",
                         "in": "query",
                         "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Vehicle clearance profile (scooter, motorbike, sedan, suv)",
-                        "name": "vehicle",
-                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -456,7 +450,7 @@ const docTemplate = `{
         },
         "/api/corridors/overview": {
             "get": {
-                "description": "Returns list of all arterial commuter corridors with real-time passability verdicts, travel delay in seconds, and peak flood depth.",
+                "description": "Returns list of all arterial commuter corridors with real-time passability verdicts and travel delay in seconds.",
                 "produces": [
                     "application/json"
                 ],
@@ -464,14 +458,6 @@ const docTemplate = `{
                     "Corridor"
                 ],
                 "summary": "Get operational overview of all arterial corridors",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Vehicle clearance profile (scooter, motorbike, sedan, suv)",
-                        "name": "vehicle",
-                        "in": "query"
-                    }
-                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -806,50 +792,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/api/roads/{road_key}/history": {
-            "get": {
-                "description": "Returns hourly historical flood depths (average and peak) and correlated astronomical river tide elevations for a corridor.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Corridor"
-                ],
-                "summary": "Get downsampled corridor flood history and tidal correlation",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Road Key identifier (e.g. vo_van_kiet, nguyen_huu_canh)",
-                        "name": "road_key",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Number of hours of history to query (default 24, min 1, max 72)",
-                        "name": "hours",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/corridor.CorridorHistoryResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "Corridor not found",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/api/roads/{road_key}/route": {
             "get": {
                 "description": "Returns pre-computed GeoJSON FeatureCollection containing LineString and camera Points along with cumulative flood hazard, travel delay, and passability verdict.",
@@ -867,12 +809,6 @@ const docTemplate = `{
                         "name": "road_key",
                         "in": "path",
                         "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Vehicle clearance profile (scooter, motorbike, sedan, suv)",
-                        "name": "vehicle",
-                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -1280,7 +1216,7 @@ const docTemplate = `{
         },
         "/api/v1/cameras/hotset/status": {
             "get": {
-                "description": "Returns cached traffic severity, saturation index, and PCU counts for the 50 Hot Set priority arterial cameras with sub-5ms latency.",
+                "description": "Returns cached traffic severity and confidence for the Hot Set priority arterial cameras with sub-5ms latency.",
                 "produces": [
                     "application/json"
                 ],
@@ -1288,7 +1224,7 @@ const docTemplate = `{
                     "Cameras",
                     "Traffic"
                 ],
-                "summary": "Get latest 50 Hot Set traffic status and Saturation Index",
+                "summary": "Get latest Hot Set traffic status",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -1303,72 +1239,6 @@ const docTemplate = `{
                             "additionalProperties": {
                                 "type": "string"
                             }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/cameras/{id}/forecast": {
-            "get": {
-                "description": "Returns short-horizon congestion forecasts (10, 20, 30 min) for a camera segment using Ridge delta regression or baseline models.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Forecast",
-                    "Traffic"
-                ],
-                "summary": "Short-horizon congestion forecast",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Camera ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Base timestamp in RFC3339 format (default current UTC)",
-                        "name": "timestamp",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Model selector (ridge_delta, persistence, historical_median; default ridge_delta)",
-                        "name": "model",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/forecast.MultiHorizonResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/forecast.ErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/forecast.ErrorResponse"
-                        }
-                    },
-                    "422": {
-                        "description": "Unprocessable Entity",
-                        "schema": {
-                            "$ref": "#/definitions/forecast.ErrorResponse"
-                        }
-                    },
-                    "503": {
-                        "description": "Service Unavailable",
-                        "schema": {
-                            "$ref": "#/definitions/forecast.ErrorResponse"
                         }
                     }
                 }
@@ -1423,7 +1293,7 @@ const docTemplate = `{
         },
         "/api/v1/hotset/history/coverage": {
             "get": {
-                "description": "Reports observation bounds, 10m bin counts, coverage ratio, longest gap, and per-horizon prediction eligibility across a trailing window (default 72h).",
+                "description": "Reports observation bounds, 10m bin counts, coverage ratio, longest gap, and total observations across a trailing window (default 72h).",
                 "produces": [
                     "application/json"
                 ],
@@ -1857,8 +1727,7 @@ const docTemplate = `{
                     "items": {
                         "type": "array",
                         "items": {
-                            "type": "number",
-                            "format": "float64"
+                            "type": "number"
                         }
                     }
                 },
@@ -2027,8 +1896,7 @@ const docTemplate = `{
                     "items": {
                         "type": "array",
                         "items": {
-                            "type": "number",
-                            "format": "float64"
+                            "type": "number"
                         }
                     }
                 },
@@ -2045,12 +1913,6 @@ const docTemplate = `{
                 },
                 "confidence": {
                     "type": "number"
-                },
-                "flood_depth_cm": {
-                    "type": "number"
-                },
-                "flood_hazard_level": {
-                    "type": "integer"
                 },
                 "flood_severity": {
                     "type": "string"
@@ -2115,9 +1977,6 @@ const docTemplate = `{
                 "total_distance_km": {
                     "type": "number"
                 },
-                "vehicle": {
-                    "$ref": "#/definitions/corridor.VehicleType"
-                },
                 "worst_bottleneck": {
                     "$ref": "#/definitions/corridor.CommuteHazardBottleneck"
                 }
@@ -2138,12 +1997,6 @@ const docTemplate = `{
                 "description": {
                     "type": "string"
                 },
-                "flood_depth_cm": {
-                    "type": "number"
-                },
-                "flood_hazard_level": {
-                    "type": "integer"
-                },
                 "flood_severity": {
                     "type": "string"
                 },
@@ -2152,37 +2005,6 @@ const docTemplate = `{
                 },
                 "severity": {
                     "type": "string"
-                }
-            }
-        },
-        "corridor.CorridorHistoryResponse": {
-            "type": "object",
-            "properties": {
-                "hours": {
-                    "type": "integer"
-                },
-                "road_key": {
-                    "type": "string"
-                },
-                "station": {
-                    "description": "\"phu_an\" | \"nha_be\"",
-                    "type": "string"
-                },
-                "station_name": {
-                    "description": "e.g. {\"vi\": \"Trạm Phú An (Sông Sài Gòn)\", \"en\": \"Phu An Station (Saigon River)\"}",
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "string"
-                    }
-                },
-                "summary": {
-                    "$ref": "#/definitions/corridor.HistorySummary"
-                },
-                "timeline": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/corridor.HourlyHistoryItem"
-                    }
                 }
             }
         },
@@ -2216,12 +2038,6 @@ const docTemplate = `{
                 "length_km": {
                     "type": "number"
                 },
-                "max_depth_cm": {
-                    "type": "number"
-                },
-                "max_hazard_level": {
-                    "type": "integer"
-                },
                 "passability_verdict": {
                     "$ref": "#/definitions/corridor.PassabilityVerdict"
                 },
@@ -2240,9 +2056,6 @@ const docTemplate = `{
                 },
                 "total_cameras": {
                     "type": "integer"
-                },
-                "vehicle": {
-                    "$ref": "#/definitions/corridor.VehicleType"
                 },
                 "verified_cameras": {
                     "type": "integer"
@@ -2267,9 +2080,6 @@ const docTemplate = `{
                     }
                 },
                 "coverage_pct": {
-                    "type": "number"
-                },
-                "max_depth_cm": {
                     "type": "number"
                 },
                 "oldest_observation_age_s": {
@@ -2323,9 +2133,6 @@ const docTemplate = `{
                 "is_dry_route": {
                     "type": "boolean"
                 },
-                "max_depth_cm": {
-                    "type": "number"
-                },
                 "original_corridor_key": {
                     "type": "string"
                 },
@@ -2336,61 +2143,6 @@ const docTemplate = `{
                     "$ref": "#/definitions/corridor.PassabilityVerdict"
                 },
                 "reason": {
-                    "type": "string"
-                }
-            }
-        },
-        "corridor.HistorySummary": {
-            "type": "object",
-            "properties": {
-                "headline": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "string"
-                    }
-                },
-                "max_depth_cm": {
-                    "type": "number"
-                },
-                "peak_flood_time": {
-                    "type": "string"
-                },
-                "peak_tide_level_m": {
-                    "type": "number"
-                },
-                "peak_tide_time": {
-                    "type": "string"
-                }
-            }
-        },
-        "corridor.HourlyHistoryItem": {
-            "type": "object",
-            "properties": {
-                "avg_depth_cm": {
-                    "description": "Arithmetic mean depth in cm (0.0 if dry/unmeasured)",
-                    "type": "number"
-                },
-                "hazard_level": {
-                    "description": "\"CLEAR\" | \"CAUTION\" | \"IMPASSABLE\"",
-                    "type": "string"
-                },
-                "hour_label": {
-                    "description": "e.g. \"17:00\"",
-                    "type": "string"
-                },
-                "max_depth_cm": {
-                    "description": "Peak flood depth observed along the corridor in cm",
-                    "type": "number"
-                },
-                "tide_alert_level": {
-                    "description": "\"NORMAL\" | \"LEVEL_1\" | \"LEVEL_2\" | \"LEVEL_3\"",
-                    "type": "string"
-                },
-                "tide_level_m": {
-                    "description": "Astronomical tide height in meters",
-                    "type": "number"
-                },
-                "time": {
                     "type": "string"
                 }
             }
@@ -2409,12 +2161,6 @@ const docTemplate = `{
                 "PassabilityPassable": "THÔNG THOÁNG",
                 "PassabilityUnknown": "CHƯA ĐỦ DỮ LIỆU"
             },
-            "x-enum-descriptions": [
-                "THÔNG THOÁNG",
-                "CẢNH BÁO XE GẦM THẤP / ÙN TẮC",
-                "NGUY CƠ CHẾT MÁY / THỦY KÍCH",
-                "CHƯA ĐỦ DỮ LIỆU"
-            ],
             "x-enum-varnames": [
                 "PassabilityPassable",
                 "PassabilityCaution",
@@ -2490,21 +2236,6 @@ const docTemplate = `{
                 "TidalGateClosedPumping",
                 "TidalGateOpenGravity",
                 "TidalGateMaintenance"
-            ]
-        },
-        "corridor.VehicleType": {
-            "type": "string",
-            "enum": [
-                "scooter",
-                "motorbike",
-                "sedan",
-                "suv"
-            ],
-            "x-enum-varnames": [
-                "VehicleScooter",
-                "VehicleMotorbike",
-                "VehicleSedan",
-                "VehicleSUV"
             ]
         },
         "feedback.ErrorResponse": {
@@ -2599,284 +2330,6 @@ const docTemplate = `{
                 }
             }
         },
-        "forecast.AvailabilityStatus": {
-            "type": "string",
-            "enum": [
-                "ok",
-                "insufficient_history",
-                "model_unvalidated",
-                "stale",
-                "ok",
-                "insufficient_history",
-                "model_unvalidated",
-                "stale"
-            ],
-            "x-enum-varnames": [
-                "StatusOk",
-                "StatusInsufficientHistory",
-                "StatusModelUnvalidated",
-                "StatusStale",
-                "AvailabilityOK",
-                "AvailabilityInsufficientHistory",
-                "AvailabilityModelUnvalidated",
-                "AvailabilityStale"
-            ]
-        },
-        "forecast.ConfidenceIntervals": {
-            "type": "object",
-            "properties": {
-                "saturation_index": {
-                    "$ref": "#/definitions/forecast.Interval"
-                },
-                "speed_kmh": {
-                    "$ref": "#/definitions/forecast.Interval"
-                }
-            }
-        },
-        "forecast.CurrentCondition": {
-            "type": "object",
-            "properties": {
-                "confidence": {
-                    "type": "number"
-                },
-                "observed_at": {
-                    "type": "string"
-                },
-                "saturation_index": {
-                    "type": "number"
-                },
-                "severity": {
-                    "type": "string"
-                },
-                "speed_kmh": {
-                    "type": "number"
-                }
-            }
-        },
-        "forecast.ErrorKind": {
-            "type": "string",
-            "enum": [
-                "invalid_parameter",
-                "not_found",
-                "insufficient_history",
-                "model_unvalidated",
-                "service_unavailable"
-            ],
-            "x-enum-varnames": [
-                "KindInvalidParameter",
-                "KindNotFound",
-                "KindInsufficientHistory",
-                "KindModelUnvalidated",
-                "KindServiceUnavailable"
-            ]
-        },
-        "forecast.ErrorResponse": {
-            "type": "object",
-            "properties": {
-                "availability": {
-                    "$ref": "#/definitions/forecast.AvailabilityStatus"
-                },
-                "error": {
-                    "$ref": "#/definitions/forecast.ErrorKind"
-                },
-                "message": {
-                    "type": "string"
-                },
-                "model": {
-                    "$ref": "#/definitions/forecast.ModelMetadata"
-                },
-                "requirements": {
-                    "$ref": "#/definitions/forecast.Requirements"
-                }
-            }
-        },
-        "forecast.FitWindow": {
-            "type": "object",
-            "properties": {
-                "end": {
-                    "type": "string"
-                },
-                "start": {
-                    "type": "string"
-                }
-            }
-        },
-        "forecast.HorizonMetric": {
-            "type": "object",
-            "properties": {
-                "horizon_minutes": {
-                    "type": "integer"
-                },
-                "mae": {
-                    "type": "number"
-                },
-                "rmse": {
-                    "type": "number"
-                },
-                "sample_count": {
-                    "type": "integer"
-                }
-            }
-        },
-        "forecast.HorizonPrediction": {
-            "type": "object",
-            "properties": {
-                "confidence": {
-                    "type": "number"
-                },
-                "confidence_intervals": {
-                    "$ref": "#/definitions/forecast.ConfidenceIntervals"
-                },
-                "horizon_minutes": {
-                    "type": "integer"
-                },
-                "predicted_saturation_index": {
-                    "type": "number"
-                },
-                "predicted_severity": {
-                    "type": "string"
-                },
-                "predicted_speed_kmh": {
-                    "type": "number"
-                },
-                "target_time": {
-                    "type": "string"
-                }
-            }
-        },
-        "forecast.Interval": {
-            "type": "object",
-            "properties": {
-                "lower_95": {
-                    "type": "number"
-                },
-                "upper_95": {
-                    "type": "number"
-                }
-            }
-        },
-        "forecast.ModelMetadata": {
-            "type": "object",
-            "properties": {
-                "artifact_sha256": {
-                    "type": "string"
-                },
-                "experimental": {
-                    "type": "boolean"
-                },
-                "fit_cameras": {
-                    "type": "integer"
-                },
-                "fit_data_sha256": {
-                    "type": "string"
-                },
-                "fit_rows": {
-                    "type": "integer"
-                },
-                "fit_source": {
-                    "type": "string"
-                },
-                "fit_window": {
-                    "$ref": "#/definitions/forecast.FitWindow"
-                },
-                "mae": {
-                    "type": "number"
-                },
-                "metrics": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/forecast.HorizonMetric"
-                    }
-                },
-                "name": {
-                    "type": "string"
-                },
-                "sha256": {
-                    "type": "string"
-                },
-                "target_mode": {
-                    "type": "string"
-                },
-                "validated": {
-                    "type": "boolean"
-                },
-                "version": {
-                    "type": "string"
-                }
-            }
-        },
-        "forecast.MultiHorizonResponse": {
-            "type": "object",
-            "properties": {
-                "availability": {
-                    "$ref": "#/definitions/forecast.AvailabilityStatus"
-                },
-                "base_time": {
-                    "type": "string"
-                },
-                "camera_id": {
-                    "type": "string"
-                },
-                "current": {
-                    "$ref": "#/definitions/forecast.CurrentCondition"
-                },
-                "experimental": {
-                    "type": "boolean"
-                },
-                "generated_at": {
-                    "type": "string"
-                },
-                "horizons": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/forecast.HorizonPrediction"
-                    }
-                },
-                "model": {
-                    "$ref": "#/definitions/forecast.ModelMetadata"
-                },
-                "road_key": {
-                    "type": "string"
-                },
-                "source_data": {
-                    "$ref": "#/definitions/forecast.SourceData"
-                }
-            }
-        },
-        "forecast.Requirements": {
-            "type": "object",
-            "properties": {
-                "min_observations": {
-                    "type": "integer"
-                },
-                "observed_samples": {
-                    "type": "integer"
-                },
-                "required_window_minutes": {
-                    "type": "integer"
-                }
-            }
-        },
-        "forecast.SourceData": {
-            "type": "object",
-            "properties": {
-                "age_minutes": {
-                    "type": "number"
-                },
-                "last_observed_at": {
-                    "type": "string"
-                },
-                "sample_count": {
-                    "type": "integer"
-                },
-                "stale": {
-                    "type": "boolean"
-                },
-                "window_minutes": {
-                    "type": "integer"
-                }
-            }
-        },
         "harvester.RainWatcherStatus": {
             "type": "object",
             "properties": {
@@ -2894,6 +2347,13 @@ const docTemplate = `{
         "harvester.RunRecord": {
             "type": "object",
             "properties": {
+                "breaker_skipped": {
+                    "description": "Degraded breakdown: a camera skipped by its open circuit breaker never\nissued an upstream request; a stale fallback had a last good frame but\nproduced no fresh one; unknown means no usable state at all.",
+                    "type": "integer"
+                },
+                "degraded": {
+                    "type": "integer"
+                },
                 "duration_ms": {
                     "type": "integer"
                 },
@@ -2913,10 +2373,16 @@ const docTemplate = `{
                 "slot": {
                     "type": "string"
                 },
+                "stale_fallbacks": {
+                    "type": "integer"
+                },
                 "started_at": {
                     "type": "string"
                 },
                 "total_cameras": {
+                    "type": "integer"
+                },
+                "unknown_fallbacks": {
                     "type": "integer"
                 }
             }
@@ -2924,10 +2390,19 @@ const docTemplate = `{
         "harvester.RunTotals": {
             "type": "object",
             "properties": {
+                "cameras_breaker_skipped": {
+                    "type": "integer"
+                },
+                "cameras_degraded": {
+                    "type": "integer"
+                },
                 "cameras_failed": {
                     "type": "integer"
                 },
                 "cameras_harvested": {
+                    "type": "integer"
+                },
+                "cameras_stale_fallback": {
                     "type": "integer"
                 },
                 "rain_runs": {
@@ -3012,15 +2487,6 @@ const docTemplate = `{
                 "expected_bins": {
                     "type": "integer"
                 },
-                "history_coverage_hours": {
-                    "type": "number"
-                },
-                "horizon_eligibility": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "boolean"
-                    }
-                },
                 "longest_gap_seconds": {
                     "type": "integer"
                 },
@@ -3038,37 +2504,6 @@ const docTemplate = `{
                 },
                 "window": {
                     "type": "string"
-                }
-            }
-        },
-        "hotset.DirectionalVerdict": {
-            "type": "object",
-            "properties": {
-                "capacity_share": {
-                    "type": "number"
-                },
-                "direction": {
-                    "description": "\"a\" or \"b\"",
-                    "type": "string"
-                },
-                "pcu_total": {
-                    "type": "number"
-                },
-                "region_id": {
-                    "type": "string"
-                },
-                "saturation_index": {
-                    "type": "number"
-                },
-                "severity": {
-                    "description": "\"CLEAR\" | \"MODERATE\" | \"HEAVY\" | \"CONGESTED\"",
-                    "type": "string"
-                },
-                "vehicle_counts": {
-                    "$ref": "#/definitions/hotset.VehicleCounts"
-                },
-                "water_ratio": {
-                    "type": "number"
                 }
             }
         },
@@ -3134,26 +2569,6 @@ const docTemplate = `{
                 }
             }
         },
-        "hotset.VehicleCounts": {
-            "type": "object",
-            "properties": {
-                "bus": {
-                    "type": "integer"
-                },
-                "car": {
-                    "type": "integer"
-                },
-                "container": {
-                    "type": "integer"
-                },
-                "motorcycle": {
-                    "type": "integer"
-                },
-                "truck": {
-                    "type": "integer"
-                }
-            }
-        },
         "hotset.Verdict": {
             "type": "object",
             "properties": {
@@ -3163,44 +2578,15 @@ const docTemplate = `{
                 "confidence": {
                     "type": "number"
                 },
-                "directions": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/hotset.DirectionalVerdict"
-                    }
-                },
-                "flood_calibration_ref": {
-                    "type": "string"
-                },
-                "flood_depth_cm": {
-                    "description": "Physical hazard layer (Issue #401, ADR-013 D6).\n\nPointers are mandatory: ` + "`" + `omitempty` + "`" + ` on a bare float64 would erase a measured\n0.0 and make \"dry, verified\" indistinguishable from \"never measured\". Because\nTrafficStatusResponse, FloodStatusResponse and HotsetStatusResponse all marshal\nthis struct, these five tags carry the fields to every endpoint at once.",
-                    "type": "number"
-                },
-                "flood_depth_confidence": {
-                    "type": "string"
-                },
-                "flood_hazard_basis": {
-                    "type": "string"
-                },
-                "flood_hazard_level": {
-                    "description": "1|2|3; nil unknown",
-                    "type": "integer"
-                },
                 "flood_severity": {
-                    "description": "Flood severity: \"DRY\" | \"WET\" | \"FLOODED_SHALLOW\" | \"FLOODED_DEEP\" | \"UNKNOWN\"",
+                    "description": "Flood severity from the VLM only: \"DRY\" | \"WET\" | \"FLOODED_SHALLOW\" | \"FLOODED_DEEP\" | \"UNKNOWN\"",
                     "type": "string"
                 },
                 "observed_at": {
                     "type": "string"
                 },
-                "pcu_total": {
-                    "type": "number"
-                },
-                "saturation_index": {
-                    "type": "number"
-                },
                 "severity": {
-                    "description": "Traffic severity: e.g. \"CLEAR\" | \"MODERATE\" | \"HEAVY\" | \"CONGESTED\"",
+                    "description": "Traffic severity: e.g. \"CLEAR\" | \"MODERATE\" | \"HEAVY\" | \"CONGESTED\" | \"UNKNOWN\"",
                     "type": "string"
                 },
                 "source": {
@@ -3235,8 +2621,7 @@ const docTemplate = `{
                     "items": {
                         "type": "array",
                         "items": {
-                            "type": "number",
-                            "format": "float64"
+                            "type": "number"
                         }
                     }
                 },

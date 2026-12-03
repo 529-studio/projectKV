@@ -403,7 +403,7 @@ func FormatTelegramCorridorMessage(alert CorridorAlert) string {
 	var verdictVI, verdictEN string
 	switch strings.ToUpper(alert.Passability) {
 	case "IMPASSABLE":
-		verdictVI = "NGẬP SÂU - ÙN TẮC"
+		verdictVI = "NGẬP SÂU - KHÔNG THỂ ĐI QUA"
 		verdictEN = "IMPASSABLE"
 	case "CAUTION":
 		verdictVI = "CẢNH BÁO"
@@ -432,14 +432,6 @@ func FormatTelegramCorridorMessage(alert CorridorAlert) string {
 	sb.WriteString("<b>[CẢNH BÁO TUYẾN ĐƯỜNG / CORRIDOR HAZARD ALERT]</b>\n\n")
 	sb.WriteString(fmt.Sprintf("<b>Tuyến đường / Corridor:</b> %s\n", corridorName))
 	sb.WriteString(fmt.Sprintf("<b>Trạng thái / Passability:</b> [%s / %s]\n", verdictVI, verdictEN))
-
-	if alert.MaxDepthCm != nil && *alert.MaxDepthCm > 0 {
-		if alert.PeakLocation != "" {
-			sb.WriteString(fmt.Sprintf("<b>Mức nước cao nhất / Peak Depth:</b> %.0f cm tại %s\n", *alert.MaxDepthCm, escapeHTML(alert.PeakLocation)))
-		} else {
-			sb.WriteString(fmt.Sprintf("<b>Mức nước cao nhất / Peak Depth:</b> %.0f cm\n", *alert.MaxDepthCm))
-		}
-	}
 
 	if alert.EstimatedDelayMin > 0 {
 		sb.WriteString(fmt.Sprintf("<b>Ước tính chậm trễ / Est. Delay:</b> +%d phút / +%d mins\n", alert.EstimatedDelayMin, alert.EstimatedDelayMin))
