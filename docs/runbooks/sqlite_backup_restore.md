@@ -57,7 +57,7 @@ warded-backend (10001:10001)
 
 | Component | Image / file | Responsibility |
 |---|---|---|
-| `warded-init-vol` | `alpine:3.20`, `user: "0:0"`, `restart: "no"` | Creates `/app/data/{locks,forecast,proofs}` and applies `chown 10001:10001` / `chmod 775` on a fresh volume, then exits |
+| `warded-init-vol` | `alpine:3.20`, `user: "0:0"`, `restart: "no"` | Creates `/app/data/{locks,proofs}` and applies `chown 10001:10001` / `chmod 775` on a fresh volume, then exits |
 | `warded-backup` | `alpine:3.20` + `apk add sqlite rclone tzdata`; root with a writable rootfs because the package install needs both; `cap_drop: [ALL]` and `no-new-privileges` still apply | Sleeps until the next 03:15 local time, snapshots the database onto the `warded-backup-staging` volume, gzips it, uploads it, prunes objects older than `KEEP_DAYS` |
 | `warded-backup-staging` | named volume, `${BACKUP_VOLUME_NAME:-warded-backup-staging}` | Staging only: holds one snapshot and one archive at a time. It must not be a tmpfs, because `camera-view.db` is ~389 MB of RAM-backed memory counted against the 128M limit |
 | `docker-compose.stg.yml` | service definition | Holds the whole loop; there is no separate config file to drift from it |
@@ -181,7 +181,7 @@ writing into a file you are about to swap.
 
 1. **Stop the writers.** Keep the volume in place.
    ```bash
-   docker compose -f docker-compose.stg.yml stop warded-backend warded-forecast-cron
+   docker compose -f docker-compose.stg.yml stop warded-backend
    ```
 2. **Pick the archive.** List the bucket and choose the newest object that
    predates the damage:
@@ -231,9 +231,9 @@ writing into a file you are about to swap.
      chown -R 10001:10001 /app/data
    '
    ```
-6. **Start in order.** Backend first, then the cron sidecars:
+6. **Start in order.** Backend and frontend first, then the backup sidecar:
    ```bash
-   docker compose -f docker-compose.stg.yml up -d warded-backend warded-frontend warded-forecast-cron
+   docker compose -f docker-compose.stg.yml up -d warded-backend warded-frontend
    docker compose -f docker-compose.stg.yml up -d warded-backup
    ```
 7. **Confirm.**
