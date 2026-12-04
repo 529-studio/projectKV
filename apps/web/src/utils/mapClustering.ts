@@ -20,7 +20,7 @@
  *    clustered at (0, 0) in the Gulf of Guinea.
  */
 
-import type { HazardLevel } from './hazardUtils.ts';
+export type HazardLevel = 1 | 2 | 3;
 
 /** Individual markers at and above this zoom (spec §2). */
 export const CLUSTER_ZOOM_THRESHOLD = 14;

@@ -29,8 +29,6 @@ describe('S17-T4 / Issue #512: Commuter Journey Glance & Detour Recommendation',
       delay_seconds: 360,
       worst_severity: 'CONGESTED',
       worst_flood_severity: 'FLOODED_DEEP',
-      max_depth_cm: 25.0,
-      max_hazard_level: 3,
       passability_verdict: 'IMPASSABLE',
       status_color: '#ef4444',
       total_cameras: 8,
@@ -49,8 +47,6 @@ describe('S17-T4 / Issue #512: Commuter Journey Glance & Detour Recommendation',
       delay_seconds: 51,
       worst_severity: 'CLEAR',
       worst_flood_severity: 'DRY',
-      max_depth_cm: 0.0,
-      max_hazard_level: 0,
       passability_verdict: 'PASSABLE',
       status_color: '#22c55e',
       total_cameras: 12,
@@ -69,8 +65,6 @@ describe('S17-T4 / Issue #512: Commuter Journey Glance & Detour Recommendation',
       delay_seconds: 85,
       worst_severity: 'CLEAR',
       worst_flood_severity: 'DRY',
-      max_depth_cm: 0.0,
-      max_hazard_level: 0,
       passability_verdict: 'PASSABLE',
       status_color: '#22c55e',
       total_cameras: 20,
@@ -89,8 +83,6 @@ describe('S17-T4 / Issue #512: Commuter Journey Glance & Detour Recommendation',
       delay_seconds: 76,
       worst_severity: 'CLEAR',
       worst_flood_severity: 'DRY',
-      max_depth_cm: 0.0,
-      max_hazard_level: 0,
       passability_verdict: 'PASSABLE',
       status_color: '#22c55e',
       total_cameras: 15,
@@ -103,7 +95,6 @@ describe('S17-T4 / Issue #512: Commuter Journey Glance & Detour Recommendation',
   it('Scenario 1: Evaluates multi-corridor journey distance and duration summation', () => {
     const evalResult = evaluateCommuteRoute({
       corridorKeys: ['nguyen_van_linh', 'vo_van_kiet'],
-      vehicleType: 'scooter',
       corridorSummaries: sampleSummaries,
     });
 
@@ -116,10 +107,9 @@ describe('S17-T4 / Issue #512: Commuter Journey Glance & Detour Recommendation',
     assert.equal(evalResult.detour, null);
   });
 
-  it('Scenario 2: Bottleneck isolation: identifies deepest flood checkpoint on route', () => {
+  it('Scenario 2: Bottleneck isolation: identifies worst flood/traffic checkpoint on route', () => {
     const evalResult = evaluateCommuteRoute({
       corridorKeys: ['nguyen_huu_canh'],
-      vehicleType: 'scooter',
       corridorSummaries: sampleSummaries,
     });
 
@@ -127,42 +117,37 @@ describe('S17-T4 / Issue #512: Commuter Journey Glance & Detour Recommendation',
     assert.equal(evalResult.status_color, '#ef4444');
     assert.ok(evalResult.worst_bottleneck !== null);
     assert.equal(evalResult.worst_bottleneck.corridor_key, 'nguyen_huu_canh');
-    assert.equal(evalResult.worst_bottleneck.flood_depth_cm, 25.0);
-    assert.match(evalResult.worst_bottleneck.description.vi, /Đoạn ngập sâu nhất: Đường Nguyễn Hữu Cảnh: 25 cm/);
-    assert.match(evalResult.worst_bottleneck.description.vi, /Nguy cơ chết máy/);
+    assert.equal(evalResult.worst_bottleneck.flood_severity, 'FLOODED_DEEP');
+    assert.match(evalResult.worst_bottleneck.description.vi, /Đường Nguyễn Hữu Cảnh/);
+    assert.match(evalResult.worst_bottleneck.description.vi, /Ngập sâu/);
   });
 
-  it('Scenario 3: Vehicle clearance threshold adaptation on flooded corridor', () => {
-    // 25 cm flood:
-    // Scooter (impassable threshold: 20 cm) => IMPASSABLE
-    const scooterEval = evaluateCommuteRoute({
+  it('Scenario 3: Severity-based passability classifies FLOODED_DEEP IMPASSABLE and CONGESTED/FLOODED_SHALLOW CAUTION', () => {
+    const deepEval = evaluateCommuteRoute({
       corridorKeys: ['nguyen_huu_canh'],
-      vehicleType: 'scooter',
       corridorSummaries: sampleSummaries,
     });
-    assert.equal(scooterEval.passability, 'IMPASSABLE');
+    assert.equal(deepEval.passability, 'IMPASSABLE');
 
-    // Motorbike (caution threshold: 15 cm, impassable: 28 cm) => CAUTION
-    const motorbikeEval = evaluateCommuteRoute({
+    const shallowSummaries: Record<string, CorridorRouteSummary> = {
+      ...sampleSummaries,
+      nguyen_huu_canh: {
+        ...sampleSummaries.nguyen_huu_canh,
+        worst_flood_severity: 'FLOODED_SHALLOW',
+        worst_severity: 'MODERATE',
+        passability_verdict: 'CAUTION',
+      },
+    };
+    const shallowEval = evaluateCommuteRoute({
       corridorKeys: ['nguyen_huu_canh'],
-      vehicleType: 'motorbike',
-      corridorSummaries: sampleSummaries,
+      corridorSummaries: shallowSummaries,
     });
-    assert.equal(motorbikeEval.passability, 'CAUTION');
-
-    // SUV (caution threshold: 25 cm, impassable: 40 cm) => CAUTION at 25cm
-    const suvEval = evaluateCommuteRoute({
-      corridorKeys: ['nguyen_huu_canh'],
-      vehicleType: 'suv',
-      corridorSummaries: sampleSummaries,
-    });
-    assert.equal(suvEval.passability, 'CAUTION');
+    assert.equal(shallowEval.passability, 'CAUTION');
   });
 
   it('Scenario 4: Detour recommendation: recommends Điện Biên Phủ when Nguyễn Hữu Cảnh is flooded', () => {
     const evalResult = evaluateCommuteRoute({
       corridorKeys: ['nguyen_huu_canh'],
-      vehicleType: 'scooter',
       corridorSummaries: sampleSummaries,
     });
 
@@ -170,8 +155,8 @@ describe('S17-T4 / Issue #512: Commuter Journey Glance & Detour Recommendation',
     assert.equal(evalResult.detour.original_corridor_key, 'nguyen_huu_canh');
     assert.equal(evalResult.detour.detour_corridor_key, 'dien_bien_phu');
     assert.equal(evalResult.detour.passability_verdict, 'PASSABLE');
-    assert.match(evalResult.detour.reason.vi, /Tránh điểm ngập trên Đường Nguyễn Hữu Cảnh/);
-    assert.match(evalResult.detour.reason.vi, /Đường Điện Biên Phủ khô ráo/);
+    assert.match(evalResult.detour.reason.vi, /Tránh điểm cảnh báo trên Đường Nguyễn Hữu Cảnh/);
+    assert.match(evalResult.detour.reason.vi, /Đường Điện Biên Phủ thông thoáng/);
   });
 
   it('Scenario 5: Spatial corridor interpolation from coordinates', () => {
@@ -223,8 +208,6 @@ describe('S17-T4 / Issue #512: Commuter Journey Glance & Detour Recommendation',
         delay_seconds: 360,
         worst_severity: 'CONGESTED',
         worst_flood_severity: 'FLOODED_DEEP',
-        max_depth_cm: 24.0,
-        max_hazard_level: 3,
         passability_verdict: 'IMPASSABLE',
         status_color: '#ef4444',
         total_cameras: 6,
@@ -243,8 +226,6 @@ describe('S17-T4 / Issue #512: Commuter Journey Glance & Detour Recommendation',
         delay_seconds: 40,
         worst_severity: 'CLEAR',
         worst_flood_severity: 'DRY',
-        max_depth_cm: 0.0,
-        max_hazard_level: 0,
         passability_verdict: 'PASSABLE',
         status_color: '#22c55e',
         total_cameras: 10,
@@ -263,8 +244,6 @@ describe('S17-T4 / Issue #512: Commuter Journey Glance & Detour Recommendation',
         delay_seconds: 188,
         worst_severity: 'MODERATE',
         worst_flood_severity: 'FLOODED_SHALLOW',
-        max_depth_cm: 12.0,
-        max_hazard_level: 2,
         passability_verdict: 'CAUTION',
         status_color: '#eab308',
         total_cameras: 8,
@@ -283,8 +262,6 @@ describe('S17-T4 / Issue #512: Commuter Journey Glance & Detour Recommendation',
         delay_seconds: 24,
         worst_severity: 'CLEAR',
         worst_flood_severity: 'DRY',
-        max_depth_cm: 0.0,
-        max_hazard_level: 0,
         passability_verdict: 'PASSABLE',
         status_color: '#22c55e',
         total_cameras: 9,
@@ -296,7 +273,6 @@ describe('S17-T4 / Issue #512: Commuter Journey Glance & Detour Recommendation',
 
     const res = evaluateCommuteRoute({
       corridorKeys: ['cong_hoa'],
-      vehicleType: 'scooter',
       corridorSummaries: multiSummaries,
     });
 
@@ -324,5 +300,15 @@ describe('S17-T4 / Issue #512: Commuter Journey Glance & Detour Recommendation',
       resolveOrderedCorridorsForDirection(['nguyen_huu_canh', 'dien_bien_phu', 'pham_van_dong'], 'to_home'),
       ['pham_van_dong', 'dien_bien_phu', 'nguyen_huu_canh']
     );
+  });
+
+  it('Scenario 11: Returns UNKNOWN when corridor summaries are missing', () => {
+    const evalResult = evaluateCommuteRoute({
+      corridorKeys: ['vo_van_kiet'],
+      corridorSummaries: {},
+    });
+
+    assert.equal(evalResult.passability, 'UNKNOWN');
+    assert.equal(evalResult.status_color, '#71717a');
   });
 });

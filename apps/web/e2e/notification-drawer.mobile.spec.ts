@@ -42,38 +42,45 @@ function mockPushSupport(permission: NotificationPermission) {
   };
 }
 
+async function openNotificationDrawerFromLegend(page: import('@playwright/test').Page) {
+  await page.waitForSelector('.leaflet-container', { timeout: 10_000 });
+  const legendBtn = page.getByRole('button', { name: /Map legend|Chú giải bản đồ/i }).first();
+  await expect(legendBtn).toBeVisible({ timeout: 8_000 });
+  await legendBtn.click();
+
+  const pushBtn = page
+    .getByRole('button', { name: /Web Push|Cài đặt cảnh báo Web Push/i })
+    .first();
+  await expect(pushBtn).toBeVisible({ timeout: 5_000 });
+  await pushBtn.click();
+}
+
 test.describe('NotificationDrawer mobile 390x844 (Issue #569)', () => {
-  test('NotificationPromptBanner renders at 390px width when permission is default', async ({ page }) => {
+  test('Web Push shortcut inside MapLegend fits within 390px mobile width', async ({ page }) => {
     await mockPushSupport('default')({ page });
     await page.goto('/');
-    // Banner must appear: role=region with the prompt title aria-label
-    const banner = page.getByRole('region', { name: /Get Flood Alerts For Your Route|Nhận cảnh báo ngập/i });
-    await expect(banner).toBeVisible({ timeout: 8_000 });
-    const box = await banner.boundingBox();
+    await page.waitForSelector('.leaflet-container', { timeout: 10_000 });
+    const legendBtn = page.getByRole('button', { name: /Map legend|Chú giải bản đồ/i }).first();
+    await expect(legendBtn).toBeVisible({ timeout: 8_000 });
+    await legendBtn.click();
+
+    const pushBtn = page
+      .getByRole('button', { name: /Web Push|Cài đặt cảnh báo Web Push/i })
+      .first();
+    await expect(pushBtn).toBeVisible({ timeout: 5_000 });
+    const box = await pushBtn.boundingBox();
     expect(box).not.toBeNull();
-    // Must fit within 390px mobile width
     expect(box!.width).toBeLessThanOrEqual(390);
   });
 
-  test('NotificationDrawer opens from banner CTA and close button meets 48px minimum', async ({ page }) => {
+  test('NotificationDrawer opens from MapLegend CTA and close button meets 44px minimum', async ({ page }) => {
     await mockPushSupport('default')({ page });
     await page.goto('/');
-    // Click the banner CTA to open the drawer
-    // The button text is 'Cai dat canh bao' (vi) or 'Configure Alerts' (en)
-    // Use an exact text match via getByRole with the actual Vietnamese text
-    const ctaVi = page.getByRole('button', { name: 'Cài đặt cảnh báo' });
-    const ctaEn = page.getByRole('button', { name: 'Configure Alerts' });
-    // Wait for either locale's CTA
-    await Promise.race([
-      ctaVi.waitFor({ state: 'visible', timeout: 8_000 }).catch(() => null),
-      ctaEn.waitFor({ state: 'visible', timeout: 8_000 }).catch(() => null),
-    ]);
-    const cta = (await ctaVi.isVisible().catch(() => false)) ? ctaVi : ctaEn;
-    await cta.click();
+    await openNotificationDrawerFromLegend(page);
     // Drawer must open as a dialog
     const drawer = page.getByRole('dialog');
     await expect(drawer).toBeVisible({ timeout: 5_000 });
-    // Close button must meet 48px touch target minimum
+    // Close button must meet 44px touch target minimum
     const closeBtn = drawer.getByRole('button').first();
     const box = await closeBtn.boundingBox();
     expect(box).not.toBeNull();
@@ -83,14 +90,7 @@ test.describe('NotificationDrawer mobile 390x844 (Issue #569)', () => {
   test('Save button is visible in footer without scrolling', async ({ page }) => {
     await mockPushSupport('default')({ page });
     await page.goto('/');
-    const ctaVi = page.getByRole('button', { name: 'Cài đặt cảnh báo' });
-    const ctaEn = page.getByRole('button', { name: 'Configure Alerts' });
-    await Promise.race([
-      ctaVi.waitFor({ state: 'visible', timeout: 8_000 }).catch(() => null),
-      ctaEn.waitFor({ state: 'visible', timeout: 8_000 }).catch(() => null),
-    ]);
-    const cta = (await ctaVi.isVisible().catch(() => false)) ? ctaVi : ctaEn;
-    await cta.click();
+    await openNotificationDrawerFromLegend(page);
     const drawer = page.getByRole('dialog');
     await expect(drawer).toBeVisible({ timeout: 5_000 });
     // All action buttons in the drawer footer should be within the viewport

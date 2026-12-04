@@ -1,7 +1,7 @@
 'use client';
 /**
  * NotificationDrawer.tsx — Monochromatic, accessible slide-over drawer for citizen
- * flood-alert preferences, Web Push subscriptions, route targeting, and vehicle threshold selection.
+ * flood-alert preferences, Web Push subscriptions, and route targeting.
  * Issue #550 / Sprint 19 Task 2.
  * Strictly zero emoji per AGENTS.md Rule 1. Every interactive target >= 48px.
  */
@@ -9,14 +9,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { NOTIFICATION_DRAWER_I18N } from '../config/constants';
 import { useWebPush } from '../hooks/useWebPush';
-import type { VehicleType } from '../types/vehicle';
-import { VEHICLE_PROFILES } from '../types/vehicle';
 import { ARTERIAL_CORRIDORS } from '../utils/phuongFormatters';
 
 export interface NotificationPreferences {
   targetType: 'my_route' | 'corridor' | 'all';
   selectedCorridor: string;
-  vehicleType: VehicleType;
   alertHours: 'commute_only' | 'all_day';
 }
 
@@ -25,7 +22,6 @@ export const PREFERENCES_STORAGE_KEY = 'kv_notification_preferences_v1';
 export const DEFAULT_PREFERENCES: NotificationPreferences = {
   targetType: 'my_route',
   selectedCorridor: 'nguyen_huu_canh',
-  vehicleType: 'scooter',
   alertHours: 'commute_only',
 };
 
@@ -311,43 +307,7 @@ export default function NotificationDrawer({
               </div>
             </section>
 
-            {/* SECTION 3: VEHICLE CLEARANCE THRESHOLD */}
-            <section className="space-y-3">
-              <div>
-                <h3 className="text-xs uppercase tracking-wider font-semibold text-zinc-400">
-                  {t.VEHICLE_SECTION_TITLE[lang]}
-                </h3>
-                <p className="text-[11px] text-zinc-500 mt-0.5">
-                  {t.VEHICLE_SECTION_SUB[lang]}
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                {(['scooter', 'motorbike', 'sedan', 'suv'] as VehicleType[]).map(vType => {
-                  const prof = VEHICLE_PROFILES[vType];
-                  const isSelected = prefs.vehicleType === vType;
-                  return (
-                    <button
-                      key={vType}
-                      type="button"
-                      onClick={() => setPrefs(p => ({ ...p, vehicleType: vType }))}
-                      className={`min-h-[48px] p-3 rounded-lg border text-left transition-colors cursor-pointer flex flex-col justify-between ${
-                        isSelected
-                          ? 'border-cyan-500 bg-cyan-950/30 text-white'
-                          : 'border-zinc-800 bg-zinc-950/40 hover:bg-zinc-800/40 text-zinc-300'
-                      }`}
-                    >
-                      <span className="text-xs font-semibold block">{prof.name[lang]}</span>
-                      <span className="text-[10px] text-zinc-400 mt-1 block">
-                        {lang === 'vi' ? 'Nguy cơ: ' : 'Threshold: '}&gt;={prof.cautionDepthCm} cm
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* SECTION 4: COMMUTE HOURS FILTER */}
+            {/* SECTION 3: COMMUTE HOURS FILTER */}
             <section className="space-y-3">
               <h3 className="text-xs uppercase tracking-wider font-semibold text-zinc-400">
                 {t.HOURS_SECTION_TITLE[lang]}

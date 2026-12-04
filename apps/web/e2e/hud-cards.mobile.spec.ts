@@ -81,7 +81,6 @@ test.describe('HUD cards mobile 390x844 (Issue #569)', () => {
           estimated_seconds: 689,
           delay_seconds: 360,
           corridors: [],
-          vehicle: 'scooter',
           detour: {
             original_corridor_key: 'nguyen_huu_canh',
             detour_corridor_key: 'dien_bien_phu',

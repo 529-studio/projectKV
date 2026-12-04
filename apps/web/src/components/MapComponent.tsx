@@ -4,12 +4,12 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Camera } from '../hooks/useCameras';
 import { TrafficVerdict, isVerdictValid, getSeverityLabel } from '../hooks/useTraffic';
+import { escapeHtml } from '../utils/trafficUtils';
 import { useHotsetStatus } from '../hooks/useHotsetStatus';
 import {
   HotsetCameraStatus,
   getHotsetMarkerStyle,
   isHotsetStatusValid,
-  buildHotsetTooltipSection,
 } from '../utils/hotsetUtils';
 import {
   MAP_CONFIG,
@@ -29,7 +29,6 @@ import {
   isUserReportActive,
   getUserReportRemainingMinutes,
 } from '../utils/floodUtils';
-import { resolveHazard } from '../utils/hazardUtils';
 import {
   buildCameraClusters,
   getClusterDiameter,
@@ -37,7 +36,6 @@ import {
   shouldClusterMarkers,
   type CameraCluster,
 } from '../utils/mapClustering';
-import { buildHazardDepthView, buildHazardDepthHtml, escapeHtml } from '../utils/hazardDisplay';
 import type { ActiveLensMode } from './HexOverlay';
 
 interface CustomCircleMarker extends L.CircleMarker {
@@ -60,6 +58,7 @@ interface MapComponentProps {
   hotsetStatus?: Map<string, HotsetCameraStatus>;
   selectedCamera?: Camera | null;
   isFiltered?: boolean;
+  filterKey?: string;
   filteredCameraIds?: Set<string>;
   onFilterClear?: () => void;
   activeFilterLabel?: string | null;
@@ -88,6 +87,7 @@ export default function MapComponent({
   onCameraClick,
   selectedCamera,
   isFiltered = false,
+  filterKey = '',
   filteredCameraIds,
   onFilterClear,
   activeFilterLabel,
@@ -118,8 +118,11 @@ export default function MapComponent({
   // regime flips (crossing zoom 14 or switching lens). Incrementing this counter
   // re-runs the marker effect instead of waiting for the next SSE tick.
   const [markerEpoch, setMarkerEpoch] = useState(0);
+  const [recenterEpoch, setRecenterEpoch] = useState(0);
   const clusteredRef = useRef<boolean | null>(null);
   const lastRenderedZoomRef = useRef<number | null>(null);
+  const lastFittedFilterKeyRef = useRef<string | null>(null);
+  const isMapDraggingRef = useRef(false);
 
   const internalHotset = useHotsetStatus({ enabled: !propHotsetStatus });
   const hotsetStatus = propHotsetStatus ?? internalHotset.hotsetStatus;
@@ -204,69 +207,59 @@ export default function MapComponent({
     userReport?: UserFloodReport
   ) => {
     let trafficInfo = '';
-    if (userReport && isUserReportActive(userReport)) {
-      const remainingMinutes = getUserReportRemainingMinutes(userReport);
-      const remainingText = USER_FLOOD_REPORT_I18N.REMAINING_MINUTES[lang](remainingMinutes);
-      const label = userReport.escalated
-        ? USER_FLOOD_REPORT_I18N.BADGE_ESCALATED[lang]
-        : USER_FLOOD_REPORT_I18N.BADGE_CANDIDATE[lang];
-      trafficInfo += `<br><span style="color:#f59e0b; font-weight:bold;">${label} ${remainingText}</span>`;
-      if (userReport.status === 'CORROBORATED' || (userReport.confidence !== undefined && userReport.confidence >= 0.5)) {
-        const pct = Math.round((userReport.confidence ?? 0.5) * 100);
-        trafficInfo += `<br><span style="color:#10b981; font-weight:bold;">${USER_FLOOD_REPORT_I18N.CAMERA_VERIFIED[lang](pct)}</span>`;
-      }
-    }
-    if (floodVerdict && !isFloodVerdictStale(floodVerdict)) {
-      const s = (floodVerdict.flood_severity || '').toUpperCase().trim();
-      if (s === 'FLOODED_DEEP') {
-        trafficInfo += `<br><span style="color:#ef4444; font-weight:bold;">[${MAP_TOOLTIP_I18N.CAMERA_CONFIRMED_DEEP[lang]}]</span>`;
-      } else if (s === 'FLOODED_SHALLOW') {
-        trafficInfo += `<br><span style="color:#0284c7; font-weight:bold;">[${MAP_TOOLTIP_I18N.CAMERA_CONFIRMED_SHALLOW[lang]}]</span>`;
-      } else if (s === 'WET') {
-        trafficInfo += `<br><span style="color:#38bdf8; font-weight:bold;">[${MAP_TOOLTIP_I18N.CAMERA_OBSERVED_WET[lang]}]</span>`;
-      }
-    }
-    // S14-T3 / Issue #443: the physical depth is part of the map tooltip, not only
-    // the detail modal. A stale verdict still renders its level but carries the
-    // stale chip, because a two-hour-old depth must never read as a live one.
-    if (floodVerdict) {
-      const hazardView = buildHazardDepthView(floodVerdict, lang, {
-        stale: isFloodVerdictStale(floodVerdict),
-      });
-      trafficInfo += buildHazardDepthHtml(hazardView, lang);
-    }
     if (hotset) {
       const prefix = lang === 'vi' ? VERDICT_I18N.TRAFFIC_PREFIX.vi : VERDICT_I18N.TRAFFIC_PREFIX.en;
       const isStale = Boolean(hotset.stale);
       const isUnknown = !hotset.severity || hotset.severity.toUpperCase() === 'UNKNOWN';
 
       if (isStale) {
-        trafficInfo = `<br><span style="color:#a1a1aa; font-weight:bold;">${prefix}: ${HAZARD_I18N.STALE[lang]}</span>`;
+        trafficInfo += `<br><span style="color:#a1a1aa; font-weight:bold;">${escapeHtml(prefix)}: ${escapeHtml(HAZARD_I18N.STALE[lang])}</span>`;
       } else if (isUnknown) {
-        trafficInfo = `<br><span style="color:#a1a1aa; font-weight:bold;">${prefix}: ${VERDICT_I18N.SEVERITY.UNKNOWN[lang]}</span>`;
+        trafficInfo += `<br><span style="color:#a1a1aa; font-weight:bold;">${escapeHtml(prefix)}: ${escapeHtml(VERDICT_I18N.SEVERITY.UNKNOWN[lang])}</span>`;
       } else {
         const sevLabel = getSeverityLabel(hotset.severity, lang);
-        trafficInfo = `<br><span style="color:${fillColor}; font-weight:bold;">${prefix}: ${sevLabel}</span>`;
+        trafficInfo += `<br><span style="color:${fillColor}; font-weight:bold;">${escapeHtml(prefix)}: ${escapeHtml(sevLabel)}</span>`;
       }
-      trafficInfo += buildHotsetTooltipSection(hotset, lang);
     } else if (isVerdictValid(verdict)) {
       const prefix = lang === 'vi' ? VERDICT_I18N.TRAFFIC_PREFIX.vi : VERDICT_I18N.TRAFFIC_PREFIX.en;
       if (verdict.stale) {
-        trafficInfo = `<br><span style="color:#a1a1aa; font-weight:bold;">${prefix}: ${HAZARD_I18N.STALE[lang]}</span>`;
+        trafficInfo += `<br><span style="color:#a1a1aa; font-weight:bold;">${escapeHtml(prefix)}: ${escapeHtml(HAZARD_I18N.STALE[lang])}</span>`;
       } else if (verdict.source !== 'mock' || appEnv === 'dev') {
         const isUnknown = !verdict.severity || verdict.severity.toUpperCase() === 'UNKNOWN';
         const textColor = isUnknown ? '#a1a1aa' : fillColor;
         const sevLabel = getSeverityLabel(verdict.severity, lang);
-        trafficInfo = `<br><span style="color:${textColor}; font-weight:bold;">${prefix}: ${sevLabel}</span>`;
+        trafficInfo += `<br><span style="color:${textColor}; font-weight:bold;">${escapeHtml(prefix)}: ${escapeHtml(sevLabel)}</span>`;
+      }
+    }
+    if (floodVerdict && !isFloodVerdictStale(floodVerdict)) {
+      const s = (floodVerdict.flood_severity || '').toUpperCase().trim();
+      if (s === 'FLOODED_DEEP') {
+        trafficInfo += `<br><span style="color:#ef4444; font-weight:bold;">[${escapeHtml(MAP_TOOLTIP_I18N.CAMERA_CONFIRMED_DEEP[lang])}]</span>`;
+      } else if (s === 'FLOODED_SHALLOW') {
+        trafficInfo += `<br><span style="color:#0284c7; font-weight:bold;">[${escapeHtml(MAP_TOOLTIP_I18N.CAMERA_CONFIRMED_SHALLOW[lang])}]</span>`;
+      } else if (s === 'WET') {
+        trafficInfo += `<br><span style="color:#38bdf8; font-weight:bold;">[${escapeHtml(MAP_TOOLTIP_I18N.CAMERA_OBSERVED_WET[lang])}]</span>`;
+      }
+    }
+    if (userReport && isUserReportActive(userReport)) {
+      const remainingMinutes = getUserReportRemainingMinutes(userReport);
+      const remainingText = USER_FLOOD_REPORT_I18N.REMAINING_MINUTES[lang](remainingMinutes);
+      const label = userReport.escalated
+        ? USER_FLOOD_REPORT_I18N.BADGE_ESCALATED[lang]
+        : USER_FLOOD_REPORT_I18N.BADGE_CANDIDATE[lang];
+      trafficInfo += `<br><span style="color:#f59e0b; font-weight:bold;">${escapeHtml(label)} ${escapeHtml(remainingText)}</span>`;
+      if (userReport.status === 'CORROBORATED' || (userReport.confidence !== undefined && userReport.confidence >= 0.5)) {
+        const pct = Math.round((userReport.confidence ?? 0.5) * 100);
+        trafficInfo += `<br><span style="color:#10b981; font-weight:bold;">${escapeHtml(USER_FLOOD_REPORT_I18N.CAMERA_VERIFIED[lang](pct))}</span>`;
       }
     }
     if (cam.isGhost) {
-      trafficInfo += `<br><span style="color:#f59e0b; font-weight:bold;">[${MAP_TOOLTIP_I18N.GHOST[lang]}]</span>`;
+      trafficInfo += `<br><span style="color:#f59e0b; font-weight:bold;">[${escapeHtml(MAP_TOOLTIP_I18N.GHOST[lang])}]</span>`;
     } else if (cam.duplicateOf) {
-      trafficInfo += `<br><span style="color:#a1a1aa;">[${MAP_TOOLTIP_I18N.DUPLICATE_SOURCE[lang]}]</span>`;
+      trafficInfo += `<br><span style="color:#a1a1aa;">[${escapeHtml(MAP_TOOLTIP_I18N.DUPLICATE_SOURCE[lang])}]</span>`;
     }
 
-    return `<b>${cam.displayName || cam.title}</b><br><span style="color:#a1a1aa;">${cam.zone}</span>${trafficInfo}`;
+    return `<b>${escapeHtml(cam.displayName || cam.title || '')}</b><br><span style="color:#a1a1aa;">${escapeHtml(cam.zone || '')}</span>${trafficInfo}`;
   }, [lang, appEnv]);
 
   const getRadius = (z: number, isFew: boolean = false) => {
@@ -289,9 +282,12 @@ export default function MapComponent({
         maxZoom: MAP_CONFIG.MAX_ZOOM,
         maxBounds: MAP_CONFIG.MAX_BOUNDS as L.LatLngBoundsLiteral,
         maxBoundsViscosity: MAP_CONFIG.MAX_BOUNDS_VISCOSITY,
+        zoomControl: false,
         zoomAnimation: true,
         fadeAnimation: true,
       });
+
+      L.control.zoom({ position: 'topright' }).addTo(map);
 
       L.tileLayer(MAP_CONFIG.TILE_URL, {
         attribution: MAP_CONFIG.TILE_ATTRIBUTION,
@@ -336,6 +332,13 @@ export default function MapComponent({
           activeTooltipMarkerRef.current.closeTooltip();
           activeTooltipMarkerRef.current = null;
         }
+      });
+      map.on('dragstart', () => {
+        isMapDraggingRef.current = true;
+      });
+      map.on('dragend', () => {
+        isMapDraggingRef.current = false;
+        setMarkerEpoch((epoch) => epoch + 1);
       });
 
       // Dynamically scale marker sizes, re-cluster, and update macro dimming on zoomend
@@ -494,20 +497,31 @@ export default function MapComponent({
     );
   }, [selectedCamera]);
 
-  // Fit bounds when a filtered subset of cameras (Phường or Corridor) is selected
+  // Fit bounds ONCE per logical filter transition (never re-fitting on SSE ticks or manual pan)
   useEffect(() => {
-    if (!mapRef.current || !isFiltered || !filteredCameraIds || filteredCameraIds.size === 0) return;
+    if (!isFiltered || !filterKey) {
+      lastFittedFilterKeyRef.current = null;
+      return;
+    }
+    if (!mapRef.current || !filteredCameraIds || filteredCameraIds.size === 0) return;
+    if (isMapDraggingRef.current) return;
+
+    const effectiveKey = `${filterKey}#${recenterEpoch}`;
+    if (lastFittedFilterKeyRef.current === effectiveKey) return;
+
     const validPoints = cameras
       .filter(c => filteredCameraIds.has(c.id) && c.latitude && c.longitude)
       .map(c => [c.latitude!, c.longitude!] as L.LatLngTuple);
     if (validPoints.length > 0) {
+      lastFittedFilterKeyRef.current = effectiveKey;
       const bounds = L.latLngBounds(validPoints);
       mapRef.current.fitBounds(bounds, { padding: [50, 50], maxZoom: 15 });
     }
-  }, [cameras, isFiltered, filteredCameraIds]);
+  }, [cameras, isFiltered, filterKey, filteredCameraIds, recenterEpoch]);
 
   useEffect(() => {
     if (!mapRef.current || !markersLayerRef.current) return;
+    if (isMapDraggingRef.current) return;
     if (activeTooltipMarkerRef.current) {
       activeTooltipMarkerRef.current.closeTooltip();
       activeTooltipMarkerRef.current = null;
@@ -563,7 +577,13 @@ export default function MapComponent({
         zoom,
         thresholdZoom: MAP_CONFIG.CLUSTER_ZOOM_THRESHOLD,
         enabled: clusterEnabled,
-        levelFor: (camId) => resolveHazard(currentFloodVerdicts.get(camId))?.level ?? null,
+        levelFor: (camId) => {
+          const s = currentFloodVerdicts.get(camId)?.flood_severity?.toUpperCase().trim();
+          if (s === 'FLOODED_DEEP') return 3;
+          if (s === 'FLOODED_SHALLOW') return 2;
+          if (s === 'WET') return 1;
+          return null;
+        },
         forceIndividualIds: forcedIndividualIds,
       },
     );
@@ -976,79 +996,93 @@ export default function MapComponent({
     <div className="relative w-full h-full overflow-hidden">
       <div ref={containerRef} className="w-full h-full z-0 absolute inset-0 bg-[#09090b]" />
 
-      {/* Desktop (md+) unified deconflicted header toolbar: wraps cleanly without crushing button labels */}
-      <div className="hidden md:flex flex-wrap absolute top-3.5 left-14 right-3 z-[850] items-start justify-between gap-2 pointer-events-none">
-        {/* Left side: Lens switchers & camera filter, plus active filter chip */}
-        <div className="flex flex-col items-start gap-2 min-w-0">
+      {/* Desktop & Tablet (md+) unified single-row top bar */}
+      <div className="hidden md:flex flex-wrap absolute top-3 left-3 right-3 z-[850] items-start justify-between gap-2 pointer-events-none">
+        {/* Left side: Sidebar open trigger (when collapsed) + Lens switchers, plus compact active filter chip */}
+        <div className="flex flex-col items-start gap-1.5 min-w-0">
           <div className="flex flex-wrap items-center gap-2 pointer-events-auto">
-            {children}
             {cameraFilterControl}
+            {children}
           </div>
           {isFiltered && activeFilterLabel && (
             <div
-              className="pointer-events-auto bg-zinc-950/95 border border-zinc-700 text-zinc-200 px-2.5 py-1.5 rounded-lg shadow-2xl backdrop-blur-md flex items-center gap-2 font-mono text-xs select-none max-w-xl transition-all"
+              className="pointer-events-auto bg-zinc-950/90 border border-zinc-700/80 text-zinc-200 px-2.5 py-1 rounded-lg shadow-xl backdrop-blur-md flex items-center gap-1.5 font-mono text-xs select-none max-w-xl transition-all"
               role="status"
               aria-live="polite"
             >
-              <div className="flex items-start gap-1.5 min-w-0 flex-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0 mt-1" />
-                <span className="font-semibold text-zinc-100 whitespace-normal break-words leading-tight text-xs">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                <span className="font-semibold text-zinc-100 truncate max-w-[200px] lg:max-w-[280px] text-xs">
                   {activeFilterLabel}
                 </span>
               </div>
+              <button
+                type="button"
+                onClick={() => setRecenterEpoch((n) => n + 1)}
+                className="px-2 py-1 rounded text-[11px] font-medium text-zinc-300 bg-zinc-800/80 hover:bg-zinc-700 hover:text-white transition-colors shrink-0 cursor-pointer"
+                aria-label={lang === 'vi' ? 'Định tâm lại vùng đang lọc' : 'Recenter filtered view'}
+                title={lang === 'vi' ? 'Định tâm lại tuyến' : 'Recenter route'}
+              >
+                {lang === 'vi' ? 'Định tâm' : 'Recenter'}
+              </button>
               {filterExtraControl}
               {onFilterClear && (
                 <button
                   type="button"
                   onClick={onFilterClear}
-                  className="px-2 py-1 rounded text-[10.5px] font-bold text-red-200 bg-red-950/80 border border-red-500/60 hover:bg-red-900 hover:text-white transition-all shrink-0 cursor-pointer flex items-center gap-1 shadow-sm active:scale-95 ml-1"
+                  className="px-2 py-1 rounded text-[11px] font-bold text-red-200 bg-red-950/80 border border-red-500/60 hover:bg-red-900 hover:text-white transition-all shrink-0 cursor-pointer flex items-center gap-1 shadow-sm active:scale-95"
                   aria-label={lang === 'vi' ? 'Xóa bộ lọc' : 'Clear filter'}
                   title={lang === 'vi' ? 'Xóa bộ lọc (Esc)' : 'Clear filter (Esc)'}
                 >
                   <span className="font-bold text-xs leading-none">✕</span>
-                  <span className="leading-none">{lang === 'vi' ? 'Xóa lọc' : 'Clear'}</span>
                 </button>
               )}
             </div>
           )}
         </div>
 
-        {/* Right side: Weather widget & Legend button */}
-        <div className="flex items-center gap-2 shrink-0 pointer-events-auto">
+        {/* Right side: Unified utility bar (Route, Bell, Near-me, Weather, Layers & Legend) */}
+        <div className="flex items-center gap-1.5 shrink-0 pointer-events-auto">
           {weatherControl}
           {legendControl}
         </div>
       </div>
 
       {/* Mobile (<md) controls: lens switchers below 2-row mobile header */}
-      <div className="md:hidden absolute top-[7.75rem] left-3 z-[800] flex flex-col items-start gap-2 pointer-events-none">
-        <div className="flex flex-col items-start gap-2 pointer-events-auto">
+      <div className="md:hidden absolute top-[7.5rem] left-3 right-3 z-[800] flex flex-col items-start gap-1.5 pointer-events-none">
+        <div className="flex items-center gap-2 pointer-events-auto max-w-full overflow-x-auto no-scrollbar">
           {children}
-          {cameraFilterControl}
         </div>
         {isFiltered && activeFilterLabel && (
           <div
-            className="pointer-events-auto bg-zinc-950/95 border border-zinc-700 text-zinc-200 px-2.5 py-1.5 rounded-lg shadow-2xl backdrop-blur-md flex items-center gap-2 font-mono text-xs select-none max-w-[calc(100vw-24px)] transition-all"
+            className="pointer-events-auto bg-zinc-950/90 border border-zinc-700 text-zinc-200 px-2.5 py-1 rounded-lg shadow-xl backdrop-blur-md flex items-center gap-1.5 font-mono text-xs select-none max-w-full transition-all"
             role="status"
             aria-live="polite"
           >
-            <div className="flex items-start gap-1.5 min-w-0 flex-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0 mt-1" />
-              <span className="font-semibold text-zinc-100 whitespace-normal break-words leading-tight text-[11px]">
+            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+              <span className="font-semibold text-zinc-100 truncate text-[11px]">
                 {activeFilterLabel}
               </span>
             </div>
+            <button
+              type="button"
+              onClick={() => setRecenterEpoch((n) => n + 1)}
+              className="px-2 py-1 rounded text-[10.5px] font-medium text-zinc-300 bg-zinc-800/80 hover:bg-zinc-700 hover:text-white shrink-0 cursor-pointer"
+              aria-label={lang === 'vi' ? 'Định tâm lại' : 'Recenter'}
+            >
+              {lang === 'vi' ? 'Tâm' : 'Fit'}
+            </button>
             {filterExtraControl}
             {onFilterClear && (
               <button
                 type="button"
                 onClick={onFilterClear}
-                className="px-2 py-1 rounded text-[10.5px] font-bold text-red-200 bg-red-950/80 border border-red-500/60 hover:bg-red-900 hover:text-white transition-all shrink-0 cursor-pointer flex items-center gap-1 shadow-sm active:scale-95 ml-1"
+                className="px-2 py-1 rounded text-[10.5px] font-bold text-red-200 bg-red-950/80 border border-red-500/60 hover:bg-red-900 hover:text-white transition-all shrink-0 cursor-pointer flex items-center gap-1 shadow-sm active:scale-95"
                 aria-label={lang === 'vi' ? 'Xóa bộ lọc' : 'Clear filter'}
                 title={lang === 'vi' ? 'Xóa bộ lọc (Esc)' : 'Clear filter (Esc)'}
               >
                 <span className="font-bold text-xs leading-none">✕</span>
-                <span className="leading-none">{lang === 'vi' ? 'Xóa lọc' : 'Clear'}</span>
               </button>
             )}
           </div>
@@ -1056,35 +1090,10 @@ export default function MapComponent({
       </div>
 
       {topRightControls && (
-        <div className="absolute top-[7.75rem] right-3 md:top-3.5 md:right-3 z-[800] flex items-start gap-2 pointer-events-auto">
+        <div className="absolute top-[7.5rem] right-3 md:top-3.5 md:right-3 z-[800] flex items-start gap-2 pointer-events-auto">
           {topRightControls}
         </div>
       )}
-
-      {/* Bottom map footer legend: Minimalist monochromatic arterial status (desktop md+ only; mobile uses MapLegend FAB) */}
-      <div
-        className="hidden md:flex absolute left-1/2 -translate-x-1/2 bottom-2.5 z-[700] pointer-events-auto select-none items-center gap-3 px-3 py-1.5 rounded-md bg-zinc-900/90 border border-zinc-800 text-zinc-300 font-mono text-[11px] shadow-2xl backdrop-blur-md transition-all whitespace-nowrap"
-        role="region"
-        aria-label={lang === 'vi' ? 'Chú giải mật độ điểm nghẽn trục chính' : 'Arterial saturation legend'}
-      >
-        <div className="flex items-center gap-1.5 whitespace-nowrap">
-          <span className="w-2.5 h-2.5 rounded-full border border-black/40 shrink-0" style={{ backgroundColor: '#10b981' }} />
-          <span>{lang === 'vi' ? 'Thông thoáng' : 'Clear'}</span>
-        </div>
-        <span className="text-zinc-600 select-none">·</span>
-        <div className="flex items-center gap-1.5 whitespace-nowrap">
-          <span className="w-2.5 h-2.5 rounded-full border border-black/40 shrink-0" style={{ backgroundColor: '#f59e0b' }} />
-          <span>{lang === 'vi' ? 'Đông xe' : 'Moderate'}</span>
-        </div>
-        <span className="text-zinc-600 select-none">·</span>
-        <div className="flex items-center gap-1.5 whitespace-nowrap">
-          <span className="relative flex h-2.5 w-2.5 shrink-0 items-center justify-center">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-60" />
-            <span className="relative inline-flex h-2.5 w-2.5 rounded-full border border-black/40" style={{ backgroundColor: '#ef4444' }} />
-          </span>
-          <span>{lang === 'vi' ? 'Ùn ứ' : 'Congested'}</span>
-        </div>
-      </div>
     </div>
   );
 }

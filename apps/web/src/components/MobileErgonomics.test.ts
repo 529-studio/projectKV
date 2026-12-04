@@ -124,15 +124,24 @@ describe('S15-T3: Mobile Ergonomics, Safe Area & Touch Target Verification', () 
     assert.match(pageContent, /handleNearMeTrigger[\s\S]*?min-w-\[48px\] min-h-\[48px\]/, 'Mobile near-me FAB must meet 48px touch target');
   });
 
-  test('Scenario 9 (Issue #514): VehicleProfileSelector contains narrow viewport overflow', () => {
-    const selectorPath = path.join(webRoot, 'src/components/VehicleProfileSelector.tsx');
-    const selectorContent = fs.readFileSync(selectorPath, 'utf8');
+  test('Scenario 9: Map pan preserves drag (no snap-back fitBounds) and sidebar auto-scrolls selected corridor', () => {
+    const mapPath = path.join(webRoot, 'src/components/MapComponent.tsx');
+    const mapContent = fs.readFileSync(mapPath, 'utf8');
+    assert.match(mapContent, /lastFittedFilterKeyRef/, 'MapComponent must fit bounds only once per logical filterKey');
+    assert.match(mapContent, /isMapDraggingRef/, 'MapComponent must skip marker teardown and fitBounds mid-drag');
+    assert.match(mapContent, /L\.control\.zoom\(\{\s*position:\s*['"]topright['"]\s*\}\)/, 'Zoom controls must sit cleanly at topright below utility bar');
 
-    // Max width bound on dropdown menu
-    assert.match(selectorContent, /max-w-\[calc\(100vw-1\.5rem\)\]/, 'Dropdown menu must prevent horizontal overflow on 360px viewports');
-    // Trigger button has 48px
-    assert.match(selectorContent, /min-h-\[48px\]/, 'Vehicle selector trigger button must meet 48px kiosk standard');
-    // Dropdown options have 48px
-    assert.match(selectorContent, /min-h-\[48px\][\s\S]*?onVehicleChange/, 'Vehicle selector options must have min-h-[48px]');
+    const treePath = path.join(webRoot, 'src/components/PhuongTreeFilter.tsx');
+    const treeContent = fs.readFileSync(treePath, 'utf8');
+    assert.match(treeContent, /corridorRowRefs/, 'PhuongTreeFilter must track DOM refs per corridor row');
+    assert.match(treeContent, /scrollIntoView/, 'PhuongTreeFilter must scroll selected corridor into view automatically');
+  });
+
+  test('Scenario 10: Minimalist map-first progressive disclosure defaults', () => {
+    const cardContent = fs.readFileSync(path.join(webRoot, 'src/components/CorridorOverviewCard.tsx'), 'utf8');
+    assert.match(cardContent, /const \[isCollapsed, setIsCollapsed\] = useState\(true\)/, 'CorridorOverviewCard details must default collapsed');
+
+    const scrubberContent = fs.readFileSync(path.join(webRoot, 'src/components/HourlyTimelineScrubber.tsx'), 'utf8');
+    assert.match(scrubberContent, /const \[isTrackOpen, setIsTrackOpen\] = useState\(false\)/, 'HourlyTimelineScrubber track must default collapsed');
   });
 });

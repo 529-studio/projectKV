@@ -23,6 +23,8 @@ interface MapLegendProps {
   floodLoading?: boolean;
   radarLoading?: boolean;
   trafficLoading?: boolean;
+  cameraFilterSlot?: React.ReactNode;
+  onOpenPushSettings?: () => void;
 }
 
 interface LegendContentProps {
@@ -33,6 +35,8 @@ interface LegendContentProps {
   floodLoading?: boolean;
   radarLoading?: boolean;
   trafficLoading?: boolean;
+  cameraFilterSlot?: React.ReactNode;
+  onOpenPushSettings?: () => void;
 }
 
 function LegendContent({
@@ -43,9 +47,29 @@ function LegendContent({
   floodLoading = false,
   radarLoading = false,
   trafficLoading = false,
+  cameraFilterSlot,
+  onOpenPushSettings,
 }: LegendContentProps) {
   return (
     <>
+      {cameraFilterSlot && (
+        <div className="pb-2 mb-1 border-b border-zinc-800/80 flex flex-col gap-2">
+          <div className="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider">
+            {lang === 'vi' ? 'Bộ lọc Camera & Cảnh báo' : 'Camera Filter & Alerts'}
+          </div>
+          {cameraFilterSlot}
+          {onOpenPushSettings && (
+            <button
+              type="button"
+              onClick={onOpenPushSettings}
+              className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-700 hover:border-cyan-500/60 text-zinc-200 hover:text-white text-[11px] font-semibold flex items-center justify-between transition-colors cursor-pointer"
+            >
+              <span>{lang === 'vi' ? 'Cài đặt cảnh báo Web Push' : 'Web Push Alert Settings'}</span>
+              <span className="text-cyan-400">→</span>
+            </button>
+          )}
+        </div>
+      )}
       {/* Category 1: Non-Hot-Set default cameras (≥800 cameras) */}
       <div className="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider pt-1">
         {lang === 'vi' ? 'Toàn mạng (Mặc định)' : 'Network Wide (Default)'}
@@ -269,6 +293,8 @@ export default function MapLegend({
   floodLoading = false,
   radarLoading = false,
   trafficLoading = false,
+  cameraFilterSlot,
+  onOpenPushSettings,
 }: MapLegendProps) {
   // Derive effective lens mode
   const effectiveMode: ActiveLensMode = lensMode !== undefined
@@ -291,12 +317,13 @@ export default function MapLegend({
         <button
           type="button"
           onClick={onToggle}
-          className="flex items-center justify-between px-3 py-1.5 bg-zinc-950/95 border border-zinc-800 hover:border-zinc-700 hover:bg-zinc-900/90 transition-colors rounded-lg shadow-2xl backdrop-blur-md focus:outline-none cursor-pointer whitespace-nowrap"
+          className="h-11 px-3 flex items-center justify-between bg-zinc-950/95 border border-zinc-700/80 hover:border-zinc-500 hover:bg-zinc-900/90 transition-colors rounded-lg shadow-2xl backdrop-blur-md focus:outline-none cursor-pointer whitespace-nowrap"
           aria-expanded={isOpen}
-          aria-label={lang === 'vi' ? 'Đóng/mở chú giải bản đồ' : 'Toggle map legend'}
+          aria-label={lang === 'vi' ? 'Đóng/mở lớp & chú giải bản đồ' : 'Toggle map layers & legend'}
         >
-          <span className="font-bold text-zinc-300 tracking-wider text-[11px] uppercase">
-            {lang === 'vi' ? 'CHÚ GIẢI' : 'LEGEND'}
+          <span className="font-bold text-zinc-200 tracking-wider text-[11px] uppercase">
+            <span className="hidden lg:inline">{lang === 'vi' ? 'LỚP & CHÚ GIẢI' : 'LAYERS'}</span>
+            <span className="lg:hidden">{lang === 'vi' ? 'LỚP' : 'LAYERS'}</span>
           </span>
           <span className="text-zinc-500 text-xs ml-2 shrink-0">
             {isOpen ? '▾' : '▸'}
@@ -323,6 +350,8 @@ export default function MapLegend({
                   floodLoading={floodLoading}
                   radarLoading={radarLoading}
                   trafficLoading={trafficLoading}
+                  cameraFilterSlot={cameraFilterSlot}
+                  onOpenPushSettings={onOpenPushSettings}
                 />
               </div>
             </motion.div>
@@ -412,6 +441,8 @@ export default function MapLegend({
                     floodLoading={floodLoading}
                     radarLoading={radarLoading}
                     trafficLoading={trafficLoading}
+                    cameraFilterSlot={cameraFilterSlot}
+                    onOpenPushSettings={onOpenPushSettings}
                   />
                 </div>
               </motion.div>

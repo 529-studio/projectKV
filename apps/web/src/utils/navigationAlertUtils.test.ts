@@ -96,7 +96,6 @@ describe('navigationAlertUtils', () => {
         name: 'Giao lộ Xa lộ Hà Nội',
         severity: 'CLEAR',
         flood_severity: 'DRY',
-        flood_depth_cm: 0,
         stale: false,
         coordinates: [106.69, 10.75], // near end
       },
@@ -105,7 +104,6 @@ describe('navigationAlertUtils', () => {
         name: 'Ngã tư Cống Quỳnh',
         severity: 'HEAVY',
         flood_severity: 'FLOODED_DEEP',
-        flood_depth_cm: 25,
         stale: false,
         coordinates: [106.63, 10.75], // near start
       },
@@ -114,17 +112,15 @@ describe('navigationAlertUtils', () => {
         name: 'Ngã tư Nguyễn Thái Học',
         severity: 'MODERATE',
         flood_severity: 'FLOODED_SHALLOW',
-        flood_depth_cm: 12,
         stale: false,
         coordinates: [106.66, 10.75], // middle
       },
     ];
 
-    it('orders alerts sequentially along route and applies vehicle clearance limits for scooter (stall 15cm)', () => {
+    it('orders alerts sequentially along route and classifies passability by canonical severity', () => {
       const alerts = generateNavigationAlerts({
         polylineCoordinates: straightPolyline,
         checkpoints: mockCheckpoints,
-        vehicleType: 'scooter',
         userPosition: [106.60, 10.75], // at start of route
       });
 
@@ -134,38 +130,43 @@ describe('navigationAlertUtils', () => {
       assert.strictEqual(alerts[1].id, 'cam-caution');
       assert.strictEqual(alerts[2].id, 'cam-end');
 
-      // 25cm flood on scooter (stall limit 20cm) must be IMPASSABLE
+      // FLOODED_DEEP must be IMPASSABLE
       assert.strictEqual(alerts[0].severity, 'IMPASSABLE');
-      assert.strictEqual(alerts[0].excessDepthCm, 5); // 25 - 20 = 5cm
-      assert.ok(alerts[0].actionableAdvice.vi.includes('Nguy cơ chết máy'));
-      assert.ok(alerts[0].actionableAdvice.en.includes('Engine stall hazard'));
+      assert.ok(alerts[0].actionableAdvice.vi.includes('ngập sâu'));
+      assert.ok(alerts[0].actionableAdvice.en.includes('Deep flood'));
 
-      // 12cm flood on scooter (caution limit 10cm, stall limit 15cm) must be CAUTION
+      // FLOODED_SHALLOW must be CAUTION
       assert.strictEqual(alerts[1].severity, 'CAUTION');
-      assert.ok(alerts[1].actionableAdvice.vi.includes('Cảnh báo'));
+      assert.ok(alerts[1].actionableAdvice.vi.includes('ngập nông'));
 
-      // 0cm flood must be PASSABLE
+      // DRY + CLEAR must be PASSABLE
       assert.strictEqual(alerts[2].severity, 'PASSABLE');
     });
 
-    it('adapts verdicts when vehicle is SUV (stall limit 35cm, caution limit 25cm)', () => {
+    it('flags HEAVY/CONGESTED dry traffic checkpoints as CAUTION', () => {
+      const congestedOnly: CheckpointCamera[] = [
+        {
+          camera_id: 'cam-jam',
+          name: 'Nút giao Hàng Xanh',
+          severity: 'CONGESTED',
+          flood_severity: 'DRY',
+          stale: false,
+          coordinates: [106.65, 10.75],
+        },
+      ];
       const alerts = generateNavigationAlerts({
         polylineCoordinates: straightPolyline,
-        checkpoints: mockCheckpoints,
-        vehicleType: 'suv',
+        checkpoints: congestedOnly,
         userPosition: [106.60, 10.75],
       });
 
-      // 25cm flood for SUV is CAUTION (not IMPASSABLE like for scooter)
       assert.strictEqual(alerts[0].severity, 'CAUTION');
-      assert.strictEqual(alerts[0].excessDepthCm, null);
     });
 
     it('flags checkpoints as passed when user position is ahead of them', () => {
       const alerts = generateNavigationAlerts({
         polylineCoordinates: straightPolyline,
         checkpoints: mockCheckpoints,
-        vehicleType: 'scooter',
         userPosition: [106.64, 10.75], // past cam-flood (lon 106.63)
       });
 
@@ -178,7 +179,6 @@ describe('navigationAlertUtils', () => {
       const alerts = generateNavigationAlerts({
         polylineCoordinates: straightPolyline,
         checkpoints: mockCheckpoints,
-        vehicleType: 'scooter',
         userPosition: [106.70, 10.75], // start from east
         reverseDirection: true,
       });

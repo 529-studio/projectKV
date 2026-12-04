@@ -50,7 +50,7 @@ describe('S18-T1 / Issue #523: NavigationAlerts Component & Ergonomics Verificat
     }
   });
 
-  test('Scenario 5: Dynamic Vehicle Profile & Stall Risk Visual States', () => {
+  test('Scenario 5: Severity-Based Visual States', () => {
     // Verified classes for severity levels
     assert.match(componentContent, /bg-rose-950\/70/, 'IMPASSABLE alerts must use deep rose background');
     assert.match(componentContent, /bg-amber-950\/70/, 'CAUTION alerts must use amber background');
