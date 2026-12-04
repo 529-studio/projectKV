@@ -171,7 +171,7 @@ export default function MyRouteSetupModal({
                   onClick={() => onSelectPreset(p)}
                   className="min-h-[48px] p-2.5 rounded-lg bg-zinc-900 hover:bg-zinc-800/90 border border-zinc-800 hover:border-zinc-700 text-left transition-all cursor-pointer group flex flex-col justify-center"
                 >
-                  <span className="text-xs font-medium text-zinc-200 group-hover:text-cyan-400 transition-colors block">
+                  <span className="text-xs font-medium text-zinc-200 group-hover:text-white transition-colors block">
                     {p.title[lang]}
                   </span>
                   <span className="text-[11px] text-zinc-500 block truncate mt-0.5">
@@ -198,7 +198,7 @@ export default function MyRouteSetupModal({
                 value={homeName}
                 onChange={e => setHomeName(e.target.value)}
                 placeholder={lang === 'vi' ? 'Ví dụ: Landmark 81, Bình Thạnh' : 'e.g. Landmark 81'}
-                className="w-full min-h-[48px] px-3 py-2.5 text-xs rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-cyan-500 transition-colors"
+                className="w-full min-h-[48px] px-3 py-2.5 text-xs rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-zinc-400 transition-colors"
               />
             </div>
 
@@ -213,7 +213,7 @@ export default function MyRouteSetupModal({
                 value={waypointName}
                 onChange={e => setWaypointName(e.target.value)}
                 placeholder={lang === 'vi' ? 'Ví dụ: Ngã tư Hàng Xanh' : 'e.g. Hang Xanh Junction'}
-                className="w-full min-h-[48px] px-3 py-2.5 text-xs rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-cyan-500 transition-colors"
+                className="w-full min-h-[48px] px-3 py-2.5 text-xs rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-zinc-400 transition-colors"
               />
             </div>
 
@@ -228,7 +228,7 @@ export default function MyRouteSetupModal({
                 value={workName}
                 onChange={e => setWorkName(e.target.value)}
                 placeholder={lang === 'vi' ? 'Ví dụ: Bến Nghé, Quận 1' : 'e.g. District 1 Center'}
-                className="w-full min-h-[48px] px-3 py-2.5 text-xs rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-cyan-500 transition-colors"
+                className="w-full min-h-[48px] px-3 py-2.5 text-xs rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-zinc-400 transition-colors"
               />
             </div>
 
@@ -280,14 +280,14 @@ export default function MyRouteSetupModal({
                     <label
                       key={key}
                       className={`min-h-[44px] flex items-center gap-2 px-2.5 py-2 rounded cursor-pointer text-[11px] transition-colors ${
-                        isChecked ? 'bg-zinc-800 text-cyan-300' : 'text-zinc-400 hover:text-zinc-200'
+                        isChecked ? 'bg-zinc-800 text-zinc-100 font-semibold' : 'text-zinc-400 hover:text-zinc-200'
                       }`}
                     >
                       <input
                         type="checkbox"
                         checked={isChecked}
                         onChange={() => toggleCorridor(key)}
-                        className="rounded border-zinc-700 text-cyan-500 focus:ring-0 focus:ring-offset-0 bg-zinc-900"
+                        className="rounded border-zinc-700 accent-zinc-100 text-zinc-100 focus:ring-0 focus:ring-offset-0 bg-zinc-900"
                       />
                       <span className="truncate">{name}</span>
                     </label>
@@ -342,7 +342,7 @@ export default function MyRouteSetupModal({
             <button
               type="button"
               onClick={handleSave}
-              className="min-h-[48px] min-w-[48px] px-5 py-2 text-xs font-semibold rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white transition-colors cursor-pointer shadow flex items-center justify-center"
+              className="min-h-[48px] min-w-[48px] px-5 py-2 text-xs font-semibold rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 transition-colors cursor-pointer shadow flex items-center justify-center"
             >
               {COMMUTE_I18N.SAVE_CONFIG[lang]}
             </button>

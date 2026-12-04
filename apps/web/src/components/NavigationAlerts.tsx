@@ -176,7 +176,7 @@ export default function NavigationAlerts({
                         type="button"
                         onClick={() => onSelectAlert(alert)}
                         aria-label={`${NAVIGATION_I18N.VIEW_ON_MAP[lang]}: ${alert.name}`}
-                        className="min-h-[48px] min-w-[48px] px-3 py-1.5 text-[11px] font-medium text-cyan-400 hover:text-cyan-300 hover:underline shrink-0 flex items-center justify-center transition-colors cursor-pointer"
+                        className="min-h-[48px] min-w-[48px] px-3 py-1.5 text-[11px] font-medium text-zinc-200 hover:text-white hover:underline shrink-0 flex items-center justify-center transition-colors cursor-pointer"
                       >
                         {NAVIGATION_I18N.VIEW_ON_MAP[lang]}
                       </button>

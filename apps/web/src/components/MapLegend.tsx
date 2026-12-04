@@ -62,10 +62,10 @@ function LegendContent({
             <button
               type="button"
               onClick={onOpenPushSettings}
-              className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-700 hover:border-cyan-500/60 text-zinc-200 hover:text-white text-[11px] font-semibold flex items-center justify-between transition-colors cursor-pointer"
+              className="w-full min-h-[40px] px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-700 hover:border-zinc-400 text-zinc-200 hover:text-white text-[11px] font-semibold flex items-center justify-between transition-colors cursor-pointer"
             >
               <span>{lang === 'vi' ? 'Cài đặt cảnh báo Web Push' : 'Web Push Alert Settings'}</span>
-              <span className="text-cyan-400">→</span>
+              <span className="text-zinc-300">→</span>
             </button>
           )}
         </div>
@@ -157,14 +157,14 @@ function LegendContent({
             <div className="flex flex-col gap-1.5 pt-1.5 border-t border-zinc-800/80">
               <div className="flex items-center justify-between text-[10px] text-zinc-300 font-semibold uppercase tracking-wider">
                 <div className="flex flex-col">
-                  <span className="text-sky-300">{FLOOD_I18N.LAYER_RADAR[lang]}</span>
-                  <span className="text-[9px] text-sky-400/90 font-normal italic lowercase tracking-normal">
+                  <span className="text-zinc-100">{FLOOD_I18N.LAYER_RADAR[lang]}</span>
+                  <span className="text-[9px] text-zinc-400 font-normal italic lowercase tracking-normal">
                     ⚠ {FLOOD_I18N.LAYER_RADAR_SUBTITLE[lang]}
                   </span>
                 </div>
                 {radarLoading && (
-                  <span className="flex items-center gap-1 text-sky-400 font-normal lowercase tracking-normal">
-                    <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse" />
+                  <span className="flex items-center gap-1 text-zinc-300 font-normal lowercase tracking-normal">
+                    <span className="w-1.5 h-1.5 rounded-full bg-zinc-300 animate-pulse" />
                     <span>{lang === 'vi' ? 'đang tải...' : 'syncing...'}</span>
                   </span>
                 )}
@@ -201,14 +201,14 @@ function LegendContent({
             <div className="flex flex-col gap-1.5 pt-1.5 border-t border-zinc-800/80">
               <div className="flex items-center justify-between text-[10px] text-zinc-300 font-semibold uppercase tracking-wider">
                 <div className="flex flex-col">
-                  <span className="text-blue-400">{FLOOD_I18N.LAYER_FLOOD_VERIFIED[lang]}</span>
-                  <span className="text-[9px] text-emerald-400/90 font-normal lowercase tracking-normal">
+                  <span className="text-zinc-100">{FLOOD_I18N.LAYER_FLOOD_VERIFIED[lang]}</span>
+                  <span className="text-[9px] text-zinc-400 font-normal lowercase tracking-normal">
                     ✓ {FLOOD_I18N.LAYER_FLOOD_VERIFIED_SUBTITLE[lang]}
                   </span>
                 </div>
                 {floodLoading && (
-                  <span className="flex items-center gap-1 text-sky-400 font-normal lowercase tracking-normal">
-                    <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse" />
+                  <span className="flex items-center gap-1 text-zinc-300 font-normal lowercase tracking-normal">
+                    <span className="w-1.5 h-1.5 rounded-full bg-zinc-300 animate-pulse" />
                     <span>{lang === 'vi' ? 'đang tải...' : 'syncing...'}</span>
                   </span>
                 )}

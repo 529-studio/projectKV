@@ -421,10 +421,10 @@ export default function Home() {
         <button
           type="button"
           onClick={() => setShowCorridorRoute(prev => !prev)}
-          className={`min-h-[44px] px-2.5 py-1 text-xs rounded transition-colors flex items-center gap-1.5 ${
+          className={`min-h-[44px] px-2.5 py-1 text-xs rounded border transition-colors flex items-center gap-1.5 ${
             showCorridorRoute
-              ? 'bg-zinc-800/90 text-emerald-400 hover:bg-zinc-700/90'
-              : 'bg-zinc-800/90 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-700/90'
+              ? 'bg-zinc-900 border-zinc-500 text-zinc-100 font-medium hover:bg-zinc-800 hover:border-zinc-400'
+              : 'bg-zinc-950 border-zinc-800 text-zinc-500 hover:text-zinc-200 hover:bg-zinc-900'
           }`}
           title={
             showCorridorRoute
@@ -786,7 +786,7 @@ export default function Home() {
                   className="flex h-11 min-w-[44px] px-2.5 items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950/95 text-zinc-200 shadow-2xl backdrop-blur-md transition-colors hover:border-zinc-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 active:bg-zinc-900 cursor-pointer text-xs font-medium"
                 >
                   <svg
-                    className="h-4 w-4 shrink-0 text-cyan-400"
+                    className="h-4 w-4 shrink-0 text-zinc-100"
                     fill="none"
                     stroke="currentColor"
                     strokeWidth="2"
@@ -832,7 +832,7 @@ export default function Home() {
                     <path d="M18 8a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7" />
                     <path d="M10.5 20a2 2 0 0 0 3 0" />
                   </svg>
-                  <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-cyan-400" />
+                  <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-zinc-100" />
                 </button>
 
                 {/* Near Me GPS proximity */}
@@ -1162,7 +1162,7 @@ export default function Home() {
               className="shrink-0 w-12 h-12 min-w-[48px] min-h-[48px] flex items-center justify-center rounded-lg bg-zinc-950/95 border border-zinc-700 hover:border-zinc-400 text-zinc-100 shadow-2xl backdrop-blur-md transition-all active:scale-95 cursor-pointer relative"
             >
               <svg
-                className="w-5 h-5 text-cyan-400"
+                className="w-5 h-5 text-zinc-100"
                 fill="none"
                 stroke="currentColor"
                 strokeWidth="1.8"

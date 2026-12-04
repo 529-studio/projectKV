@@ -554,8 +554,8 @@ export default function PhuongTreeFilter({
               floodedCameraIds && floodedCameraIds.size > 0
                 ? 'bg-red-500 animate-pulse'
                 : wetCameraCount > 0
-                ? 'bg-sky-400'
-                : 'bg-emerald-400'
+                ? 'bg-zinc-200'
+                : 'bg-zinc-100'
             }`}
           />
           <span className="font-semibold text-zinc-200 text-[11px] truncate">
@@ -613,15 +613,15 @@ export default function PhuongTreeFilter({
               )}
             </div>
           ) : (
-            <div className="p-2 rounded-lg border border-sky-800/60 bg-sky-950/20 text-xs">
+            <div className="p-2 rounded-lg border border-zinc-700 bg-zinc-900/60 text-xs">
               {onToggleFloodFilter && (
                 <button
                   type="button"
                   onClick={onToggleFloodFilter}
                   className={`w-full py-1 px-2 rounded text-[11px] font-semibold transition-all border flex items-center justify-center gap-1.5 cursor-pointer ${
                     isFloodFilterActive
-                      ? 'bg-sky-500 text-zinc-950 border-sky-400 shadow-sm font-bold'
-                      : 'bg-sky-950/60 hover:bg-sky-900/60 text-sky-200 border-sky-800/60'
+                      ? 'bg-zinc-100 text-zinc-950 border-zinc-100 shadow-sm font-bold'
+                      : 'bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border-zinc-700'
                   }`}
                 >
                   <span>
@@ -761,8 +761,8 @@ export default function PhuongTreeFilter({
             onClick={onToggleFloodFilter}
             className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-all border flex items-center gap-1.5 cursor-pointer ${
               isFloodFilterActive
-                ? 'bg-blue-600 text-white border-blue-500 font-bold shadow-sm'
-                : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:text-blue-300 hover:border-blue-500/50'
+                ? 'bg-zinc-100 text-zinc-950 border-zinc-100 font-bold shadow-sm'
+                : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:text-white hover:border-zinc-500'
             }`}
             title={lang === 'vi' ? 'Lọc danh sách chỉ hiển thị camera ngập nước' : 'Filter camera list to flooded cameras'}
           >
@@ -1085,8 +1085,8 @@ export default function PhuongTreeFilter({
                                       sev === 'FLOODED_DEEP'
                                         ? 'border-red-500/40 bg-red-950/60 text-red-300'
                                         : sev === 'FLOODED_SHALLOW'
-                                          ? 'border-sky-500/40 bg-sky-950/60 text-sky-300'
-                                          : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                                          ? 'border-amber-500/40 bg-amber-950/50 text-amber-300'
+                                          : 'border-zinc-700 bg-zinc-900 text-zinc-300'
                                     }`}>
                                       {sev === 'FLOODED_DEEP' ? FLOOD_I18N.DEEP_WATER[lang] : sev === 'FLOODED_SHALLOW' ? FLOOD_I18N.SHALLOW_WATER[lang] : FLOOD_I18N.WET_ROAD[lang]}
                                     </span>
@@ -1276,8 +1276,8 @@ export default function PhuongTreeFilter({
                                                   sev === 'FLOODED_DEEP'
                                                     ? 'border-red-500/40 bg-red-950/60 text-red-300'
                                                     : sev === 'FLOODED_SHALLOW'
-                                                      ? 'border-sky-500/40 bg-sky-950/60 text-sky-300'
-                                                      : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                                                      ? 'border-amber-500/40 bg-amber-950/50 text-amber-300'
+                                                      : 'border-zinc-700 bg-zinc-900 text-zinc-300'
                                                 }`}>
                                                   {sev === 'FLOODED_DEEP' ? FLOOD_I18N.DEEP_WATER[lang] : sev === 'FLOODED_SHALLOW' ? FLOOD_I18N.SHALLOW_WATER[lang] : FLOOD_I18N.WET_ROAD[lang]}
                                                 </span>

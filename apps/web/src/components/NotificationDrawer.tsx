@@ -197,7 +197,7 @@ export default function NotificationDrawer({
                       className={`min-h-[48px] px-4 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center justify-center ${
                         webPush.isSubscribed
                           ? 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700'
-                          : 'bg-cyan-600 hover:bg-cyan-500 text-white'
+                          : 'bg-zinc-100 hover:bg-white text-zinc-950'
                       } ${webPush.loading ? 'opacity-50 cursor-not-allowed' : ''}`}
                     >
                       {webPush.isSubscribed ? t.CTA_DISABLE[lang] : t.CTA_ENABLE[lang]}
@@ -243,7 +243,7 @@ export default function NotificationDrawer({
                     value="my_route"
                     checked={prefs.targetType === 'my_route'}
                     onChange={() => setPrefs(p => ({ ...p, targetType: 'my_route' }))}
-                    className="mt-1 h-4 w-4 text-cyan-500 focus:ring-cyan-400 bg-zinc-900 border-zinc-700"
+                    className="mt-1 h-4 w-4 accent-zinc-100 text-zinc-100 focus:ring-zinc-400 bg-zinc-900 border-zinc-700"
                   />
                   <div>
                     <span className="font-medium text-zinc-200 block text-xs">
@@ -263,7 +263,7 @@ export default function NotificationDrawer({
                     value="corridor"
                     checked={prefs.targetType === 'corridor'}
                     onChange={() => setPrefs(p => ({ ...p, targetType: 'corridor' }))}
-                    className="mt-1 h-4 w-4 text-cyan-500 focus:ring-cyan-400 bg-zinc-900 border-zinc-700"
+                    className="mt-1 h-4 w-4 accent-zinc-100 text-zinc-100 focus:ring-zinc-400 bg-zinc-900 border-zinc-700"
                   />
                   <div className="flex-1">
                     <span className="font-medium text-zinc-200 block text-xs">
@@ -273,7 +273,7 @@ export default function NotificationDrawer({
                       <select
                         value={prefs.selectedCorridor}
                         onChange={e => setPrefs(p => ({ ...p, selectedCorridor: e.target.value }))}
-                        className="min-h-[48px] mt-2 w-full bg-zinc-900 border border-zinc-700 rounded-lg p-2.5 text-xs text-zinc-200 focus:outline-none focus:border-cyan-500"
+                        className="min-h-[48px] mt-2 w-full bg-zinc-900 border border-zinc-700 rounded-lg p-2.5 text-xs text-zinc-200 focus:outline-none focus:border-zinc-400"
                       >
                         {ARTERIAL_CORRIDORS.map(corridorName => {
                           const valKey = corridorName.toLowerCase().replace(/\s+/g, '_');
@@ -296,7 +296,7 @@ export default function NotificationDrawer({
                     value="all"
                     checked={prefs.targetType === 'all'}
                     onChange={() => setPrefs(p => ({ ...p, targetType: 'all' }))}
-                    className="mt-1 h-4 w-4 text-cyan-500 focus:ring-cyan-400 bg-zinc-900 border-zinc-700"
+                    className="mt-1 h-4 w-4 accent-zinc-100 text-zinc-100 focus:ring-zinc-400 bg-zinc-900 border-zinc-700"
                   />
                   <div>
                     <span className="font-medium text-zinc-200 block text-xs">
@@ -321,7 +321,7 @@ export default function NotificationDrawer({
                     value="commute_only"
                     checked={prefs.alertHours === 'commute_only'}
                     onChange={() => setPrefs(p => ({ ...p, alertHours: 'commute_only' }))}
-                    className="h-4 w-4 text-cyan-500 focus:ring-cyan-400 bg-zinc-900 border-zinc-700"
+                    className="h-4 w-4 accent-zinc-100 text-zinc-100 focus:ring-zinc-400 bg-zinc-900 border-zinc-700"
                   />
                   <span className="text-xs font-medium text-zinc-200">
                     {t.HOURS_COMMUTE_ONLY[lang]}
@@ -335,7 +335,7 @@ export default function NotificationDrawer({
                     value="all_day"
                     checked={prefs.alertHours === 'all_day'}
                     onChange={() => setPrefs(p => ({ ...p, alertHours: 'all_day' }))}
-                    className="h-4 w-4 text-cyan-500 focus:ring-cyan-400 bg-zinc-900 border-zinc-700"
+                    className="h-4 w-4 accent-zinc-100 text-zinc-100 focus:ring-zinc-400 bg-zinc-900 border-zinc-700"
                   />
                   <span className="text-xs font-medium text-zinc-200">
                     {t.HOURS_ALL_DAY[lang]}
@@ -362,7 +362,7 @@ export default function NotificationDrawer({
               <button
                 type="button"
                 onClick={handleSave}
-                className="min-h-[48px] px-5 py-2 text-xs font-semibold text-white bg-cyan-600 hover:bg-cyan-500 rounded-lg transition-colors cursor-pointer shadow"
+                className="min-h-[48px] px-5 py-2 text-xs font-semibold text-zinc-950 bg-zinc-100 hover:bg-white rounded-lg transition-colors cursor-pointer shadow"
               >
                 {t.SAVE_CHANGES[lang]}
               </button>

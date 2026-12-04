@@ -665,7 +665,7 @@ export default function CameraModal({
                       )}
                       {isWetRoadSeverity(verdict.flood_severity) && (
                         <span
-                          className="px-2 py-0.5 rounded border border-sky-500/80 bg-sky-950/30 text-sky-300 text-xs font-bold inline-flex items-center gap-1.5"
+                          className="px-2 py-0.5 rounded border border-zinc-600 bg-zinc-900 text-zinc-200 text-xs font-bold inline-flex items-center gap-1.5"
                           title={FLOOD_MODAL_I18N.WET.title[currentLang]}
                         >
                           <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -844,7 +844,7 @@ export default function CameraModal({
                       floodVerifyResult.flood_severity === 'DRY'
                         ? 'border-zinc-500/80 bg-zinc-900/60 text-zinc-200'
                         : floodVerifyResult.flood_severity === 'WET'
-                        ? 'border-sky-500/80 bg-sky-950/60 text-sky-300'
+                        ? 'border-zinc-500 bg-zinc-900 text-zinc-200'
                         : floodVerifyResult.flood_severity === 'FLOODED_SHALLOW'
                         ? 'border-amber-500/80 bg-amber-950/60 text-amber-300'
                         : floodVerifyResult.flood_severity === 'FLOODED_DEEP'
@@ -1049,7 +1049,7 @@ export default function CameraModal({
                         />
                       </div>
                       <div
-                        className="absolute top-0 bottom-0 w-0.5 bg-cyan-400 pointer-events-none z-10"
+                        className="absolute top-0 bottom-0 w-0.5 bg-zinc-100 pointer-events-none z-10"
                         style={{ left: `${splitPercent}%` }}
                         aria-hidden="true"
                       />
@@ -1089,7 +1089,7 @@ export default function CameraModal({
                       }}
                       aria-label={CAMERA_ZOOM_I18N.ZOOM_IN[currentLang]}
                       data-zoom-scale={zoomScale}
-                      className="min-h-[48px] min-w-[48px] px-3 rounded-lg bg-zinc-950/85 hover:bg-zinc-900 border border-zinc-700 text-xs font-mono font-semibold text-cyan-300 cursor-pointer backdrop-blur-md"
+                      className="min-h-[48px] min-w-[48px] px-3 rounded-lg bg-zinc-950/85 hover:bg-zinc-900 border border-zinc-700 text-xs font-mono font-semibold text-zinc-100 cursor-pointer backdrop-blur-md"
                     >
                       {zoomScale}x
                     </button>
@@ -1109,7 +1109,7 @@ export default function CameraModal({
                 onClick={() => setCompareMode('live')}
                 className={`min-h-[48px] min-w-[48px] px-3 rounded-lg border font-medium transition-colors cursor-pointer ${
                   compareMode === 'live'
-                    ? 'bg-zinc-800 border-cyan-500 text-cyan-300'
+                    ? 'bg-zinc-100 border-zinc-100 text-zinc-950 font-semibold'
                     : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
                 }`}
               >
@@ -1123,7 +1123,7 @@ export default function CameraModal({
                   !baselineSnapshot
                     ? 'bg-zinc-900/50 border-zinc-800/60 text-zinc-600 cursor-not-allowed'
                     : compareMode === 'baseline'
-                      ? 'bg-zinc-800 border-cyan-500 text-cyan-300 cursor-pointer'
+                      ? 'bg-zinc-100 border-zinc-100 text-zinc-950 font-semibold cursor-pointer'
                       : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200 cursor-pointer'
                 }`}
               >
@@ -1137,7 +1137,7 @@ export default function CameraModal({
                   !baselineSnapshot
                     ? 'bg-zinc-900/50 border-zinc-800/60 text-zinc-600 cursor-not-allowed'
                     : compareMode === 'split'
-                      ? 'bg-zinc-800 border-cyan-500 text-cyan-300 cursor-pointer'
+                      ? 'bg-zinc-100 border-zinc-100 text-zinc-950 font-semibold cursor-pointer'
                       : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200 cursor-pointer'
                 }`}
               >
@@ -1154,7 +1154,7 @@ export default function CameraModal({
                   value={splitPercent}
                   onChange={e => setSplitPercent(Number(e.target.value))}
                   aria-label={CAMERA_ZOOM_I18N.SPLIT_SLIDER_LABEL[currentLang]}
-                  className="w-full accent-cyan-400 cursor-pointer min-h-[44px]"
+                  className="w-full accent-zinc-200 cursor-pointer min-h-[44px]"
                 />
               </div>
             ) : !baselineSnapshot ? (

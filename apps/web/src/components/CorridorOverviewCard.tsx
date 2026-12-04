@@ -227,8 +227,8 @@ export default function CorridorOverviewCard({
                   onClick={onToggleNavigationAlerts}
                   className={`flex-1 min-h-[40px] px-2.5 py-1.5 rounded border text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                     showNavigationAlerts
-                      ? 'border-cyan-600/70 bg-cyan-950/40 text-cyan-300'
-                      : 'border-zinc-700 bg-zinc-900 text-zinc-300'
+                      ? 'border-zinc-200 bg-zinc-100 text-zinc-950'
+                      : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500'
                   }`}
                 >
                   <span>{lang === 'vi' ? 'Cảnh báo ngã tư' : 'Turn alerts'}</span>
@@ -248,12 +248,12 @@ export default function CorridorOverviewCard({
                   const isClosed = gate.status === 'CLOSED_PUMPING';
                   const isMaint = gate.status === 'MAINTENANCE';
                   const badgeBorder = isClosed
-                    ? 'border-cyan-800/80 bg-cyan-950/30'
+                    ? 'border-zinc-600 bg-zinc-900'
                     : isMaint
                     ? 'border-amber-800/80 bg-amber-950/30'
                     : 'border-zinc-800 bg-zinc-900/70';
                   const textTone = isClosed
-                    ? 'text-cyan-300'
+                    ? 'text-zinc-100'
                     : isMaint
                     ? 'text-amber-300'
                     : 'text-zinc-300';
@@ -279,7 +279,7 @@ export default function CorridorOverviewCard({
                           <strong className="text-zinc-200">{gate.upstream_level_m.toFixed(2)}m</strong>
                         </span>
                         {gate.pump_active && (
-                          <span className="text-cyan-400 font-semibold">
+                          <span className="text-zinc-100 font-semibold">
                             {lang === 'vi' ? 'BƠM HOẠT ĐỘNG' : 'PUMP ON'}
                           </span>
                         )}
@@ -388,7 +388,7 @@ export default function CorridorOverviewCard({
             className="w-full min-h-[48px] px-4 py-2.5 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 hover:border-zinc-500 text-xs font-semibold text-zinc-200 hover:text-white flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
             <svg
-              className="w-4 h-4 text-sky-400 shrink-0"
+              className="w-4 h-4 text-zinc-300 shrink-0"
               fill="currentColor"
               viewBox="0 0 24 24"
             >

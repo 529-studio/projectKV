@@ -47,7 +47,7 @@ export default function WeatherWidget({
   if (loading && !weather) {
     return (
       <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-zinc-950/90 border border-zinc-800 text-zinc-400 font-mono text-xs select-none backdrop-blur-xs ${className}`}>
-        <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" />
+        <span className="w-2 h-2 rounded-full bg-zinc-400 animate-pulse" />
         <span className="text-[11px]">{WEATHER_I18N.LOADING[lang]}</span>
       </div>
     );
@@ -70,7 +70,7 @@ export default function WeatherWidget({
         aria-expanded={isOpen}
       >
         {/* Weather Category SVG Icon */}
-        <span className="text-sky-400 shrink-0">
+        <span className="text-zinc-200 shrink-0">
           {category === 'sun' && (
             <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <circle cx="12" cy="12" r="5" />
@@ -90,7 +90,7 @@ export default function WeatherWidget({
             </svg>
           )}
           {(category === 'rain' || category === 'drizzle') && (
-            <svg className="w-3.5 h-3.5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <svg className="w-3.5 h-3.5 text-zinc-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <line x1="16" y1="13" x2="16" y2="21" />
               <line x1="8" y1="13" x2="8" y2="21" />
               <line x1="12" y1="15" x2="12" y2="23" />
@@ -98,7 +98,7 @@ export default function WeatherWidget({
             </svg>
           )}
           {category === 'storm' && (
-            <svg className="w-3.5 h-3.5 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <svg className="w-3.5 h-3.5 text-zinc-100" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M19 16.9A5 5 0 0 0 18 7h-1.26a8 8 0 1 0-11.62 9" />
               <polyline points="13 11 9 17 15 17 11 23" />
             </svg>
@@ -112,7 +112,7 @@ export default function WeatherWidget({
 
         {/* Rain Chance Tag */}
         {weather.precipitation_probability_percent > 0 && (
-          <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-sky-950 text-sky-300 border border-sky-800/80">
+          <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-zinc-800 text-zinc-200 border border-zinc-700">
             {formatRainProbability(weather.precipitation_probability_percent)}
           </span>
         )}
@@ -162,7 +162,7 @@ export default function WeatherWidget({
               </div>
               <div>
                 <span className="text-zinc-500 block text-[10px]">{WEATHER_I18N.RAIN_CHANCE[lang]}</span>
-                <span className="font-bold text-sky-400">{formatRainProbability(weather.precipitation_probability_percent)}</span>
+                <span className="font-bold text-zinc-100">{formatRainProbability(weather.precipitation_probability_percent)}</span>
               </div>
               <div>
                 <span className="text-zinc-500 block text-[10px]">{WEATHER_I18N.PRECIPITATION[lang]}</span>
@@ -183,11 +183,11 @@ export default function WeatherWidget({
                       {/* Bar indicator */}
                       <div className="w-2.5 h-12 bg-zinc-900 rounded-sm my-1 flex flex-col justify-end overflow-hidden">
                         <div
-                          className="w-full bg-sky-500 transition-all rounded-xs"
+                          className="w-full bg-zinc-200 transition-all rounded-xs"
                           style={{ height: `${Math.min(100, Math.max(8, h.precipitation_probability_percent))}%` }}
                         />
                       </div>
-                      <span className="text-[9.5px] font-bold text-sky-400">
+                      <span className="text-[9.5px] font-bold text-zinc-200">
                         {h.precipitation_probability_percent}%
                       </span>
                     </div>

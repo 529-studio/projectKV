@@ -610,7 +610,7 @@ export default function PinnedDock({
                 floodVerdict.flood_severity.toUpperCase() === 'FLOODED_DEEP'
                   ? 'border-red-500/40 bg-red-950/80 text-red-300'
                   : floodVerdict.flood_severity.toUpperCase() === 'FLOODED_SHALLOW'
-                    ? 'border-sky-500/40 bg-sky-950/80 text-sky-300'
+                    ? 'border-amber-500/40 bg-amber-950/80 text-amber-300'
                     : 'border-zinc-700 bg-zinc-900/90 text-zinc-300'
               }`}>
                 {floodVerdict.flood_severity.toUpperCase() === 'FLOODED_DEEP'
