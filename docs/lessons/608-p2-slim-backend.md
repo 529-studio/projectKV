@@ -38,7 +38,9 @@ the engine measured.
 ## Consequences
 
 - Removing forecast is intentional: it had no trustworthy input series. Revisit
-  only after 30 days of clean severity history.
+  only after 30 days of clean severity history. The refit toolchain, CI job, and
+  deploy units were removed separately in #617 when it became clear the producer
+  had outlived its consumer.
 - Removing depth/hazard is a safety decision: a null is preferable to a
   fabricated centimetre reading.
 - The honest history table starts empty; the old table is preserved so prior

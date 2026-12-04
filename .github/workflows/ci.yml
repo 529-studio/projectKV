@@ -132,10 +132,6 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Verify Forecast Toolchain
-        run: |
-          make test-forecast
-
       - name: Verify Evidence Integrity Gate
         run: |
           pip install pillow
