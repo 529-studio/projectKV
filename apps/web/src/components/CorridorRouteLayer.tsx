@@ -3,7 +3,8 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import type { CorridorRouteResponse, CorridorCameraPointProperties } from '../types/corridor.ts';
-import { FEATURE_FLAGS } from '../config/constants';
+import { escapeHtml, getSeverityLabel } from '../utils/trafficUtils';
+import { FLOOD_I18N } from '../utils/floodUtils';
 
 interface CorridorRouteLayerProps {
   map: L.Map | null;
@@ -21,7 +22,6 @@ export default function CorridorRouteLayer({
   showPolyline = true,
 }: CorridorRouteLayerProps) {
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
-  const activeRoadKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!map) return;
@@ -40,16 +40,10 @@ export default function CorridorRouteLayer({
     layerGroup.clearLayers();
 
     if (!routeData || !routeData.geojson || !routeData.geojson.features) {
-      activeRoadKeyRef.current = null;
       return;
     }
 
     const { summary, geojson } = routeData;
-    const isNewCorridor = activeRoadKeyRef.current !== summary.road_key;
-    activeRoadKeyRef.current = summary.road_key;
-
-    let corridorPolyline: L.Polyline | null = null;
-    let initialFitBounds: L.LatLngBounds | null = null;
 
     // 1. Render LineString corridor route (if polyline visibility is enabled)
     for (const feature of geojson.features) {
@@ -72,8 +66,6 @@ export default function CorridorRouteLayer({
           lineJoin: 'round',
         });
 
-        initialFitBounds = coreLine.getBounds();
-
         if (showPolyline) {
           // Outer glow polyline for high-contrast sunlight readability
           const glowLine = L.polyline(coords, {
@@ -91,8 +83,8 @@ export default function CorridorRouteLayer({
 
           const tooltipContent = `
             <div class="font-mono text-xs text-white bg-zinc-950 p-2 rounded border border-zinc-800 shadow-xl min-w-[200px]">
-              <div class="font-bold text-sm tracking-wide mb-1 text-zinc-100">${summary.display_name}</div>
-              <div class="text-[11px] text-zinc-400 mb-1.5">${summary.description}</div>
+              <div class="font-bold text-sm tracking-wide mb-1 text-zinc-100">${escapeHtml(summary.display_name || '')}</div>
+              <div class="text-[11px] text-zinc-400 mb-1.5">${escapeHtml(summary.description || '')}</div>
               <div class="flex items-center justify-between text-[11px] mb-1">
                 <span class="text-zinc-400">${lang === 'vi' ? 'Độ dài:' : 'Length:'}</span>
                 <span class="font-semibold text-zinc-200">${summary.length_km.toFixed(1)} km</span>
@@ -109,14 +101,6 @@ export default function CorridorRouteLayer({
                     </div>`
                   : ''
               }
-              ${
-                summary.max_depth_cm && summary.max_depth_cm > 0
-                  ? `<div class="flex items-center justify-between text-[11px] mt-1 pt-1 border-t border-zinc-800 text-rose-400">
-                      <span>${lang === 'vi' ? 'Ngập đỉnh:' : 'Peak flood:'}</span>
-                      <span class="font-bold">${summary.max_depth_cm.toFixed(0)} cm</span>
-                    </div>`
-                  : ''
-              }
             </div>
           `;
 
@@ -128,7 +112,6 @@ export default function CorridorRouteLayer({
 
           layerGroup.addLayer(glowLine);
           layerGroup.addLayer(coreLine);
-          corridorPolyline = coreLine;
         }
       }
     }
@@ -140,12 +123,13 @@ export default function CorridorRouteLayer({
         const props = feature.properties as CorridorCameraPointProperties;
         const camId = props.camera_id;
         const markerColor = props['marker-color'] || '#3b82f6';
-        const floodDepth = FEATURE_FLAGS.ENABLE_FLOOD_DEPTH_HAZARD ? props.flood_depth_cm : undefined;
+        const isFlooded =
+          props.flood_severity === 'FLOODED_DEEP' || props.flood_severity === 'FLOODED_SHALLOW';
 
         // Interactive checkpoint circle marker
         const marker = L.circleMarker([lat, lon], {
           pane: 'corridorRoutePane',
-          radius: floodDepth && floodDepth > 0 ? 9 : 7,
+          radius: isFlooded ? 9 : 7,
           fillColor: markerColor,
           color: '#ffffff',
           weight: 2,
@@ -158,13 +142,21 @@ export default function CorridorRouteLayer({
           });
         }
 
+        const trafficLabel = lang === 'vi' ? 'Giao thông' : 'Traffic';
+        const trafficValue = getSeverityLabel(props.severity || 'UNKNOWN', lang);
+        const floodLabel = lang === 'vi' ? 'Ngập' : 'Flood';
+        const floodValue =
+          props.flood_severity === 'FLOODED_DEEP'
+            ? FLOOD_I18N.DEEP_WATER[lang]
+            : FLOOD_I18N.SHALLOW_WATER[lang];
+
         const tooltipHtml = `
           <div class="font-mono text-xs text-white bg-zinc-950 p-2 rounded border border-zinc-800">
-            <div class="font-semibold text-zinc-100 mb-0.5">${props.name || camId}</div>
-            <div class="text-[11px] text-zinc-400">Giao thông: ${props.severity || 'UNKNOWN'}</div>
+            <div class="font-semibold text-zinc-100 mb-0.5">${escapeHtml(props.name || camId || '')}</div>
+            <div class="text-[11px] text-zinc-400">${escapeHtml(trafficLabel)}: ${escapeHtml(trafficValue)}</div>
             ${
-              floodDepth && floodDepth > 0
-                ? `<div class="text-[11px] font-bold text-rose-400 mt-0.5">Mực nước: ${floodDepth.toFixed(0)} cm</div>`
+              isFlooded
+                ? `<div class="text-[11px] font-bold text-rose-400 mt-0.5">${escapeHtml(floodLabel)}: ${escapeHtml(floodValue)}</div>`
                 : ''
             }
           </div>
@@ -172,18 +164,6 @@ export default function CorridorRouteLayer({
         marker.bindTooltip(tooltipHtml, { direction: 'top' });
 
         layerGroup.addLayer(marker);
-      }
-    }
-
-    // 3. Smoothly animate and fit viewport bounds on initial corridor selection
-    if (isNewCorridor) {
-      const bounds = initialFitBounds || (corridorPolyline ? corridorPolyline.getBounds() : null);
-      if (bounds && bounds.isValid()) {
-        map.fitBounds(bounds, {
-          padding: [60, 60],
-          maxZoom: 15,
-          animate: true,
-        });
       }
     }
 

@@ -4,7 +4,6 @@
  */
 
 import type { PassabilityVerdict, CorridorRouteSummary } from './corridor.ts';
-import type { VehicleType } from './vehicle.ts';
 
 export interface CommuteLocation {
   name: string;
@@ -30,8 +29,6 @@ export interface CommuteBottleneck {
   name: string;
   severity: string;
   flood_severity: string;
-  flood_depth_cm?: number | null;
-  flood_hazard_level?: number | null;
   corridor_key: string;
   corridor_name: string;
   description: {
@@ -48,7 +45,6 @@ export interface DetourSuggestion {
   detour_path?: string[];
   detour_path_names?: string[];
   passability_verdict: PassabilityVerdict;
-  max_depth_cm?: number | null;
   delay_seconds: number;
   estimated_delta_seconds?: number;
   is_dry_route?: boolean;
@@ -75,7 +71,6 @@ export interface CommuteEvaluation {
   corridor_summaries: CorridorRouteSummary[];
   detour: DetourSuggestion | null;
   detours?: DetourSuggestion[];
-  vehicle: VehicleType;
 }
 
 export interface CommutePreset {

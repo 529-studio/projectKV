@@ -4,7 +4,6 @@
  */
 
 import type { PassabilityVerdict } from './corridor.ts';
-import type { VehicleType } from './vehicle.ts';
 
 export interface NavigationHazardAlert {
   id: string;
@@ -17,9 +16,6 @@ export interface NavigationHazardAlert {
   };
   hazardType: 'flood' | 'traffic' | 'clear';
   severity: PassabilityVerdict;
-  depthCm?: number | null;
-  excessDepthCm?: number | null;
-  vehicleType: VehicleType;
   actionableAdvice: {
     vi: string;
     en: string;
@@ -72,10 +68,6 @@ export const NAVIGATION_I18N = {
     vi: 'Xem vị trí',
     en: 'View on map',
   },
-  CLEARANCE_LABEL: {
-    vi: 'Độ sâu ngập vượt gầm:',
-    en: 'Water exceeds ground clearance:',
-  },
   COLLAPSE: {
     vi: 'Thu gọn danh sách cảnh báo',
     en: 'Collapse alerts list',
@@ -89,12 +81,12 @@ export const NAVIGATION_I18N = {
     en: 'Close navigation alerts',
   },
   IMPASSABLE_WARNING: {
-    vi: 'NGUY CƠ CHẾT MÁY',
-    en: 'ENGINE STALL HAZARD',
+    vi: 'NGẬP SÂU / HẠN CHẾ LƯU THÔNG',
+    en: 'DEEP FLOOD / IMPASSABLE',
   },
   CAUTION_WARNING: {
-    vi: 'CẢNH BÁO XE GẦM THẤP',
-    en: 'LOW CLEARANCE CAUTION',
+    vi: 'CẢNH BÁO DI CHUYỂN CHẬM',
+    en: 'PROCEED WITH CAUTION',
   },
   PASSABLE_NOTICE: {
     vi: 'THÔNG THOÁNG',

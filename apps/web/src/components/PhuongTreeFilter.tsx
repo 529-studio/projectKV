@@ -12,14 +12,13 @@ import { FLOOD_I18N } from '../utils/floodUtils';
 import { useCorridor, useCorridorSummary, type CorridorStatus } from '../hooks/useCorridor';
 import { formatObservationAge, getCorridorWorstVerdict } from '../utils/corridorUtils';
 import { CORRIDOR_I18N } from '../config/constants';
-import type { VerdictLike } from '../utils/hazardUtils';
-import HazardDepthChip from './HazardDepthChip';
+import type { TrafficVerdict } from '../utils/trafficUtils';
 
 export interface PhuongTreeFilterProps {
   cameras: Camera[];
   verdicts?: Map<string, TrafficVerdictLike>;
-  /** S14-T3 / Issue #443: hazard depth per camera, rendered on every camera row. */
-  floodVerdicts?: Map<string, VerdictLike>;
+  /** VLM / crowd flood observation per camera. */
+  floodVerdicts?: Map<string, TrafficVerdict>;
   floodedCameraIds?: Set<string>;
   wetCameraIds?: Set<string>;
   wetCameraCount?: number;
@@ -36,6 +35,7 @@ export interface PhuongTreeFilterProps {
   onSearchChange?: (term: string) => void;
   lang?: 'vi' | 'en';
   onLangChange?: (lang: 'vi' | 'en') => void;
+  onCollapseSidebar?: () => void;
   className?: string;
   autoFocusSearch?: boolean;
 }
@@ -146,6 +146,7 @@ export default function PhuongTreeFilter({
   onSearchChange,
   lang: controlledLang,
   onLangChange,
+  onCollapseSidebar,
   className = '',
   autoFocusSearch = false,
 }: PhuongTreeFilterProps) {
@@ -156,6 +157,8 @@ export default function PhuongTreeFilter({
   const setLang = onLangChange ?? setInternalLang;
 
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const corridorRowRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const lastAutoScrolledKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (autoFocusSearch) {
@@ -442,10 +445,35 @@ export default function PhuongTreeFilter({
   }, [searchTerm, explorerTab, cityCorridors]);
 
   useEffect(() => {
-    if (selectedCorridor) {
-      setExpandedCityCorridors(prev => new Set(prev).add(selectedCorridor));
+    if (!selectedCorridor) {
+      lastAutoScrolledKeyRef.current = null;
+      return;
     }
-  }, [selectedCorridor]);
+
+    if (!selectedPhuong) {
+      setExplorerTab('corridors');
+    }
+    setExpandedCityCorridors(prev => {
+      if (prev.has(selectedCorridor)) return prev;
+      const next = new Set(prev);
+      next.add(selectedCorridor);
+      return next;
+    });
+
+    const scrollKey = `${selectedPhuong || ''}|${selectedCorridor}`;
+    if (lastAutoScrolledKeyRef.current === scrollKey) return;
+
+    const raf = requestAnimationFrame(() => {
+      const targetEl = corridorRowRefs.current[selectedCorridor];
+      if (targetEl) {
+        lastAutoScrolledKeyRef.current = scrollKey;
+        if (typeof targetEl.scrollIntoView === 'function') {
+          targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [selectedCorridor, selectedPhuong, cityCorridors.length]);
 
   const handleSelectCityCorridor = (corrName: string) => {
     if (selectedCorridor === corrName && !selectedPhuong) {
@@ -518,94 +546,95 @@ export default function PhuongTreeFilter({
 
   return (
     <div className={`flex flex-col h-full bg-zinc-950 font-mono select-none ${className}`}>
-      {/* Header with Title, Subtitle, and Language Toggle */}
-      <div className="flex items-center justify-between px-3 py-2 border-b border-zinc-800 bg-zinc-900/60 shrink-0">
-        <div className="flex flex-col min-w-0 pr-2">
-          <span className="font-bold text-white text-xs uppercase tracking-wider truncate">
-            {t.title}
-          </span>
-          <span className="text-[10px] text-zinc-400 truncate">
-            {t.subtitle}
+      {/* Compact Explorer Header: Status Dot + Language Toggle + Sidebar Collapse */}
+      <div className="flex items-center justify-between px-3 py-2 border-b border-zinc-800 bg-zinc-900/60 shrink-0 gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 ${
+              floodedCameraIds && floodedCameraIds.size > 0
+                ? 'bg-red-500 animate-pulse'
+                : wetCameraCount > 0
+                ? 'bg-sky-400'
+                : 'bg-emerald-400'
+            }`}
+          />
+          <span className="font-semibold text-zinc-200 text-[11px] truncate">
+            {floodedCameraIds && floodedCameraIds.size > 0
+              ? t.floodStatusAlert(floodedCameraIds.size)
+              : wetCameraCount > 0
+              ? t.floodStatusWet(wetCameraCount)
+              : t.floodStatusDry}
           </span>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setLang(lang === 'vi' ? 'en' : 'vi')}
-            className="text-[10px] uppercase font-bold text-zinc-400 hover:text-white px-1.5 py-0.5 border border-zinc-700 rounded hover:border-zinc-500 transition-colors cursor-pointer"
+            className="text-[10px] uppercase font-bold text-zinc-400 hover:text-white px-2 py-1 border border-zinc-700 rounded hover:border-zinc-500 transition-colors cursor-pointer"
             title={lang === 'vi' ? 'Switch to English' : 'Chuyển sang Tiếng Việt'}
           >
             {lang === 'vi' ? 'EN' : 'VI'}
           </button>
+          {onCollapseSidebar && (
+            <button
+              type="button"
+              onClick={onCollapseSidebar}
+              className="text-xs font-bold text-zinc-400 hover:text-white px-2 py-1 border border-zinc-700 rounded hover:border-zinc-500 transition-colors cursor-pointer"
+              aria-label={lang === 'vi' ? 'Thu gọn danh sách' : 'Collapse sidebar'}
+              title={lang === 'vi' ? 'Thu gọn danh sách' : 'Collapse sidebar'}
+            >
+              «
+            </button>
+          )}
         </div>
       </div>
 
-      {/* City Flood Status Hero Card */}
-      <div className="px-3 py-2 border-b border-zinc-800 bg-zinc-950/80 shrink-0">
-        {floodedCameraIds && floodedCameraIds.size > 0 ? (
-          <div className="p-2.5 rounded-lg border border-red-500/40 bg-red-950/20 text-xs">
-            <div className="flex items-center gap-2">
-              <span className="relative flex h-2 w-2 shrink-0">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500" />
-              </span>
-              <span className="font-bold text-red-300">
-                {t.floodStatusAlert(floodedCameraIds.size)}
-              </span>
+      {/* Contextual Flood Alert Filter Banner (only rendered when flooding or wet pavement is active) */}
+      {((floodedCameraIds && floodedCameraIds.size > 0) || wetCameraCount > 0) && (
+        <div className="px-3 py-2 border-b border-zinc-800 bg-zinc-950/80 shrink-0">
+          {floodedCameraIds && floodedCameraIds.size > 0 ? (
+            <div className="p-2 rounded-lg border border-red-500/40 bg-red-950/20 text-xs">
+              {onToggleFloodFilter && (
+                <button
+                  type="button"
+                  onClick={onToggleFloodFilter}
+                  className={`w-full py-1 px-2 rounded text-[11px] font-semibold transition-all border flex items-center justify-center gap-1.5 cursor-pointer ${
+                    isFloodFilterActive
+                      ? 'bg-red-500 text-white border-red-400 shadow-sm'
+                      : 'bg-red-950/60 hover:bg-red-900/60 text-red-200 border-red-800/60'
+                  }`}
+                >
+                  <span>
+                    {isFloodFilterActive
+                      ? t.floodFilterActiveBtn(floodedCameraIds.size)
+                      : t.floodFilterInactiveBtn(floodedCameraIds.size)}
+                  </span>
+                </button>
+              )}
             </div>
-            {onToggleFloodFilter && (
-              <button
-                type="button"
-                onClick={onToggleFloodFilter}
-                className={`mt-2 w-full py-1 px-2 rounded text-[11px] font-semibold transition-all border flex items-center justify-center gap-1.5 cursor-pointer ${
-                  isFloodFilterActive
-                    ? 'bg-red-500 text-white border-red-400 shadow-sm'
-                    : 'bg-red-950/60 hover:bg-red-900/60 text-red-200 border-red-800/60'
-                }`}
-              >
-                <span>
-                  {isFloodFilterActive
-                    ? t.floodFilterActiveBtn(floodedCameraIds.size)
-                    : t.floodFilterInactiveBtn(floodedCameraIds.size)}
-                </span>
-              </button>
-            )}
-          </div>
-        ) : wetCameraCount > 0 ? (
-          <div className="p-2.5 rounded-lg border border-sky-800/60 bg-sky-950/20 text-xs">
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-sky-400 shrink-0" />
-              <span className="font-bold text-sky-200">
-                {t.floodStatusWet(wetCameraCount)}
-              </span>
+          ) : (
+            <div className="p-2 rounded-lg border border-sky-800/60 bg-sky-950/20 text-xs">
+              {onToggleFloodFilter && (
+                <button
+                  type="button"
+                  onClick={onToggleFloodFilter}
+                  className={`w-full py-1 px-2 rounded text-[11px] font-semibold transition-all border flex items-center justify-center gap-1.5 cursor-pointer ${
+                    isFloodFilterActive
+                      ? 'bg-sky-500 text-zinc-950 border-sky-400 shadow-sm font-bold'
+                      : 'bg-sky-950/60 hover:bg-sky-900/60 text-sky-200 border-sky-800/60'
+                  }`}
+                >
+                  <span>
+                    {isFloodFilterActive
+                      ? (lang === 'vi' ? `✕ Bỏ lọc ${wetCameraCount} camera đường ướt` : `✕ Clear ${wetCameraCount} wet cameras`)
+                      : (lang === 'vi' ? `Xem danh sách ${wetCameraCount} camera đường ướt →` : `View ${wetCameraCount} wet cameras →`)}
+                  </span>
+                </button>
+              )}
             </div>
-            {onToggleFloodFilter && (
-              <button
-                type="button"
-                onClick={onToggleFloodFilter}
-                className={`mt-2 w-full py-1 px-2 rounded text-[11px] font-semibold transition-all border flex items-center justify-center gap-1.5 cursor-pointer ${
-                  isFloodFilterActive
-                    ? 'bg-sky-500 text-zinc-950 border-sky-400 shadow-sm font-bold'
-                    : 'bg-sky-950/60 hover:bg-sky-900/60 text-sky-200 border-sky-800/60'
-                }`}
-              >
-                <span>
-                  {isFloodFilterActive
-                    ? (lang === 'vi' ? `✕ Bỏ lọc ${wetCameraCount} camera đường ướt` : `✕ Clear ${wetCameraCount} wet cameras`)
-                    : (lang === 'vi' ? `Xem danh sách ${wetCameraCount} camera đường ướt →` : `View ${wetCameraCount} wet cameras →`)}
-                </span>
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-zinc-800 bg-zinc-900/40 text-[11px] text-zinc-300">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-            <span className="font-medium text-emerald-400 truncate">
-              {t.floodStatusDry}
-            </span>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
 
       {/* Explorer Tab Switch: [Theo tuyến đường] vs [Theo phường] */}
       <div className="grid grid-cols-2 border-b border-zinc-800 bg-zinc-950 text-xs font-mono shrink-0">
@@ -934,7 +963,10 @@ export default function PhuongTreeFilter({
               return (
                 <div
                   key={`city-corr-${corr.name}`}
-                  className="border border-zinc-800/80 rounded bg-zinc-900/30 overflow-hidden transition-colors"
+                  ref={el => {
+                    corridorRowRefs.current[corr.name] = el;
+                  }}
+                  className="border border-zinc-800/80 rounded bg-zinc-900/30 overflow-hidden transition-colors scroll-mt-1.5"
                 >
                   <div
                     onClick={() => handleSelectCityCorridor(corr.name)}
@@ -1042,11 +1074,24 @@ export default function PhuongTreeFilter({
                                 </span>
                               </div>
                               <div className="flex shrink-0 items-center gap-1">
-                                <HazardDepthChip
-                                  verdict={floodVerdicts?.get(cam.id)}
-                                  lang={lang}
-                                  stale={Boolean(floodVerdicts?.get(cam.id)?.stale)}
-                                />
+                                {(() => {
+                                  const fv = floodVerdicts?.get(cam.id);
+                                  const sev = fv?.flood_severity?.toUpperCase();
+                                  if (!fv || fv.stale || !sev || (sev !== 'FLOODED_DEEP' && sev !== 'FLOODED_SHALLOW' && sev !== 'WET')) {
+                                    return null;
+                                  }
+                                  return (
+                                    <span className={`rounded border px-1 py-0.5 font-mono text-[9px] uppercase tracking-wider ${
+                                      sev === 'FLOODED_DEEP'
+                                        ? 'border-red-500/40 bg-red-950/60 text-red-300'
+                                        : sev === 'FLOODED_SHALLOW'
+                                          ? 'border-sky-500/40 bg-sky-950/60 text-sky-300'
+                                          : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                                    }`}>
+                                      {sev === 'FLOODED_DEEP' ? FLOOD_I18N.DEEP_WATER[lang] : sev === 'FLOODED_SHALLOW' ? FLOOD_I18N.SHALLOW_WATER[lang] : FLOOD_I18N.WET_ROAD[lang]}
+                                    </span>
+                                  );
+                                })()}
                                 {(cam as Camera).isGhost && (
                                   <span className="text-[9px] text-amber-500 ml-1 font-bold">
                                     [GHOST]
@@ -1220,11 +1265,24 @@ export default function PhuongTreeFilter({
                                             </span>
                                           </div>
                                           <div className="flex shrink-0 items-center gap-1">
-                                            <HazardDepthChip
-                                              verdict={floodVerdicts?.get(cam.id)}
-                                              lang={lang}
-                                              stale={Boolean(floodVerdicts?.get(cam.id)?.stale)}
-                                            />
+                                            {(() => {
+                                              const fv = floodVerdicts?.get(cam.id);
+                                              const sev = fv?.flood_severity?.toUpperCase();
+                                              if (!fv || fv.stale || !sev || (sev !== 'FLOODED_DEEP' && sev !== 'FLOODED_SHALLOW' && sev !== 'WET')) {
+                                                return null;
+                                              }
+                                              return (
+                                                <span className={`rounded border px-1 py-0.5 font-mono text-[9px] uppercase tracking-wider ${
+                                                  sev === 'FLOODED_DEEP'
+                                                    ? 'border-red-500/40 bg-red-950/60 text-red-300'
+                                                    : sev === 'FLOODED_SHALLOW'
+                                                      ? 'border-sky-500/40 bg-sky-950/60 text-sky-300'
+                                                      : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                                                }`}>
+                                                  {sev === 'FLOODED_DEEP' ? FLOOD_I18N.DEEP_WATER[lang] : sev === 'FLOODED_SHALLOW' ? FLOOD_I18N.SHALLOW_WATER[lang] : FLOOD_I18N.WET_ROAD[lang]}
+                                                </span>
+                                              );
+                                            })()}
                                             {cam.isGhost && (
                                               <span className="text-[9px] text-amber-500 ml-1 font-bold">
                                                 [GHOST]

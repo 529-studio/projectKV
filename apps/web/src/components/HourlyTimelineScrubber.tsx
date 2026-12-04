@@ -16,6 +16,7 @@ export default function HourlyTimelineScrubber({
   onSelectHour,
   lang = 'vi',
 }: HourlyTimelineScrubberProps) {
+  const [isTrackOpen, setIsTrackOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
 
   if (!forecast || !forecast.timeline || forecast.timeline.length === 0) {
@@ -28,14 +29,21 @@ export default function HourlyTimelineScrubber({
 
   return (
     <div
-      className="w-full max-w-4xl mx-auto px-2 pointer-events-auto select-none font-mono"
+      className={`${
+        isTrackOpen ? 'w-full max-w-3xl' : 'w-fit max-w-full'
+      } mx-auto px-2 pointer-events-auto select-none font-mono transition-all duration-200`}
       role="region"
       aria-label={lang === 'vi' ? 'Thanh trượt dự báo ngập triều & mưa theo giờ' : 'Hourly tide & rain timeline scrubber'}
     >
-      <div className="bg-zinc-950/95 border border-zinc-800 rounded-lg shadow-2xl backdrop-blur-md overflow-hidden transition-all duration-200">
-        {/* Compact Advisory Bar */}
-        <div className="px-3 py-2 border-b border-zinc-800/80 flex items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
+      <div className="bg-zinc-950/90 border border-zinc-800 rounded-lg shadow-2xl backdrop-blur-md overflow-hidden transition-all duration-200">
+        {/* Compact Advisory Pill / Header Bar */}
+        <div className={`px-3 py-1 flex items-center justify-between gap-2 text-xs ${isTrackOpen ? 'border-b border-zinc-800/80' : ''}`}>
+          <button
+            type="button"
+            onClick={() => setIsTrackOpen(prev => !prev)}
+            className="flex items-center gap-2 min-w-0 flex-1 text-left py-1.5 cursor-pointer hover:text-white transition-colors"
+            aria-expanded={isTrackOpen}
+          >
             <span
               className={`w-2 h-2 rounded-full shrink-0 ${
                 activeItem.commuter_risk === 'DANGER'
@@ -45,17 +53,24 @@ export default function HourlyTimelineScrubber({
                   : 'bg-emerald-400'
               }`}
             />
-            <div className="truncate">
-              <span className="font-semibold text-zinc-100">
+            <div className="truncate flex items-center gap-2 min-w-0">
+              <span className="font-semibold text-zinc-100 truncate">
                 {advisory.headline[lang]}
               </span>
-              <span className="hidden sm:inline text-zinc-400 text-[11px] ml-2">
-                {advisory.guidance[lang]}
-              </span>
+              {!isTrackOpen && (
+                <span className="text-[11px] text-zinc-400 shrink-0">
+                  · {activeItem.tide_level_phu_an_m.toFixed(2)}m · {activeItem.rain_probability_percent}%
+                </span>
+              )}
+              {isTrackOpen && (
+                <span className="hidden sm:inline text-zinc-400 text-[11px] truncate">
+                  {advisory.guidance[lang]}
+                </span>
+              )}
             </div>
-          </div>
+          </button>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             {selectedHour > 0 && (
               <button
                 type="button"
@@ -70,41 +85,66 @@ export default function HourlyTimelineScrubber({
 
             <button
               type="button"
-              onClick={() => setIsExpanded(prev => !prev)}
+              onClick={() => setIsTrackOpen(prev => !prev)}
               className="p-2 min-w-[48px] min-h-[48px] flex items-center justify-center rounded hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"
               aria-label={
-                isExpanded
+                isTrackOpen
                   ? lang === 'vi'
-                    ? 'Thu gọn chi tiết'
-                    : 'Collapse details'
+                    ? 'Thu gọn thanh thời gian'
+                    : 'Collapse hourly timeline'
                   : lang === 'vi'
-                  ? 'Mở rộng chi tiết'
-                  : 'Expand details'
+                  ? 'Mở thanh dự báo theo giờ'
+                  : 'Expand hourly timeline'
               }
               title={
-                isExpanded
-                  ? lang === 'vi'
-                    ? 'Thu gọn danh sách tuyến ngập'
-                    : 'Collapse affected roads'
-                  : lang === 'vi'
-                  ? 'Xem danh sách tuyến đường ngập triều'
-                  : 'View tidal flooded roads'
+                isTrackOpen
+                  ? lang === 'vi' ? 'Thu gọn' : 'Collapse'
+                  : lang === 'vi' ? 'Mở dự báo theo giờ' : 'Hourly forecast'
               }
             >
               <svg
-                className={`w-4 h-4 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`}
+                className={`w-4 h-4 transition-transform duration-200 ${isTrackOpen ? 'rotate-180' : ''}`}
                 fill="none"
                 stroke="currentColor"
                 strokeWidth={2}
                 viewBox="0 0 24 24"
               >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 15l7-7 7 7" />
               </svg>
             </button>
+
+            {isTrackOpen && (
+              <button
+                type="button"
+                onClick={() => setIsExpanded(prev => !prev)}
+                className="px-2.5 min-w-[48px] min-h-[48px] flex items-center justify-center gap-1 rounded hover:bg-zinc-800 text-[11px] text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"
+                aria-label={
+                  isExpanded
+                    ? lang === 'vi'
+                      ? 'Thu gọn chi tiết'
+                      : 'Collapse details'
+                    : lang === 'vi'
+                    ? 'Mở rộng chi tiết'
+                    : 'Expand details'
+                }
+                title={
+                  isExpanded
+                    ? lang === 'vi'
+                      ? 'Thu gọn danh sách tuyến ngập'
+                      : 'Collapse affected roads'
+                    : lang === 'vi'
+                    ? 'Xem danh sách tuyến đường ngập triều'
+                    : 'View tidal flooded roads'
+                }
+              >
+                <span>{lang === 'vi' ? 'Tuyến ngập' : 'Roads'}</span>
+              </button>
+            )}
           </div>
         </div>
 
         {/* Horizontal Timeline Scrubber Buttons */}
+        {isTrackOpen && (
         <div
           role="tablist"
           aria-label={lang === 'vi' ? 'Chọn khung giờ dự báo' : 'Select forecast hour'}
@@ -175,9 +215,10 @@ export default function HourlyTimelineScrubber({
             );
           })}
         </div>
+        )}
 
         {/* Expandable Affected Roads List for Active Hour */}
-        {isExpanded && (
+        {isTrackOpen && isExpanded && (
           <div className="p-3 border-t border-zinc-800 bg-zinc-900/50 text-xs">
             <div className="flex items-center justify-between mb-2">
               <span className="font-bold text-zinc-200">

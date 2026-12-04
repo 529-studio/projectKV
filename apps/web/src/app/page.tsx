@@ -12,7 +12,6 @@ import { useGeolocation } from '../hooks/useGeolocation';
 import { FLOOD_I18N } from '../utils/floodUtils';
 import { buildNearMeResults, isWithinBounds, FLY_TO_ZOOM } from '../utils/geoDistance';
 import {
-  FEATURE_FLAGS,
   MAP_CONFIG,
   MOBILE_SEARCH_I18N,
   NEAR_ME_I18N,
@@ -43,8 +42,6 @@ import { toRoadKey } from '../utils/corridorUtils';
 import { useCorridorRoute } from '../hooks/useCorridorRoute';
 import { useHourlyForecast } from '../hooks/useHourlyForecast';
 import { useCommuteRoute } from '../hooks/useCommuteRoute';
-import type { VehicleType } from '../types/vehicle';
-import { getStoredVehicleProfile, setStoredVehicleProfile } from '../utils/vehicleHazardUtils';
 import { generateNavigationAlerts } from '../utils/navigationAlertUtils';
 import type { NavigationHazardAlert } from '../types/navigation';
 import type { CheckpointCamera } from '../types/corridor';
@@ -54,12 +51,10 @@ const HexOverlay = dynamic(() => import('../components/HexOverlay'), { ssr: fals
 const CorridorRouteLayer = dynamic(() => import('../components/CorridorRouteLayer'), { ssr: false });
 const CorridorOverviewCard = dynamic(() => import('../components/CorridorOverviewCard'), { ssr: false });
 const NavigationAlerts = dynamic(() => import('../components/NavigationAlerts'), { ssr: false });
-const VehicleProfileSelector = dynamic(() => import('../components/VehicleProfileSelector'), { ssr: false });
 const HourlyTimelineScrubber = dynamic(() => import('../components/HourlyTimelineScrubber'), { ssr: false });
 const MyRouteCard = dynamic(() => import('../components/MyRouteCard'), { ssr: false });
 const MyRouteSetupModal = dynamic(() => import('../components/MyRouteSetupModal'), { ssr: false });
 const NotificationDrawer = dynamic(() => import('../components/NotificationDrawer'), { ssr: false });
-import NotificationPromptBanner from '../components/NotificationPromptBanner';
 
 /** A fix younger than this is reused instead of starting a new GPS request (AC2). */
 const NEAR_ME_FIX_MAX_AGE_MS = 60_000;
@@ -110,23 +105,18 @@ export default function Home() {
   const [legendOpen, setLegendOpen] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [shouldFocusSearch, setShouldFocusSearch] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setIsSidebarCollapsed(true);
+    }
+  }, []);
 
   // Hierarchical Filter State (D3 - Issue #41)
   const [selectedPhuong, setSelectedPhuong] = useState<string | null>(null);
   const [selectedCorridor, setSelectedCorridor] = useState<string | null>(null);
   const [lang, setLang] = useState<'vi' | 'en'>('vi');
-
-  // S17-T3 / Issue #510: Vehicle clearance profile state
-  const [vehicleType, setVehicleType] = useState<VehicleType>('scooter');
-
-  useEffect(() => {
-    setVehicleType(getStoredVehicleProfile());
-  }, []);
-
-  const handleVehicleChange = useCallback((newVehicle: VehicleType) => {
-    setVehicleType(newVehicle);
-    setStoredVehicleProfile(newVehicle);
-  }, []);
 
   // S17-T2 / S17-T3 (Issue #507): Corridor polyline visibility and card dismissal state
   const [showCorridorRoute, setShowCorridorRoute] = useState(true);
@@ -202,7 +192,7 @@ export default function Home() {
       weather && (weather.rain_mm > 0.2 || weather.precipitation_probability_percent >= 60),
     );
     const hasActiveFlooding = Array.from(floodVerdicts.values()).some(
-      (v) => v && (v.flood_hazard_level === 2 || v.flood_hazard_level === 3),
+      (v) => v && (v.flood_severity === 'FLOODED_SHALLOW' || v.flood_severity === 'FLOODED_DEEP'),
     );
 
     if (isRaining || hasActiveFlooding) {
@@ -259,6 +249,10 @@ export default function Home() {
   }, [selectedPhuong, selectedCorridor]);
 
   const isFiltered = Boolean(selectedPhuong || selectedCorridor || isFloodFilterActive);
+  const filterKey = useMemo(
+    () => `${selectedPhuong || ''}|${selectedCorridor || ''}|${isFloodFilterActive ? 'flood' : ''}`,
+    [selectedPhuong, selectedCorridor, isFloodFilterActive],
+  );
 
   const handleFilterClear = useCallback(() => {
     setSelectedPhuong(null);
@@ -342,7 +336,7 @@ export default function Home() {
     return selectedCorridor ? toRoadKey(selectedCorridor) : null;
   }, [selectedCorridor]);
 
-  const { route: corridorRoute } = useCorridorRoute(activeRoadKey, vehicleType);
+  const { route: corridorRoute } = useCorridorRoute(activeRoadKey);
 
   const corridorCameras = useMemo(() => {
     if (!selectedCorridor) return [];
@@ -366,7 +360,6 @@ export default function Home() {
     selectPreset: selectCommutePreset,
     presets: commutePresets,
   } = useCommuteRoute({
-    vehicleType,
     weather,
     corridorSummaries: corridorRoute?.summary ? [corridorRoute.summary] : [],
   });
@@ -398,7 +391,6 @@ export default function Home() {
           name: String(p.name || ''),
           severity: String(p.severity || 'CLEAR'),
           flood_severity: p.flood_severity ? String(p.flood_severity) : undefined,
-          flood_depth_cm: FEATURE_FLAGS.ENABLE_FLOOD_DEPTH_HAZARD && typeof p.flood_depth_cm === 'number' ? p.flood_depth_cm : undefined,
           stale: Boolean(p.stale),
           coordinates: coords,
         };
@@ -407,10 +399,9 @@ export default function Home() {
     return generateNavigationAlerts({
       polylineCoordinates: polylineCoords,
       checkpoints,
-      vehicleType,
       userPosition: geo.fix ? [geo.fix.longitude, geo.fix.latitude] : undefined,
     });
-  }, [corridorRoute, vehicleType, geo.fix]);
+  }, [corridorRoute, geo.fix]);
 
   const handleSelectNavigationAlert = useCallback(
     (alert: NavigationHazardAlert) => {
@@ -693,52 +684,56 @@ export default function Home() {
     <div className="flex h-screen w-full overflow-hidden bg-zinc-950 font-sans text-zinc-300">
       <LandingOverlay />
       
-      {/* SIDEBAR — Desktop Tree Filter */}
-      <aside className="w-80 lg:w-96 border-r border-zinc-800 bg-zinc-950 flex flex-col z-10 shrink-0 hidden md:flex">
-        <div className="p-4 border-b border-zinc-800 bg-zinc-950 shrink-0">
-          <div className="flex items-center gap-2">
-            <img src="/wared-icon.png" alt="Warded Logo" className="w-6 h-6 object-contain" />
-            <h1 className="text-xl font-mono font-bold text-white tracking-tight">Warded</h1>
-          </div>
-          <p className="text-[11px] font-mono text-zinc-500 mt-1">
-            {lang === 'vi'
-              ? 'Giúp đoạn đường của bạn đỡ chông gai hơn mỗi ngày.'
-              : 'Making your commute smoother every day.'}
-          </p>
-        </div>
-        <div className="flex-1 min-h-0 overflow-hidden">
-          <PhuongTreeFilter
-            cameras={cameras}
-            verdicts={verdicts}
-            floodVerdicts={floodVerdicts}
-            floodedCameraIds={floodedCameraIds}
-            wetCameraIds={wetCameraIds}
-            wetCameraCount={wetCameraCount}
-            isFloodFilterActive={isFloodFilterActive}
-            onToggleFloodFilter={() => setIsFloodFilterActive(prev => !prev)}
-            loading={loading}
-            error={error}
-            selectedPhuong={selectedPhuong}
-            selectedCorridor={selectedCorridor}
-            onSelectPhuong={setSelectedPhuong}
-            onSelectCorridor={handleSelectCorridor}
-            onCameraClick={handleSelectCamera}
-            searchTerm={searchTerm}
-            onSearchChange={setSearchTerm}
-            lang={lang}
-            onLangChange={setLang}
+      {/* SIDEBAR — Desktop persistent (collapsible) / Tablet overlay drawer */}
+      {!isSidebarCollapsed && (
+        <>
+          <div
+            className="hidden md:block lg:hidden fixed inset-0 z-[890] bg-black/50 backdrop-blur-[1px]"
+            onClick={() => setIsSidebarCollapsed(true)}
+            aria-hidden="true"
           />
-        </div>
-      </aside>
+          <aside className="hidden md:flex fixed inset-y-0 left-0 z-[900] w-80 lg:static lg:z-10 lg:w-72 xl:w-80 border-r border-zinc-800 bg-zinc-950 flex-col shrink-0 shadow-2xl lg:shadow-none">
+            <div className="px-3 py-2.5 border-b border-zinc-800 bg-zinc-950 shrink-0 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <img src="/wared-icon.png" alt="Warded Logo" className="w-5 h-5 object-contain shrink-0" />
+                <div className="min-w-0">
+                  <h1 className="text-base font-mono font-bold text-white tracking-tight leading-none">Warded</h1>
+                  <p className="text-[10px] font-mono text-zinc-500 mt-0.5 truncate">
+                    {lang === 'vi' ? 'Giao thông & ngập đô thị TP.HCM' : 'HCMC Urban Traffic & Flood'}
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="flex-1 min-h-0 overflow-hidden">
+              <PhuongTreeFilter
+                cameras={cameras}
+                verdicts={verdicts}
+                floodVerdicts={floodVerdicts}
+                floodedCameraIds={floodedCameraIds}
+                wetCameraIds={wetCameraIds}
+                wetCameraCount={wetCameraCount}
+                isFloodFilterActive={isFloodFilterActive}
+                onToggleFloodFilter={() => setIsFloodFilterActive(prev => !prev)}
+                loading={loading}
+                error={error}
+                selectedPhuong={selectedPhuong}
+                selectedCorridor={selectedCorridor}
+                onSelectPhuong={setSelectedPhuong}
+                onSelectCorridor={handleSelectCorridor}
+                onCameraClick={handleSelectCamera}
+                searchTerm={searchTerm}
+                onSearchChange={setSearchTerm}
+                lang={lang}
+                onLangChange={setLang}
+                onCollapseSidebar={() => setIsSidebarCollapsed(true)}
+              />
+            </div>
+          </aside>
+        </>
+      )}
 
       {/* MAP WORKSPACE */}
       <main className="flex-1 flex flex-col h-full relative overflow-hidden bg-zinc-950">
-        <div className="shrink-0 relative z-[820]">
-          <NotificationPromptBanner
-            onOpenDrawer={() => setNotificationDrawerOpen(true)}
-            lang={lang}
-          />
-        </div>
         <div className="flex-1 w-full min-h-0 relative">
           <MapComponent
             cameras={displayCameras}
@@ -750,6 +745,7 @@ export default function Home() {
             onCameraClick={handleSelectCamera}
             selectedCamera={selectedCamera}
             isFiltered={isFiltered}
+            filterKey={filterKey}
             filteredCameraIds={filteredCameraIds}
             onFilterClear={handleFilterClear}
             activeFilterLabel={activeFilterLabel}
@@ -761,17 +757,21 @@ export default function Home() {
             hexOverlayEnabled={activeLens !== 'off'}
             hasPinnedCameras={pinnedCameras.length > 0}
             cameraFilterControl={
-              <CameraFilter
-                hideOfflineCameras={hideOfflineCameras}
-                onToggleHideOffline={handleToggleHideOffline}
-                visibleCount={visibleCameraCount}
-                totalCount={cameras.length}
-                lang={lang}
-              />
+              isSidebarCollapsed ? (
+                <button
+                  type="button"
+                  onClick={() => setIsSidebarCollapsed(false)}
+                  className="h-11 px-3 flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-950/95 text-zinc-100 hover:border-zinc-500 hover:text-white shadow-2xl backdrop-blur-md transition-colors cursor-pointer font-mono text-xs font-semibold shrink-0"
+                  aria-label={lang === 'vi' ? 'Mở danh sách camera & tuyến đường' : 'Open camera & corridor sidebar'}
+                >
+                  <span>»</span>
+                  <span>{lang === 'vi' ? 'Danh sách' : 'Explorer'}</span>
+                </button>
+              ) : null
             }
             weatherControl={
-              <div className="flex items-center gap-2">
-                {/* S17-T4 / Issue #512: Commuter My-Route Trigger (desktop) */}
+              <div className="flex items-center gap-1.5">
+                {/* S17-T4 / Issue #512: Commuter My-Route Trigger */}
                 <button
                   type="button"
                   onClick={() => {
@@ -782,8 +782,8 @@ export default function Home() {
                     }
                   }}
                   aria-label={lang === 'vi' ? 'Lộ trình của tôi' : 'My Commute Route'}
-                  title={lang === 'vi' ? 'Lộ trình của tôi (Đánh giá an toàn 3 giây)' : 'My Commute Route (3-sec glance)'}
-                  className="flex h-12 min-h-[48px] px-3 items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950/95 text-zinc-200 shadow-2xl backdrop-blur-md transition-colors hover:border-zinc-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 active:bg-zinc-900 cursor-pointer text-xs font-medium"
+                  title={lang === 'vi' ? 'Lộ trình của tôi' : 'My Commute Route'}
+                  className="flex h-11 min-w-[44px] px-2.5 items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950/95 text-zinc-200 shadow-2xl backdrop-blur-md transition-colors hover:border-zinc-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 active:bg-zinc-900 cursor-pointer text-xs font-medium"
                 >
                   <svg
                     className="h-4 w-4 shrink-0 text-cyan-400"
@@ -795,7 +795,7 @@ export default function Home() {
                   >
                     <path strokeLinecap="round" strokeLinejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
                   </svg>
-                  <span className="hidden lg:inline">{lang === 'vi' ? 'Lộ trình' : 'Route'}</span>
+                  <span className="hidden xl:inline">{lang === 'vi' ? 'Lộ trình' : 'Route'}</span>
                   {commuteConfig && (
                     <span
                       className={`h-2 w-2 rounded-full shrink-0 ${
@@ -809,13 +809,7 @@ export default function Home() {
                   )}
                 </button>
 
-                {/* S17-T3 / Issue #510: vehicle clearance profile selector (desktop) */}
-                <VehicleProfileSelector
-                  currentVehicle={vehicleType}
-                  onVehicleChange={handleVehicleChange}
-                  lang={lang}
-                />
-                {/* S12-T4 / Issue #402: citizen alert subscription entry point (desktop) */}
+                {/* Alert subscription bell + quick Web Push indicator */}
                 <button
                   type="button"
                   onClick={handleSubscriptionOpen}
@@ -823,7 +817,7 @@ export default function Home() {
                   title={SUBSCRIPTION_I18N.TITLE[lang]}
                   aria-haspopup="dialog"
                   aria-expanded={subscriptionOpen}
-                  className="flex h-12 min-h-[48px] w-12 min-w-[48px] items-center justify-center rounded-lg border border-zinc-700 bg-zinc-950/95 text-zinc-200 shadow-2xl backdrop-blur-md transition-colors hover:border-zinc-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 active:bg-zinc-900 cursor-pointer"
+                  className="relative flex h-11 w-11 min-w-[44px] items-center justify-center rounded-lg border border-zinc-700 bg-zinc-950/95 text-zinc-200 shadow-2xl backdrop-blur-md transition-colors hover:border-zinc-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 active:bg-zinc-900 cursor-pointer"
                 >
                   <svg
                     className="h-4 w-4 shrink-0"
@@ -838,8 +832,10 @@ export default function Home() {
                     <path d="M18 8a6 6 0 1 0-12 0c0 6-2 7-2 7h16s-2-1-2-7" />
                     <path d="M10.5 20a2 2 0 0 0 3 0" />
                   </svg>
+                  <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-cyan-400" />
                 </button>
-                {/* S12-T2 / Issue #400: one-click proximity entry point (desktop stack) */}
+
+                {/* Near Me GPS proximity */}
                 <button
                   type="button"
                   onClick={handleNearMeTrigger}
@@ -847,7 +843,7 @@ export default function Home() {
                   title={NEAR_ME_I18N.BUTTON_LABEL[lang]}
                   aria-haspopup="dialog"
                   aria-expanded={nearMeOpen}
-                  className="flex h-12 min-h-[48px] min-w-[48px] items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-950/95 px-3 font-mono text-xs font-semibold text-zinc-200 shadow-2xl backdrop-blur-md transition-colors hover:border-zinc-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 active:bg-zinc-900 cursor-pointer"
+                  className="flex h-11 min-w-[44px] px-2.5 items-center justify-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-950/95 font-mono text-xs font-semibold text-zinc-200 shadow-2xl backdrop-blur-md transition-colors hover:border-zinc-500 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-100 active:bg-zinc-900 cursor-pointer"
                 >
                   <svg
                     className="h-4 w-4 shrink-0"
@@ -863,8 +859,9 @@ export default function Home() {
                     <circle cx="12" cy="12" r="2" />
                     <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
                   </svg>
-                  <span>{NEAR_ME_I18N.BUTTON_LABEL[lang]}</span>
+                  <span className="hidden xl:inline">{NEAR_ME_I18N.BUTTON_LABEL[lang]}</span>
                 </button>
+
                 <WeatherWidget
                   weather={weather}
                   loading={weatherLoading}
@@ -883,6 +880,19 @@ export default function Home() {
                 floodLoading={floodLoading}
                 radarLoading={rainRadarLoading}
                 trafficLoading={trafficLoading}
+                cameraFilterSlot={
+                  <CameraFilter
+                    hideOfflineCameras={hideOfflineCameras}
+                    onToggleHideOffline={handleToggleHideOffline}
+                    visibleCount={visibleCameraCount}
+                    totalCount={cameras.length}
+                    lang={lang}
+                  />
+                }
+                onOpenPushSettings={() => {
+                  setLegendOpen(false);
+                  setNotificationDrawerOpen(true);
+                }}
               />
             }
           >
@@ -923,7 +933,6 @@ export default function Home() {
                 lang={lang}
                 showPolyline={showCorridorRoute}
                 onTogglePolyline={() => setShowCorridorRoute(prev => !prev)}
-                vehicleType={vehicleType}
                 onToggleNavigationAlerts={() => setShowNavigationAlerts(prev => !prev)}
                 showNavigationAlerts={showNavigationAlerts}
               />
@@ -939,7 +948,6 @@ export default function Home() {
                 onSelectAlert={handleSelectNavigationAlert}
                 onClose={() => setShowNavigationAlerts(false)}
                 lang={lang}
-                vehicleType={vehicleType}
               />
             </div>
           )}
@@ -961,7 +969,6 @@ export default function Home() {
                   setNotificationDrawerOpen(true);
                 }}
                 lang={lang}
-                vehicleType={vehicleType}
               />
             </div>
           )}
@@ -979,6 +986,19 @@ export default function Home() {
                 floodLoading={floodLoading}
                 radarLoading={rainRadarLoading}
                 trafficLoading={trafficLoading}
+                cameraFilterSlot={
+                  <CameraFilter
+                    hideOfflineCameras={hideOfflineCameras}
+                    onToggleHideOffline={handleToggleHideOffline}
+                    visibleCount={visibleCameraCount}
+                    totalCount={cameras.length}
+                    lang={lang}
+                  />
+                }
+                onOpenPushSettings={() => {
+                  setLegendOpen(false);
+                  setNotificationDrawerOpen(true);
+                }}
               />
               <button
                 type="button"
@@ -1165,16 +1185,8 @@ export default function Home() {
             </button>
           </div>
 
-          {/* Row 2: Vehicle Profile Selector + Weather Widget */}
-          <div className="flex items-center justify-between gap-2 pointer-events-auto">
-            <div className="shrink-0">
-              <VehicleProfileSelector
-                currentVehicle={vehicleType}
-                onVehicleChange={handleVehicleChange}
-                lang={lang}
-              />
-            </div>
-
+          {/* Row 2: Weather Widget */}
+          <div className="flex items-center justify-end gap-2 pointer-events-auto">
             <div className="shrink-0">
               <WeatherWidget
                 weather={weather}

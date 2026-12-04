@@ -3,8 +3,6 @@
 import { useState } from 'react';
 import type { CommuteConfig, CommuteEvaluation } from '../types/commute.ts';
 import { COMMUTE_I18N } from '../types/commute.ts';
-import type { VehicleType } from '../types/vehicle.ts';
-import { VEHICLE_PROFILES } from '../types/vehicle.ts';
 import { formatCommuteDuration, formatCommuteDelay, formatDetourDelta } from '../utils/commuteRouteUtils.ts';
 import { normalizeBotUsername } from '../utils/subscriptionUtils.ts';
 
@@ -17,7 +15,6 @@ interface MyRouteCardProps {
   onSelectDetour?: (detourCorridorKey: string) => void;
   onSubscribeRoute?: (corridorKey: string) => void;
   lang?: 'vi' | 'en';
-  vehicleType?: VehicleType;
 }
 
 export default function MyRouteCard({
@@ -29,11 +26,9 @@ export default function MyRouteCard({
   onSelectDetour,
   onSubscribeRoute,
   lang = 'vi',
-  vehicleType = 'scooter',
 }: MyRouteCardProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
 
-  const vehicleProfile = VEHICLE_PROFILES[vehicleType] || VEHICLE_PROFILES.scooter;
   const isToWork = config.direction === 'to_work';
   const originName = isToWork ? config.home?.name || 'Nhà' : config.work?.name || 'Cơ quan';
   const waypointName = config.waypoint?.name?.trim() || '';
@@ -54,8 +49,8 @@ export default function MyRouteCard({
         };
       case 'CAUTION':
         return {
-          label: lang === 'vi' ? 'CẢNH BÁO XE GẦM THẤP' : 'CAUTION (LOW CLEARANCE)',
-          subLabel: lang === 'vi' ? 'Ngập nhẹ hoặc ùn tắc' : 'Minor flood or slow traffic',
+          label: lang === 'vi' ? 'CẢNH BÁO DI CHUYỂN CHẬM' : 'CAUTION',
+          subLabel: lang === 'vi' ? 'Ngập nông hoặc ùn tắc' : 'Shallow flood or congestion',
           bg: 'bg-amber-950/80',
           border: 'border-amber-600',
           text: 'text-amber-300',
@@ -63,8 +58,8 @@ export default function MyRouteCard({
         };
       case 'IMPASSABLE':
         return {
-          label: lang === 'vi' ? 'NGUY CƠ CHẾT MÁY' : 'IMPASSABLE (STALL RISK)',
-          subLabel: lang === 'vi' ? 'Ngập sâu vượt gầm xe' : 'Deep water exceeds clearance',
+          label: lang === 'vi' ? 'NGẬP SÂU / KHÔNG NÊN ĐI' : 'IMPASSABLE',
+          subLabel: lang === 'vi' ? 'Ngập sâu lòng đường' : 'Deep roadway flood',
           bg: 'bg-rose-950/80',
           border: 'border-rose-600',
           text: 'text-rose-300',
@@ -227,19 +222,12 @@ export default function MyRouteCard({
                 </span>
               </div>
             </div>
-
-            {/* VEHICLE PROFILE BADGE */}
-            <div className="text-right shrink-0">
-              <span className="inline-block px-2 py-0.5 rounded text-[10px] font-medium bg-zinc-900 border border-zinc-700 text-zinc-300">
-                {vehicleProfile.name[lang]} (Gầm {vehicleProfile.groundClearanceCm} cm)
-              </span>
-            </div>
           </div>
 
           {/* STATS ROW: TIME, DELAY, DISTANCE, RAIN */}
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="p-2 rounded bg-zinc-900/70 border border-zinc-800">
-              <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Thời gian</span>
+              <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">{lang === 'vi' ? 'Thời gian' : 'Duration'}</span>
               <span className="text-xs font-semibold text-zinc-100">
                 {evaluation ? formatCommuteDuration(evaluation.estimated_seconds, lang) : '--'}
               </span>
@@ -249,19 +237,19 @@ export default function MyRouteCard({
             </div>
 
             <div className="p-2 rounded bg-zinc-900/70 border border-zinc-800">
-              <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Cự ly</span>
+              <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">{lang === 'vi' ? 'Cự ly' : 'Distance'}</span>
               <span className="text-xs font-semibold text-zinc-100">
                 {evaluation ? `${evaluation.total_distance_km} km` : '--'}
               </span>
               <span className="text-[10px] text-zinc-400 block">
-                {config.selectedCorridors.length} trục đường
+                {config.selectedCorridors.length} {lang === 'vi' ? 'trục đường' : 'corridors'}
               </span>
             </div>
 
             <div className="p-2 rounded bg-zinc-900/70 border border-zinc-800">
-              <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">Thời tiết</span>
+              <span className="text-[10px] uppercase tracking-wider text-zinc-500 block">{lang === 'vi' ? 'Thời tiết' : 'Weather'}</span>
               <span className="text-xs font-semibold text-zinc-100">
-                {evaluation && evaluation.rain_probability_pct > 0 ? `Mưa ${evaluation.rain_probability_pct}%` : COMMUTE_I18N.NO_RAIN[lang]}
+                {evaluation && evaluation.rain_probability_pct > 0 ? `${lang === 'vi' ? 'Mưa' : 'Rain'} ${evaluation.rain_probability_pct}%` : COMMUTE_I18N.NO_RAIN[lang]}
               </span>
               <span className="text-[10px] text-cyan-400 block truncate">
                 {evaluation ? evaluation.rain_summary[lang] : ''}

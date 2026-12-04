@@ -3,11 +3,8 @@
 import { useState } from 'react';
 import type { CorridorRouteSummary } from '../types/corridor.ts';
 import type { Camera } from '../hooks/useCameras.ts';
-import type { VehicleType } from '../types/vehicle.ts';
-import { evaluateVehicleHazard } from '../utils/vehicleHazardUtils.ts';
 import { normalizeBotUsername } from '../utils/subscriptionUtils.ts';
 import { getApiUrl, API_ENDPOINTS } from '../config/constants.ts';
-import CorridorTrends from './CorridorTrends.tsx';
 
 interface CorridorOverviewCardProps {
   summary: CorridorRouteSummary | null;
@@ -17,7 +14,6 @@ interface CorridorOverviewCardProps {
   lang?: 'vi' | 'en';
   showPolyline?: boolean;
   onTogglePolyline?: () => void;
-  vehicleType?: VehicleType;
   onToggleNavigationAlerts?: () => void;
   showNavigationAlerts?: boolean;
 }
@@ -30,11 +26,10 @@ export default function CorridorOverviewCard({
   lang = 'vi',
   showPolyline = true,
   onTogglePolyline,
-  vehicleType = 'scooter',
   onToggleNavigationAlerts,
   showNavigationAlerts = false,
 }: CorridorOverviewCardProps) {
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(true);
 
   if (!summary) return null;
 
@@ -42,22 +37,20 @@ export default function CorridorOverviewCard({
   const freeFlowMinutes = Math.round(summary.free_flow_seconds / 60);
   const delayMinutes = Math.round(summary.delay_seconds / 60);
 
-  // Evaluate dynamic vehicle-specific passability verdict
-  const vehicleEval = evaluateVehicleHazard({
-    maxDepthCm: summary.max_depth_cm,
-    worstSeverity: summary.worst_severity,
-    worstFloodSeverity: summary.worst_flood_severity,
-    maxHazardLevel: summary.max_hazard_level,
-    vehicleType,
-    hasVerifiedCameras: summary.verified_cameras > 0,
-  });
+  const effectiveVerdict =
+    summary.worst_flood_severity === 'FLOODED_DEEP'
+      ? 'IMPASSABLE'
+      : summary.worst_flood_severity === 'FLOODED_SHALLOW' ||
+          summary.worst_severity === 'CONGESTED' ||
+          summary.worst_severity === 'HEAVY'
+        ? 'CAUTION'
+        : summary.passability_verdict || (summary.verified_cameras > 0 ? 'PASSABLE' : 'UNKNOWN');
 
-  // Verdict translation and visual badge styling adapted to vehicle clearance
   const getVerdictBadge = () => {
-    switch (vehicleEval.verdict) {
+    switch (effectiveVerdict) {
       case 'PASSABLE':
         return {
-          label: vehicleEval.label[lang],
+          label: lang === 'vi' ? 'THÔNG THOÁNG' : 'PASSABLE',
           bg: 'bg-emerald-950/80',
           border: 'border-emerald-600',
           text: 'text-emerald-300',
@@ -65,7 +58,7 @@ export default function CorridorOverviewCard({
         };
       case 'CAUTION':
         return {
-          label: vehicleEval.label[lang],
+          label: lang === 'vi' ? 'CẢNH BÁO DI CHUYỂN CHẬM' : 'CAUTION',
           bg: 'bg-amber-950/80',
           border: 'border-amber-600',
           text: 'text-amber-300',
@@ -73,7 +66,7 @@ export default function CorridorOverviewCard({
         };
       case 'IMPASSABLE':
         return {
-          label: vehicleEval.label[lang],
+          label: lang === 'vi' ? 'NGẬP SÂU / KHÔNG NÊN ĐI' : 'IMPASSABLE',
           bg: 'bg-rose-950/80',
           border: 'border-rose-600',
           text: 'text-rose-300',
@@ -82,7 +75,7 @@ export default function CorridorOverviewCard({
       case 'UNKNOWN':
       default:
         return {
-          label: vehicleEval.label[lang],
+          label: lang === 'vi' ? 'CHƯA XÁC ĐỊNH' : 'UNKNOWN',
           bg: 'bg-zinc-900',
           border: 'border-zinc-700',
           text: 'text-zinc-400',
@@ -104,93 +97,28 @@ export default function CorridorOverviewCard({
   return (
     <section
       aria-label={lang === 'vi' ? 'Tổng quan trục đường' : 'Corridor Overview'}
-      className="relative pointer-events-auto w-full sm:w-[380px] max-h-[34vh] flex flex-col bg-zinc-950/95 backdrop-blur-md border border-zinc-800 rounded-lg shadow-2xl font-mono text-white transition-all duration-200"
+      className="relative pointer-events-auto w-full sm:w-[368px] max-h-[42vh] flex flex-col bg-zinc-950/90 backdrop-blur-md border border-zinc-800 rounded-lg shadow-2xl font-mono text-white transition-all duration-200"
     >
       {/* Header bar */}
-      <div className="flex items-center justify-between p-3 border-b border-zinc-800/80 shrink-0">
+      <div className="flex items-center justify-between px-3 py-1.5 border-b border-zinc-800/80 shrink-0">
         <div className="flex-1 min-w-0 pr-2">
           <div className="flex items-center gap-2">
             <span className={`w-2.5 h-2.5 rounded-full ${badge.indicator} shrink-0`} />
-            <h2 className="text-sm font-bold text-zinc-100 truncate tracking-wide">
+            <h2 className="text-xs sm:text-sm font-bold text-zinc-100 truncate tracking-wide">
               {summary.display_name}
             </h2>
           </div>
-          <p className="text-[11px] text-zinc-400 truncate mt-0.5">{summary.description}</p>
+          {!isCollapsed && (
+            <p className="text-[11px] text-zinc-400 truncate mt-0.5">{summary.description}</p>
+          )}
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
-          {/* Route line visibility toggle (>=48px touch target) */}
-          {onTogglePolyline && (
-            <button
-              type="button"
-              onClick={onTogglePolyline}
-              className={`min-w-[48px] min-h-[48px] flex items-center justify-center rounded transition-colors ${
-                showPolyline
-                  ? 'text-emerald-400 hover:text-emerald-300 hover:bg-zinc-800/50'
-                  : 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/50'
-              }`}
-              aria-label={
-                showPolyline
-                  ? lang === 'vi'
-                    ? 'Tắt đường kẻ lộ trình'
-                    : 'Hide route line'
-                  : lang === 'vi'
-                  ? 'Bật đường kẻ lộ trình'
-                  : 'Show route line'
-              }
-              title={
-                showPolyline
-                  ? lang === 'vi'
-                    ? 'Tắt đường kẻ lộ trình'
-                    : 'Hide route line'
-                  : lang === 'vi'
-                  ? 'Bật đường kẻ lộ trình'
-                  : 'Show route line'
-              }
-            >
-              {showPolyline ? (
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                </svg>
-              ) : (
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18" />
-                </svg>
-              )}
-            </button>
-          )}
-
-          {/* Turn-by-Turn Navigation Alerts Toggle (>=48px touch target) */}
-          {onToggleNavigationAlerts && (
-            <button
-              type="button"
-              onClick={onToggleNavigationAlerts}
-              className={`min-w-[48px] min-h-[48px] flex items-center justify-center transition-colors rounded ${
-                showNavigationAlerts ? 'text-cyan-400 bg-cyan-950/40' : 'text-zinc-400 hover:text-white'
-              }`}
-              aria-label={
-                lang === 'vi'
-                  ? 'Bật/tắt cảnh báo ngã tư theo lộ trình'
-                  : 'Toggle turn-by-turn navigation alerts'
-              }
-              title={
-                lang === 'vi'
-                  ? 'Cảnh báo ngã tư theo lộ trình'
-                  : 'Turn-by-turn alerts'
-              }
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
-              </svg>
-            </button>
-          )}
-
-          {/* Collapse/Expand Toggle (>=48px touch target) */}
+          {/* Expand / Collapse Details Toggle (>=48px touch target) */}
           <button
             type="button"
             onClick={() => setIsCollapsed(!isCollapsed)}
-            className="min-w-[48px] min-h-[48px] flex items-center justify-center text-zinc-400 hover:text-white transition-colors"
+            className="min-w-[48px] min-h-[48px] px-2 flex items-center justify-center gap-1 text-[11px] text-zinc-400 hover:text-white transition-colors cursor-pointer"
             aria-label={
               isCollapsed
                 ? lang === 'vi'
@@ -201,6 +129,7 @@ export default function CorridorOverviewCard({
                 : 'Collapse corridor card'
             }
           >
+            <span className="hidden sm:inline">{isCollapsed ? (lang === 'vi' ? 'Chi tiết' : 'Details') : (lang === 'vi' ? 'Thu gọn' : 'Less')}</span>
             <svg
               className={`w-4 h-4 transition-transform duration-200 ${
                 isCollapsed ? 'rotate-180' : ''
@@ -222,7 +151,7 @@ export default function CorridorOverviewCard({
           <button
             type="button"
             onClick={onClose}
-            className="min-w-[48px] min-h-[48px] flex items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800/50 rounded transition-colors"
+            className="min-w-[48px] min-h-[48px] flex items-center justify-center text-zinc-400 hover:text-white hover:bg-zinc-800/50 rounded transition-colors cursor-pointer"
             aria-label={lang === 'vi' ? 'Đóng tổng quan trục đường' : 'Close corridor overview'}
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -237,34 +166,76 @@ export default function CorridorOverviewCard({
         </div>
       </div>
 
-      {/* Body content */}
-      {!isCollapsed && (
-        <div className="p-3 space-y-3 overflow-y-auto flex-1 min-h-0">
-          {/* Passability Verdict Badge */}
-          <div
-            className={`flex flex-col gap-1 px-3 py-2 rounded border ${badge.bg} ${badge.border}`}
+      {/* Compact 1-Line Summary Strip (always visible; minimal footprint over map) */}
+      <div className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+        <span className={`font-bold tracking-wide truncate ${badge.text}`}>
+          {badge.label}
+        </span>
+        <div className="flex items-center gap-2 shrink-0 text-[11px] text-zinc-300">
+          <span className="font-bold text-white">{estMinutes}m</span>
+          {delayMinutes > 0 && (
+            <span className="text-amber-400">+{delayMinutes}m</span>
+          )}
+          <span className="text-zinc-600">·</span>
+          <span
+            className={
+              summary.worst_flood_severity === 'FLOODED_DEEP'
+                ? 'font-bold text-rose-400'
+                : summary.worst_flood_severity === 'FLOODED_SHALLOW'
+                ? 'font-bold text-amber-400'
+                : summary.worst_flood_severity === 'WET'
+                ? 'text-zinc-300'
+                : summary.worst_flood_severity === 'DRY'
+                ? 'text-emerald-400'
+                : 'text-zinc-400'
+            }
           >
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] text-zinc-300 font-medium">
-                {lang === 'vi' ? 'Khả năng lưu thông:' : 'Passability:'}
-              </span>
-              <span className={`text-xs font-bold tracking-wider ${badge.text}`}>
-                {badge.label}
-              </span>
+            {summary.worst_flood_severity === 'FLOODED_DEEP'
+              ? lang === 'vi' ? 'Ngập sâu' : 'Deep flood'
+              : summary.worst_flood_severity === 'FLOODED_SHALLOW'
+              ? lang === 'vi' ? 'Ngập nông' : 'Shallow'
+              : summary.worst_flood_severity === 'WET'
+              ? lang === 'vi' ? 'Ướt' : 'Wet'
+              : summary.worst_flood_severity === 'DRY'
+              ? lang === 'vi' ? 'Khô ráo' : 'Dry'
+              : lang === 'vi' ? 'Chưa rõ' : 'Unknown'}
+          </span>
+        </div>
+      </div>
+
+      {/* Expandable Detail Drawer (Actions, Sluice Gates, Checkpoint Strip & Telegram CTA) */}
+      {!isCollapsed && (
+        <div className="p-3 pt-2 border-t border-zinc-800/80 space-y-3 overflow-y-auto flex-1 min-h-0">
+          {(onTogglePolyline || onToggleNavigationAlerts) && (
+            <div className="flex items-center gap-2">
+              {onTogglePolyline && (
+                <button
+                  type="button"
+                  onClick={onTogglePolyline}
+                  className={`flex-1 min-h-[40px] px-2.5 py-1.5 rounded border text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                    showPolyline
+                      ? 'border-emerald-700/60 bg-emerald-950/30 text-emerald-300'
+                      : 'border-zinc-700 bg-zinc-900 text-zinc-300'
+                  }`}
+                >
+                  <span>{showPolyline ? (lang === 'vi' ? 'Ẩn tuyến trên map' : 'Hide route line') : (lang === 'vi' ? 'Hiện tuyến trên map' : 'Show route line')}</span>
+                </button>
+              )}
+              {onToggleNavigationAlerts && (
+                <button
+                  type="button"
+                  onClick={onToggleNavigationAlerts}
+                  className={`flex-1 min-h-[40px] px-2.5 py-1.5 rounded border text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                    showNavigationAlerts
+                      ? 'border-cyan-600/70 bg-cyan-950/40 text-cyan-300'
+                      : 'border-zinc-700 bg-zinc-900 text-zinc-300'
+                  }`}
+                >
+                  <span>{lang === 'vi' ? 'Cảnh báo ngã tư' : 'Turn alerts'}</span>
+                </button>
+              )}
             </div>
-            <div className="text-[10px] text-zinc-400 font-mono flex items-center justify-between border-t border-zinc-800/60 pt-1 mt-0.5">
-              <span>
-                {lang === 'vi' ? 'Phương tiện: ' : 'Vehicle: '}
-                <strong className="text-zinc-200">{vehicleEval.profile.shortLabel[lang]}</strong>
-              </span>
-              <span>
-                {lang === 'vi' ? 'Ngưỡng ngập xe: ' : 'Stall limit: '}
-                <strong className={vehicleEval.verdict === 'IMPASSABLE' ? 'text-rose-400 font-bold' : 'text-zinc-300'}>
-                  ≥{vehicleEval.profile.impassableDepthCm}cm
-                </strong>
-              </span>
-            </div>
-          </div>
+          )}
 
           {/* Localized Tidal Sluice Gate Status Indicators (Issue #551 / S19-T3) */}
           {summary.tidal_gates && summary.tidal_gates.length > 0 && (
@@ -320,9 +291,6 @@ export default function CorridorOverviewCard({
             </div>
           )}
 
-          {/* Historical Flood Depth & Tidal Inundation Trends (Issue #526) */}
-          <CorridorTrends roadKey={summary.road_key} lang={lang} />
-
           {/* Key Metrics Grid */}
           <div className="grid grid-cols-2 gap-2 text-xs">
             {/* Travel Duration */}
@@ -341,19 +309,31 @@ export default function CorridorOverviewCard({
               )}
             </div>
 
-            {/* Flood Depth */}
+            {/* Flood Severity (VLM / Crowd Verified) */}
             <div className="bg-zinc-900/80 p-2 rounded border border-zinc-800/60">
               <span className="text-[10px] text-zinc-400 block mb-0.5">
-                {lang === 'vi' ? 'Mực nước ngập đỉnh:' : 'Peak Flood Depth:'}
+                {lang === 'vi' ? 'Trạng thái ngập:' : 'Flood Status:'}
               </span>
               <div className="flex items-baseline gap-1">
-                {summary.max_depth_cm && summary.max_depth_cm > 0 ? (
-                  <span className="text-base font-bold text-rose-400">
-                    {summary.max_depth_cm.toFixed(0)} cm
+                {summary.worst_flood_severity === 'FLOODED_DEEP' ? (
+                  <span className="text-sm font-bold text-rose-400">
+                    {lang === 'vi' ? 'Ngập sâu' : 'Deep flood'}
+                  </span>
+                ) : summary.worst_flood_severity === 'FLOODED_SHALLOW' ? (
+                  <span className="text-sm font-bold text-amber-400">
+                    {lang === 'vi' ? 'Ngập nông' : 'Shallow flood'}
+                  </span>
+                ) : summary.worst_flood_severity === 'WET' ? (
+                  <span className="text-sm font-semibold text-zinc-300">
+                    {lang === 'vi' ? 'Đường ướt' : 'Wet road'}
+                  </span>
+                ) : summary.worst_flood_severity === 'DRY' ? (
+                  <span className="text-sm font-semibold text-emerald-400">
+                    {lang === 'vi' ? 'Khô ráo' : 'Dry'}
                   </span>
                 ) : (
-                  <span className="text-base font-semibold text-emerald-400">
-                    {lang === 'vi' ? 'Khô ráo' : 'Dry'}
+                  <span className="text-sm font-semibold text-zinc-400">
+                    {lang === 'vi' ? 'Chưa xác định' : 'Unknown'}
                   </span>
                 )}
               </div>

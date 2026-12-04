@@ -1178,10 +1178,15 @@ body, html {
   scrollbar-color: #3f3f46 transparent;
 }
 
-/* Mobile adjustments for Leaflet zoom controls to prevent overlap with 2-row top header & lens controls */
+/* Leaflet zoom controls: sit below top-right HUD on desktop/tablet; hide on narrow touch mobile (pinch zoom) */
+.leaflet-top.leaflet-right {
+  top: 58px !important;
+  right: 4px !important;
+}
+
 @media (max-width: 767px) {
-  .leaflet-top.leaflet-left {
-    top: 235px !important;
+  .leaflet-top.leaflet-right .leaflet-control-zoom {
+    display: none !important;
   }
 }
 

@@ -37,8 +37,6 @@ describe('NotificationDrawer & PromptBanner (Issue #550 / S19-T2)', () => {
       'TARGET_MY_ROUTE_SUB',
       'TARGET_CORRIDORS',
       'TARGET_ALL_CITY',
-      'VEHICLE_SECTION_TITLE',
-      'VEHICLE_SECTION_SUB',
       'HOURS_SECTION_TITLE',
       'HOURS_COMMUTE_ONLY',
       'HOURS_ALL_DAY',
@@ -104,7 +102,6 @@ describe('NotificationDrawer & PromptBanner (Issue #550 / S19-T2)', () => {
     assert.match(content, /useWebPush/, 'Must integrate useWebPush hook');
     assert.match(content, /kv_notification_preferences_v1/, 'Must persist preferences to localStorage');
     assert.match(content, /selectedCorridor/, 'Must support arterial corridor selection');
-    assert.match(content, /vehicleType/, 'Must support vehicle clearance threshold selection');
   });
 
   test('NotificationPromptBanner source complies with zero emoji and 48px touch targets', () => {

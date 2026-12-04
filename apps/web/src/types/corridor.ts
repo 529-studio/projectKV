@@ -30,8 +30,6 @@ export interface CorridorRouteSummary {
   delay_seconds: number;
   worst_severity: string;
   worst_flood_severity: string;
-  max_depth_cm?: number | null;
-  max_hazard_level?: number | null;
   passability_verdict: PassabilityVerdict;
   status_color: string;
   total_cameras: number;
@@ -71,8 +69,6 @@ export interface CorridorLineProperties {
   stroke: string;
   'stroke-width': number;
   'stroke-opacity': number;
-  max_depth_cm?: number;
-  max_hazard_level?: number;
 }
 
 export interface CorridorCameraPointProperties {
@@ -82,8 +78,6 @@ export interface CorridorCameraPointProperties {
   flood_severity: string;
   stale: boolean;
   'marker-color': string;
-  flood_depth_cm?: number;
-  flood_hazard_level?: number;
 }
 
 export interface GeoJSONFeature {
@@ -107,7 +101,6 @@ export interface CheckpointCamera {
   name: string;
   severity: string;
   flood_severity?: string;
-  flood_depth_cm?: number;
   stale: boolean;
   coordinates: [number, number]; // [longitude, latitude]
 }

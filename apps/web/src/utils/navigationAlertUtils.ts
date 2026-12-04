@@ -5,8 +5,6 @@
 
 import type { CheckpointCamera, PassabilityVerdict } from '../types/corridor.ts';
 import type { NavigationHazardAlert } from '../types/navigation.ts';
-import type { VehicleType } from '../types/vehicle.ts';
-import { VEHICLE_PROFILES } from '../types/vehicle.ts';
 
 const EARTH_RADIUS_METERS = 6371008.8;
 
@@ -158,7 +156,6 @@ export function formatAlertDistance(distanceMeters: number): { vi: string; en: s
 export interface GenerateNavigationAlertsParams {
   polylineCoordinates: [number, number][]; // [[lon, lat], ...]
   checkpoints: CheckpointCamera[];
-  vehicleType: VehicleType;
   userPosition?: [number, number]; // [lon, lat]
   reverseDirection?: boolean;
 }
@@ -169,7 +166,6 @@ export interface GenerateNavigationAlertsParams {
 export function generateNavigationAlerts({
   polylineCoordinates,
   checkpoints,
-  vehicleType,
   userPosition,
   reverseDirection = false,
 }: GenerateNavigationAlertsParams): NavigationHazardAlert[] {
@@ -181,9 +177,6 @@ export function generateNavigationAlerts({
     ? [...polylineCoordinates].reverse()
     : polylineCoordinates;
 
-  const profile = VEHICLE_PROFILES[vehicleType] || VEHICLE_PROFILES.scooter;
-
-  // User position chainage along polyline
   const userChainage = userPosition
     ? calculateCheckpointChainage(userPosition, effectivePolyline)
     : 0;
@@ -193,7 +186,6 @@ export function generateNavigationAlerts({
   for (const checkpoint of checkpoints) {
     if (!checkpoint.coordinates || checkpoint.coordinates.length < 2) continue;
 
-    // In CheckpointCamera, coordinates are [lon, lat]
     const checkpointCoords: [number, number] = [
       checkpoint.coordinates[0],
       checkpoint.coordinates[1],
@@ -201,33 +193,32 @@ export function generateNavigationAlerts({
 
     const chainage = calculateCheckpointChainage(checkpointCoords, effectivePolyline);
     const distanceAhead = chainage - userChainage;
-    const isAhead = distanceAhead >= -50; // allow 50m grace zone before marking passed
+    const isAhead = distanceAhead >= -50;
     const absDistanceAhead = Math.max(0, distanceAhead);
 
-    // Hazard evaluation
-    const depth = checkpoint.flood_depth_cm ?? 0;
+    // Severity-only passability evaluation (Issue #608 P3)
+    const floodSev = (checkpoint.flood_severity || '').toUpperCase();
+    const trafficSev = (checkpoint.severity || '').toUpperCase();
     let severity: PassabilityVerdict = 'PASSABLE';
     let hazardType: 'flood' | 'traffic' | 'clear' = 'clear';
-    let excessDepth: number | null = null;
     let adviceVi = 'Đoạn đường khô ráo, lưu thông bình thường.';
     let adviceEn = 'Road is dry, normal traffic flow.';
 
-    if (depth >= profile.impassableDepthCm) {
+    if (floodSev === 'FLOODED_DEEP') {
       severity = 'IMPASSABLE';
       hazardType = 'flood';
-      excessDepth = Math.round(depth - profile.impassableDepthCm);
-      adviceVi = `Nguy cơ chết máy với ${profile.name.vi}: Ngập ${depth}cm (vượt gầm ${profile.impassableDepthCm}cm).`;
-      adviceEn = `Engine stall hazard for ${profile.name.en}: Water depth ${depth}cm (exceeds clearance ${profile.impassableDepthCm}cm).`;
-    } else if (depth >= profile.cautionDepthCm) {
+      adviceVi = 'Cảnh báo ngập sâu, không nên lưu thông qua nút giao.';
+      adviceEn = 'Deep flood hazard, avoid entering intersection.';
+    } else if (floodSev === 'FLOODED_SHALLOW') {
       severity = 'CAUTION';
       hazardType = 'flood';
-      adviceVi = `Cảnh báo ngập với ${profile.name.vi}: Mực nước ${depth}cm, di chuyển chậm giữa tim đường.`;
-      adviceEn = `Flood caution for ${profile.name.en}: Water depth ${depth}cm, proceed slowly along road crest.`;
-    } else if (checkpoint.severity === 'CONGESTED' || checkpoint.severity === 'HEAVY') {
+      adviceVi = 'Cảnh báo ngập nông, di chuyển chậm qua nút giao.';
+      adviceEn = 'Shallow flood caution, proceed slowly through intersection.';
+    } else if (trafficSev === 'CONGESTED' || trafficSev === 'HEAVY') {
       severity = 'CAUTION';
       hazardType = 'traffic';
-      adviceVi = `Ùn tắc giao thông, tốc độ di chuyển chậm qua nút giao.`;
-      adviceEn = `Heavy congestion, slow traffic through intersection.`;
+      adviceVi = 'Ùn tắc giao thông, tốc độ di chuyển chậm qua nút giao.';
+      adviceEn = 'Heavy congestion, slow traffic through intersection.';
     }
 
     processedAlerts.push({
@@ -238,9 +229,6 @@ export function generateNavigationAlerts({
       distanceFormatted: formatAlertDistance(absDistanceAhead),
       hazardType,
       severity,
-      depthCm: depth > 0 ? depth : null,
-      excessDepthCm: excessDepth,
-      vehicleType,
       actionableAdvice: {
         vi: adviceVi,
         en: adviceEn,

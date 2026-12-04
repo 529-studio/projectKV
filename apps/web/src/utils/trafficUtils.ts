@@ -1,5 +1,3 @@
-import { floodDepthHazardEnabled } from '../config/constants.ts';
-
 export interface TrafficVerdict {
   camera_id: string;
   severity: string;
@@ -9,14 +7,6 @@ export interface TrafficVerdict {
   observed_at?: string;
   stale?: boolean;
   timestamp: string;
-  // Physical hazard layer (Issue #401, spec §5.2). Additive and optional: a verdict
-  // from a pre-migration build simply omits them, and a pre-migration row reads back
-  // null, which keeps the legacy flood badge rendering (AC12/AC14).
-  flood_depth_cm?: number | null;
-  flood_hazard_level?: 1 | 2 | 3 | null;
-  flood_hazard_basis?: string;
-  flood_depth_confidence?: string;
-  flood_calibration_ref?: string;
 }
 
 export const DEFAULT_VERDICT_TTL_MS = 180 * 1000;
@@ -61,31 +51,21 @@ export function isMockHidden(source?: string, appEnv?: string): boolean {
 
 /**
  * Normalizes raw verdict payload into a strongly typed TrafficVerdict with observed_at and stale.
+ * Monocular depth/hazard fields were retired in Issue #608 P2/P3.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function normalizeVerdict(raw: any, ttlMs: number = DEFAULT_VERDICT_TTL_MS): TrafficVerdict {
   const timeStr = raw.observed_at || raw.timestamp;
   const isStale = Boolean(raw.stale) || (Boolean(timeStr) && (Date.now() - new Date(timeStr).getTime() > ttlMs));
-  // An explicit snake_case null means "never measured" and must survive the alias
-  // fallback; only `undefined` defers to the camelCase spelling (AC13).
-  const pick = <T,>(snake: T | undefined, camel: T | undefined): T | undefined =>
-    snake !== undefined ? snake : camel;
-  // Issue #608 P0: when the unvalidated depth/hazard surface is disabled, strip the
-  // fields at the single normalization point so every consumer (modal, map tooltip,
-  // cluster level, pinned dock, mobile list) hides them instead of each component
-  // re-implementing the flag.
-  const hazardEnabled = floodDepthHazardEnabled();
   return {
-    ...raw,
     camera_id: raw.camera_id || raw.cameraId,
+    severity: raw.severity || 'UNKNOWN',
     flood_severity: raw.flood_severity || raw.floodSeverity,
-    observed_at: raw.observed_at || raw.timestamp,
+    confidence: typeof raw.confidence === 'number' ? raw.confidence : 0,
+    source: raw.source,
+    observed_at: timeStr,
     stale: isStale,
-    flood_depth_cm: hazardEnabled ? pick(raw.flood_depth_cm, raw.floodDepthCm) : null,
-    flood_hazard_level: hazardEnabled ? pick(raw.flood_hazard_level, raw.floodHazardLevel) : null,
-    flood_hazard_basis: hazardEnabled ? pick(raw.flood_hazard_basis, raw.floodHazardBasis) : undefined,
-    flood_depth_confidence: hazardEnabled ? pick(raw.flood_depth_confidence, raw.floodDepthConfidence) : undefined,
-    flood_calibration_ref: hazardEnabled ? pick(raw.flood_calibration_ref, raw.floodCalibrationRef) : undefined,
+    timestamp: raw.timestamp || timeStr,
   };
 }
 
@@ -99,4 +79,16 @@ export function getSeverityLabel(severity?: string, lang: 'vi' | 'en' = 'vi'): s
   if (sev === 'HEAVY' || sev === 'CONGESTED') return lang === 'vi' ? 'Ùn tắc' : 'Congested';
   if (sev === 'UNKNOWN') return lang === 'vi' ? 'Chưa xác định' : 'Unknown';
   return severity || '';
+}
+
+/**
+ * Escapes HTML metacharacters before interpolating dynamic strings into Leaflet tooltip HTML.
+ */
+export function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
