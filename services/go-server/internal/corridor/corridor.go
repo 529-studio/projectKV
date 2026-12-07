@@ -383,9 +383,7 @@ func (s *Service) GetRoute(roadKey string) (*GeoJSONFeatureCollection, *Corridor
 				coords = append(coords, [2]float64{c.Longitude, c.Latitude})
 			}
 		}
-		sort.Slice(coords, func(i, j int) bool {
-			return coords[i][0] < coords[j][0]
-		})
+		coords = orderCoordsAlongCorridor(coords)
 		if len(coords) < 2 {
 			if len(coords) == 1 {
 				coords = append(coords, coords[0])
@@ -1020,4 +1018,68 @@ func severityToColor(trafficSev, floodSev string) string {
 		return "#22c55e"
 	}
 	return "#71717a"
+}
+
+// orderCoordsAlongCorridor chains unordered camera points along the dominant geographic axis
+// using nearest-neighbor ordering so north-south corridors do not zig-zag when sorted by longitude.
+func orderCoordsAlongCorridor(coords [][2]float64) [][2]float64 {
+	n := len(coords)
+	if n <= 2 {
+		return coords
+	}
+
+	minLon, maxLon := coords[0][0], coords[0][0]
+	minLat, maxLat := coords[0][1], coords[0][1]
+	for _, pt := range coords[1:] {
+		if pt[0] < minLon {
+			minLon = pt[0]
+		}
+		if pt[0] > maxLon {
+			maxLon = pt[0]
+		}
+		if pt[1] < minLat {
+			minLat = pt[1]
+		}
+		if pt[1] > maxLat {
+			maxLat = pt[1]
+		}
+	}
+
+	// Start from the westernmost point on east-west streets or southernmost on north-south streets.
+	useLatAxis := (maxLat - minLat) > (maxLon - minLon)
+	startIdx := 0
+	for i := 1; i < n; i++ {
+		if useLatAxis {
+			if coords[i][1] < coords[startIdx][1] {
+				startIdx = i
+			}
+		} else if coords[i][0] < coords[startIdx][0] {
+			startIdx = i
+		}
+	}
+
+	visited := make([]bool, n)
+	ordered := make([][2]float64, 0, n)
+	cur := startIdx
+	for step := 0; step < n; step++ {
+		visited[cur] = true
+		ordered = append(ordered, coords[cur])
+		nextIdx := -1
+		bestDist := math.MaxFloat64
+		for j := 0; j < n; j++ {
+			if visited[j] {
+				continue
+			}
+			d := math.Hypot(coords[j][0]-coords[cur][0], coords[j][1]-coords[cur][1])
+			if d < bestDist {
+				bestDist = d
+				nextIdx = j
+			}
+		}
+		if nextIdx == -1 {
+			break
+		}
+		cur = nextIdx
+	}
+	return ordered
 }

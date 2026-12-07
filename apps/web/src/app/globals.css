@@ -2,10 +2,10 @@
 @tailwind components;
 @tailwind utilities;
 :root {
-  --bg-black: #09090b;
-  --bg-sidebar: #0e0e11;
-  --bg-surface: #18181b;
-  --bg-surface-hover: #27272a;
+  --bg-black: #080809;
+  --bg-sidebar: #0b0b0d;
+  --bg-surface: #121215;
+  --bg-surface-hover: #1c1c20;
   --border: #27272a;
   --border-strong: #3f3f46;
   
@@ -1178,10 +1178,26 @@ body, html {
   scrollbar-color: #3f3f46 transparent;
 }
 
+/* Monochrome basemap filter: remove warm sepia/olive/blue road tints so semantic signals read crisply */
+.leaflet-tile-pane {
+  filter: grayscale(100%) contrast(1.06) brightness(0.94);
+}
+
 /* Leaflet zoom controls: sit below top-right HUD on desktop/tablet; hide on narrow touch mobile (pinch zoom) */
 .leaflet-top.leaflet-right {
   top: 58px !important;
   right: 4px !important;
+}
+
+.leaflet-control-zoom a {
+  background-color: #0b0b0d !important;
+  color: #f4f4f5 !important;
+  border-color: #27272a !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background-color: #18181b !important;
+  color: #ffffff !important;
 }
 
 @media (max-width: 767px) {

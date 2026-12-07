@@ -204,7 +204,7 @@ export default function HexOverlay({
           if (!isFloodVisibleAtZoom(map.getZoom())) return;
           polygon.setStyle({
             weight: strokeWeight + 1,
-            color: '#38bdf8',
+            color: '#e4e4e7',
             fillOpacity: Math.min(0.5, fillOpacity + 0.12),
           });
         });
@@ -259,7 +259,7 @@ export default function HexOverlay({
           if (!isFloodVisibleAtZoom(map.getZoom())) return;
           polygon.setStyle({
             weight: strokeWeight + 1,
-            color: '#38bdf8',
+            color: '#e4e4e7',
             fillOpacity: Math.min(0.35, fillOpacity + 0.1),
           });
         });
@@ -434,14 +434,14 @@ export default function HexOverlay({
         aria-pressed={currentMode === 'radar'}
         className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-semibold whitespace-nowrap transition-all focus:outline-none cursor-pointer border ${
           currentMode === 'radar'
-            ? 'bg-sky-500 text-zinc-950 border-sky-400 shadow-sm font-bold'
-            : 'text-zinc-400 hover:text-sky-300 hover:bg-zinc-900 border-transparent'
+            ? 'bg-zinc-100 text-zinc-950 border-zinc-100 shadow-sm font-bold'
+            : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900 border-transparent'
         }`}
         title={`${FLOOD_I18N.LAYER_RADAR[lang]} — ${FLOOD_I18N.LAYER_RADAR_SUBTITLE[lang]}`}
       >
         <svg
           className={`w-3.5 h-3.5 shrink-0 transition-colors ${
-            currentMode === 'radar' ? 'text-zinc-950' : 'text-sky-400'
+            currentMode === 'radar' ? 'text-zinc-950' : 'text-zinc-300'
           }`}
           viewBox="0 0 24 24"
           fill="none"
@@ -459,13 +459,13 @@ export default function HexOverlay({
         <span className="hidden lg:inline">{FLOOD_I18N.LAYER_RADAR[lang]}</span>
         <span className="lg:hidden">{FLOOD_I18N.LAYER_RADAR_SHORT[lang]}</span>
         {radarLoading ? (
-          <span className="w-1.5 h-1.5 rounded-full bg-sky-300 animate-pulse ml-0.5" />
+          <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 animate-pulse ml-0.5" />
         ) : radarRainActive ? (
           <span
             className={`ml-0.5 px-1.5 py-0.2 rounded-full text-[9.5px] font-bold ${
               currentMode === 'radar'
-                ? 'bg-zinc-950 text-sky-400'
-                : 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
+                ? 'bg-zinc-950 text-zinc-100'
+                : 'bg-zinc-800 text-zinc-200 border border-zinc-700'
             }`}
           >
             {lang === 'vi' ? 'Mưa' : 'Rain'}
@@ -480,8 +480,8 @@ export default function HexOverlay({
         aria-pressed={currentMode === 'flood'}
         className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-semibold whitespace-nowrap transition-all focus:outline-none cursor-pointer border ${
           currentMode === 'flood'
-            ? 'bg-blue-600 text-white border-blue-500 shadow-sm font-bold'
-            : 'text-zinc-400 hover:text-blue-300 hover:bg-zinc-900 border-transparent'
+            ? 'bg-zinc-100 text-zinc-950 border-zinc-100 shadow-sm font-bold'
+            : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900 border-transparent'
         }`}
         title={
           floodedHexCount > 0
@@ -497,7 +497,7 @@ export default function HexOverlay({
       >
         <svg
           className={`w-3.5 h-3.5 shrink-0 transition-colors ${
-            currentMode === 'flood' ? 'text-white' : 'text-blue-400'
+            currentMode === 'flood' ? 'text-zinc-950' : 'text-zinc-300'
           }`}
           viewBox="0 0 24 24"
           fill="none"
@@ -516,12 +516,12 @@ export default function HexOverlay({
           {lang === 'vi' ? 'Ngập' : 'Flood'}
         </span>
         {floodLoading ? (
-          <span className="w-1.5 h-1.5 rounded-full bg-blue-300 animate-pulse ml-0.5" />
+          <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 animate-pulse ml-0.5" />
         ) : floodedHexCount > 0 ? (
           <span
             className={`ml-0.5 px-1.5 py-0.2 rounded-full text-[9.5px] font-bold ${
               currentMode === 'flood'
-                ? 'bg-rose-500 text-white'
+                ? 'bg-rose-600 text-white'
                 : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
             }`}
           >
@@ -531,8 +531,8 @@ export default function HexOverlay({
           <span
             className={`ml-0.5 px-1.5 py-0.2 rounded-full text-[9.5px] font-bold ${
               currentMode === 'flood'
-                ? 'bg-white text-blue-900'
-                : 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
+                ? 'bg-zinc-950 text-zinc-100'
+                : 'bg-zinc-800 text-zinc-200 border border-zinc-700'
             }`}
           >
             <span className="hidden sm:inline">{lang === 'vi' ? `${wetHexCount} ướt` : `${wetHexCount}w`}</span>

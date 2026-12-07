@@ -202,11 +202,11 @@ export default function HourlyTimelineScrubber({
 
                 {/* Rain metric */}
                 <div className="text-[10px] text-zinc-500 mt-0.5 flex items-center gap-1">
-                  <span className={hasHeavyRain ? 'text-sky-300 font-medium' : 'text-zinc-500'}>
+                  <span className={hasHeavyRain ? 'text-zinc-100 font-medium' : 'text-zinc-500'}>
                     {item.rain_probability_percent}%
                   </span>
                   {item.rain_mm > 0 && (
-                    <span className="text-sky-400 font-medium">
+                    <span className="text-zinc-200 font-medium">
                       ({item.rain_mm}mm)
                     </span>
                   )}

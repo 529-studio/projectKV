@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import type { CorridorRouteSummary } from '../types/corridor.ts';
 import type { Camera } from '../hooks/useCameras.ts';
 import { normalizeBotUsername } from '../utils/subscriptionUtils.ts';
@@ -30,6 +30,12 @@ export default function CorridorOverviewCard({
   showNavigationAlerts = false,
 }: CorridorOverviewCardProps) {
   const [isCollapsed, setIsCollapsed] = useState(true);
+  const [failedThumbIds, setFailedThumbIds] = useState<Set<string>>(() => new Set());
+
+  const roadKey = summary?.road_key || '';
+  useEffect(() => {
+    setFailedThumbIds(new Set());
+  }, [roadKey]);
 
   if (!summary) return null;
 
@@ -102,9 +108,9 @@ export default function CorridorOverviewCard({
       {/* Header bar */}
       <div className="flex items-center justify-between px-3 py-1.5 border-b border-zinc-800/80 shrink-0">
         <div className="flex-1 min-w-0 pr-2">
-          <div className="flex items-center gap-2">
-            <span className={`w-2.5 h-2.5 rounded-full ${badge.indicator} shrink-0`} />
-            <h2 className="text-xs sm:text-sm font-bold text-zinc-100 truncate tracking-wide">
+          <div className="flex items-start gap-2">
+            <span className={`w-2.5 h-2.5 rounded-full mt-1 ${badge.indicator} shrink-0`} />
+            <h2 className="text-xs sm:text-sm font-bold text-zinc-100 line-clamp-2 leading-snug tracking-wide">
               {summary.display_name}
             </h2>
           </div>
@@ -227,8 +233,8 @@ export default function CorridorOverviewCard({
                   onClick={onToggleNavigationAlerts}
                   className={`flex-1 min-h-[40px] px-2.5 py-1.5 rounded border text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                     showNavigationAlerts
-                      ? 'border-cyan-600/70 bg-cyan-950/40 text-cyan-300'
-                      : 'border-zinc-700 bg-zinc-900 text-zinc-300'
+                      ? 'border-zinc-200 bg-zinc-100 text-zinc-950'
+                      : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500'
                   }`}
                 >
                   <span>{lang === 'vi' ? 'Cảnh báo ngã tư' : 'Turn alerts'}</span>
@@ -248,12 +254,12 @@ export default function CorridorOverviewCard({
                   const isClosed = gate.status === 'CLOSED_PUMPING';
                   const isMaint = gate.status === 'MAINTENANCE';
                   const badgeBorder = isClosed
-                    ? 'border-cyan-800/80 bg-cyan-950/30'
+                    ? 'border-zinc-600 bg-zinc-900'
                     : isMaint
                     ? 'border-amber-800/80 bg-amber-950/30'
                     : 'border-zinc-800 bg-zinc-900/70';
                   const textTone = isClosed
-                    ? 'text-cyan-300'
+                    ? 'text-zinc-100'
                     : isMaint
                     ? 'text-amber-300'
                     : 'text-zinc-300';
@@ -279,7 +285,7 @@ export default function CorridorOverviewCard({
                           <strong className="text-zinc-200">{gate.upstream_level_m.toFixed(2)}m</strong>
                         </span>
                         {gate.pump_active && (
-                          <span className="text-cyan-400 font-semibold">
+                          <span className="text-zinc-100 font-semibold">
                             {lang === 'vi' ? 'BƠM HOẠT ĐỘNG' : 'PUMP ON'}
                           </span>
                         )}
@@ -356,21 +362,41 @@ export default function CorridorOverviewCard({
               <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
                 {checkpointCams.map((cam) => {
                   const snapshotUrl = getApiUrl(API_ENDPOINTS.SNAPSHOT(cam.id));
+                  const thumbFailed = !cam.isOnline || failedThumbIds.has(cam.id);
                   return (
                     <button
                       key={cam.id}
                       type="button"
                       onClick={() => onCameraClick?.(cam)}
-                      className="relative min-w-[72px] h-[52px] rounded border border-zinc-800 bg-zinc-900 overflow-hidden shrink-0 group focus:outline-none focus:ring-1 focus:ring-white cursor-pointer"
+                      className="relative min-w-[82px] h-[54px] rounded border border-zinc-800 bg-zinc-900 overflow-hidden shrink-0 group focus:outline-none focus:ring-1 focus:ring-white cursor-pointer"
                       title={cam.displayName || cam.title}
                     >
-                      <img
-                        src={snapshotUrl}
-                        alt={cam.displayName || cam.title || 'Camera checkpoint'}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                        loading="lazy"
-                      />
-                      <div className="absolute inset-x-0 bottom-0 bg-zinc-950/80 px-1 py-0.5 text-[9px] text-zinc-200 truncate">
+                      {thumbFailed ? (
+                        <div className="w-full h-full flex flex-col items-center justify-center bg-zinc-950/90 text-zinc-500 px-1">
+                          <svg className="w-4 h-4 mb-0.5 text-zinc-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                            <path d="M1 1l22 22" strokeLinecap="round" />
+                            <path d="M16 16H3a2 2 0 01-2-2V7a2 2 0 012-2h3l2-2h6l2 2h3a2 2 0 012 2v7" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                          <span className="text-[8px] font-mono uppercase tracking-wider text-zinc-500">
+                            {lang === 'vi' ? 'Mất ảnh' : 'Offline'}
+                          </span>
+                        </div>
+                      ) : (
+                        <img
+                          src={snapshotUrl}
+                          alt={cam.displayName || cam.title || 'Camera checkpoint'}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                          loading="lazy"
+                          onError={() =>
+                            setFailedThumbIds(prev => {
+                              const next = new Set(prev);
+                              next.add(cam.id);
+                              return next;
+                            })
+                          }
+                        />
+                      )}
+                      <div className="absolute inset-x-0 bottom-0 bg-zinc-950/85 px-1 py-0.5 text-[9px] text-zinc-200 truncate">
                         {(cam.displayName || cam.title || '').split(' - ')[1] || 'Camera'}
                       </div>
                     </button>
@@ -388,7 +414,7 @@ export default function CorridorOverviewCard({
             className="w-full min-h-[48px] px-4 py-2.5 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 hover:border-zinc-500 text-xs font-semibold text-zinc-200 hover:text-white flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
             <svg
-              className="w-4 h-4 text-sky-400 shrink-0"
+              className="w-4 h-4 text-zinc-300 shrink-0"
               fill="currentColor"
               viewBox="0 0 24 24"
             >

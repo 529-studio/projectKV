@@ -95,7 +95,7 @@ export default function MyRouteCard({
       {/* HEADER BAR */}
       <header className="px-4 py-2.5 bg-zinc-900/90 border-b border-zinc-800 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 shrink-0" aria-hidden="true" />
+          <span className="w-2.5 h-2.5 rounded-full bg-zinc-100 shrink-0" aria-hidden="true" />
           <h2 className="text-xs font-semibold text-zinc-200 tracking-wide uppercase truncate">
             {COMMUTE_I18N.TITLE[lang]}
           </h2>
@@ -196,7 +196,7 @@ export default function MyRouteCard({
             <div className="shrink-0 px-1 text-zinc-500" aria-hidden="true">➔</div>
             {waypointName && (
               <>
-                <div className="truncate max-w-[30%] text-center font-medium text-cyan-300" title={waypointName}>
+                <div className="truncate max-w-[30%] text-center font-medium text-zinc-100" title={waypointName}>
                   <span className="text-[10px] text-zinc-500 uppercase block">{COMMUTE_I18N.WAYPOINT[lang]}</span>
                   {waypointName}
                 </div>
@@ -251,7 +251,7 @@ export default function MyRouteCard({
               <span className="text-xs font-semibold text-zinc-100">
                 {evaluation && evaluation.rain_probability_pct > 0 ? `${lang === 'vi' ? 'Mưa' : 'Rain'} ${evaluation.rain_probability_pct}%` : COMMUTE_I18N.NO_RAIN[lang]}
               </span>
-              <span className="text-[10px] text-cyan-400 block truncate">
+              <span className="text-[10px] text-zinc-400 block truncate">
                 {evaluation ? evaluation.rain_summary[lang] : ''}
               </span>
             </div>
@@ -374,7 +374,7 @@ export default function MyRouteCard({
                   onSubscribeRoute(primaryCorridor);
                 }
               }}
-              className="min-h-[48px] inline-flex items-center gap-1.5 text-cyan-400 hover:text-cyan-300 font-medium transition-colors py-2 cursor-pointer"
+              className="min-h-[48px] inline-flex items-center gap-1.5 text-zinc-200 hover:text-white font-medium transition-colors py-2 cursor-pointer"
             >
               <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z" />
