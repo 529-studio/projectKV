@@ -235,7 +235,10 @@ export default function CorridorRouteLayer({
 
       const { summary } = activeRoute;
       const checkpoints = extractCheckpoints(activeRoute, verdicts, floodVerdicts);
-      const fallbackColor = summary.status_color || SEGMENT_COLORS.UNKNOWN;
+      const fallbackColor =
+        summary.status_color && summary.status_color !== '#71717a'
+          ? summary.status_color
+          : SEGMENT_COLORS.CLEAR;
       const segments = buildColoredRouteSegments(coords, checkpoints, fallbackColor);
       const tooltipHtml = buildRouteTooltipHtml(activeRoute, lang, false);
 

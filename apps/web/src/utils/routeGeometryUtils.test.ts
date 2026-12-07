@@ -33,7 +33,7 @@ describe('routeGeometryUtils — Path-Finding Segment & Waypoint Utilities', () 
     );
   });
 
-  test('buildColoredRouteSegments renders neutral grey when checkpoints are missing or stale', () => {
+  test('buildColoredRouteSegments renders default green when checkpoints are missing or stale', () => {
     const emptySegments = buildColoredRouteSegments(sampleRoute, []);
     assert.equal(emptySegments.length, 1);
     assert.equal(emptySegments[0].color, SEGMENT_COLORS.UNKNOWN);

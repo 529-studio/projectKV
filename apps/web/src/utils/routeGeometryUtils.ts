@@ -29,7 +29,7 @@ export const SEGMENT_COLORS = Object.freeze({
   DANGER: '#ef4444',   // CONGESTED / FLOODED_DEEP
   CAUTION: '#eab308',  // HEAVY / MODERATE / FLOODED_SHALLOW
   CLEAR: '#22c55e',    // CLEAR
-  UNKNOWN: '#52525b',  // Unverified / offline gap on dark monochrome tiles
+  UNKNOWN: '#22c55e',  // Default green route line when unverified/offline
 });
 
 const EARTH_RADIUS_M = 6_371_000;
