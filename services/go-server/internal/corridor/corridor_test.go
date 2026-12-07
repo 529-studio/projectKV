@@ -802,3 +802,26 @@ func TestTidalGatesEvaluation(t *testing.T) {
 		}
 	}
 }
+
+func TestOrderCoordsAlongCorridor_NorthSouth(t *testing.T) {
+	// Scrambled north-south street points spanning higher latitude delta than longitude delta
+	scrambled := [][2]float64{
+		{106.695, 10.785},
+		{106.701, 10.770},
+		{106.690, 10.798},
+		{106.698, 10.777},
+	}
+
+	ordered := orderCoordsAlongCorridor(scrambled)
+	if len(ordered) != len(scrambled) {
+		t.Fatalf("expected %d points, got %d", len(scrambled), len(ordered))
+	}
+
+	// Starting from southernmost point (lat=10.770) should monotonically climb northward without zig-zags
+	for i := 1; i < len(ordered); i++ {
+		if ordered[i][1] <= ordered[i-1][1] {
+			t.Errorf("expected monotonic southward-to-northward progression, step %d: prev=%.4f cur=%.4f",
+				i, ordered[i-1][1], ordered[i][1])
+		}
+	}
+}

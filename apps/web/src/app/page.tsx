@@ -39,12 +39,12 @@ import CameraFilter from '../components/CameraFilter';
 import { isCameraOffline, isWaterwayCamera } from '../utils/cameraFilterUtils';
 import { extractCorridor } from '../utils/phuongFormatters';
 import { toRoadKey } from '../utils/corridorUtils';
-import { useCorridorRoute } from '../hooks/useCorridorRoute';
+import { useCorridorRoute, fetchCorridorRoute } from '../hooks/useCorridorRoute';
 import { useHourlyForecast } from '../hooks/useHourlyForecast';
 import { useCommuteRoute } from '../hooks/useCommuteRoute';
 import { generateNavigationAlerts } from '../utils/navigationAlertUtils';
 import type { NavigationHazardAlert } from '../types/navigation';
-import type { CheckpointCamera } from '../types/corridor';
+import type { CheckpointCamera, CorridorRouteResponse } from '../types/corridor';
 
 const MapComponent = dynamic(() => import('../components/MapComponent'), { ssr: false });
 const HexOverlay = dynamic(() => import('../components/HexOverlay'), { ssr: false });
@@ -363,6 +363,50 @@ export default function Home() {
     weather,
     corridorSummaries: corridorRoute?.summary ? [corridorRoute.summary] : [],
   });
+
+  // Fetch primary + suggested detour GeoJSON routes when MyRouteCard is visible without an active single corridor
+  const [commutePrimaryRoutes, setCommutePrimaryRoutes] = useState<CorridorRouteResponse[]>([]);
+  const [commuteDetourRoutes, setCommuteDetourRoutes] = useState<CorridorRouteResponse[]>([]);
+  const commuteCorridorKeys = useMemo(
+    () => (commuteConfig && !isCommuteDismissed && !selectedCorridor ? commuteConfig.selectedCorridors : []),
+    [commuteConfig, isCommuteDismissed, selectedCorridor]
+  );
+  const topDetourKey = useMemo(
+    () =>
+      commuteConfig && !isCommuteDismissed && !selectedCorridor
+        ? commuteEvaluation?.detour?.detour_corridor_key || commuteEvaluation?.detours?.[0]?.detour_corridor_key || null
+        : null,
+    [commuteConfig, isCommuteDismissed, selectedCorridor, commuteEvaluation]
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    if (commuteCorridorKeys.length === 0) {
+      setCommutePrimaryRoutes([]);
+      setCommuteDetourRoutes([]);
+      return;
+    }
+
+    Promise.all(commuteCorridorKeys.slice(0, 4).map((k) => fetchCorridorRoute(k))).then((res) => {
+      if (!cancelled) {
+        setCommutePrimaryRoutes(res.filter((r): r is CorridorRouteResponse => r !== null));
+      }
+    });
+
+    if (topDetourKey) {
+      fetchCorridorRoute(topDetourKey).then((alt) => {
+        if (!cancelled) {
+          setCommuteDetourRoutes(alt ? [alt] : []);
+        }
+      });
+    } else {
+      setCommuteDetourRoutes([]);
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [commuteCorridorKeys, topDetourKey]);
 
   const handleSelectCameraById = useCallback(
     (camId: string) => {
@@ -911,6 +955,11 @@ export default function Home() {
             <CorridorRouteLayer
               map={map}
               routeData={corridorRoute}
+              multiPrimaryRoutes={selectedCorridor ? undefined : commutePrimaryRoutes}
+              alternateRoutes={selectedCorridor ? undefined : commuteDetourRoutes}
+              verdicts={verdicts}
+              floodVerdicts={floodVerdicts}
+              onRouteSelect={() => setIsCorridorCardDismissed(false)}
               onCameraClick={handleSelectCameraById}
               lang={lang}
               showPolyline={showCorridorRoute}
