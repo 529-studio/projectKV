@@ -43,6 +43,7 @@ jobs:
           filters: |
             backend:
               - 'services/go-server/**'
+              - 'tools/eval/fixtures/**'
               - '.github/workflows/ci.yml'
             frontend:
               - 'apps/web/**'
@@ -73,6 +74,20 @@ jobs:
         with:
           go-version-file: 'services/go-server/go.mod'
           cache-dependency-path: 'services/go-server/go.sum'
+
+      - name: Verify backend image inputs exist
+        run: |
+          set -eu
+          status=0
+          for src in $(grep -E '^COPY ' services/go-server/Dockerfile \
+            | grep -v -- '--from=' \
+            | awk '{print $2}'); do
+            if [ ! -e "$src" ]; then
+              echo "::error::services/go-server/Dockerfile COPY source missing: $src"
+              status=1
+            fi
+          done
+          exit "$status"
 
       - name: Verify and Test Go Backend
         env:

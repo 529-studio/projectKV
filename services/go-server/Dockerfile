@@ -37,6 +37,9 @@ COPY --from=builder /build/server /app/server
 COPY cameras_all.json /app/cameras_all.json
 COPY cameras_enriched.json /app/cameras_enriched.json
 COPY h3_hex_polygons.json /app/h3_hex_polygons.json
+# The flood pipeline fails fast at boot without this fixture; keep it in the
+# runtime image next to the assets it resolves at tools/eval/fixtures/.
+COPY tools/eval/fixtures/flood_chokepoints.json /app/tools/eval/fixtures/flood_chokepoints.json
 
 # Create persistent storage directory for SQLite and snapshot archives
 RUN mkdir -p /app/data
