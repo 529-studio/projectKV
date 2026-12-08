@@ -23,7 +23,7 @@
     "@types/node": "^20",
     "@types/react": "^18",
     "@types/react-dom": "^18",
-    "eslint": "^10",
+    "eslint": "^9",
     "eslint-config-next": "15.5.28",
     "postcss": "^8.5.28",
     "serve": "^14.2.8",
