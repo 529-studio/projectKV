@@ -29,6 +29,7 @@ type Config struct {
 	CVEngineURL                    string
 	SQLitePath                     string
 	DedupeCooldownMinutes          int
+	HistoryRetentionDays           int
 	LogLevel                       string
 	AppEnv                         string
 	StorageDriver                  string
@@ -359,6 +360,7 @@ func LoadFromEnv() (*Config, error) {
 		CVEngineURL:                    parseEnvString("CV_ENGINE_URL", "http://localhost:8001"),
 		SQLitePath:                     parseEnvString("SQLITE_PATH", "./data/camera-view.db"),
 		DedupeCooldownMinutes:          parseEnvInt("DEDUPE_COOLDOWN_MINUTES", 15, 1),
+		HistoryRetentionDays:           parseEnvInt("HISTORY_RETENTION_DAYS", 14, 1),
 		LogLevel:                       parseEnvString("LOG_LEVEL", "info"),
 		AppEnv:                         parseEnvString("APP_ENV", "dev"),
 		StorageDriver:                  parseEnvString("STORAGE_DRIVER", "local"),
@@ -474,6 +476,7 @@ type ServerConfig struct {
 	AnalyzerDailyBudget            int           // default: 5000
 	ArchiveSampleIntervalSeconds   int           // default: 300
 	ArchiveRetentionDays           int           // default: 14
+	HistoryRetentionDays           int           // default: 14 (HISTORY_RETENTION_DAYS); Hot Set and flood time series
 	ArchiveMaxDiskMB               int64         // default: 20000
 	ArchiveRetentionCheckInterval  time.Duration // default: 1h
 	VerdictStaleTTLSeconds         int           // default: 180
@@ -682,6 +685,7 @@ func LoadConfig() *ServerConfig {
 	harvesterConcurrency := parseEnvInt("HARVESTER_CONCURRENCY", 15, 1)
 	harvesterCatchupMinutes := parseEnvInt("HARVESTER_CATCHUP_MINUTES", 120, 0)
 	snapshotFetchTimeoutSeconds := parseEnvInt("SNAPSHOT_FETCH_TIMEOUT_SECONDS", 5, 1)
+	historyRetentionDays := parseEnvInt("HISTORY_RETENTION_DAYS", 14, 1)
 
 	return &ServerConfig{
 		Port:                           port,
@@ -715,6 +719,7 @@ func LoadConfig() *ServerConfig {
 		AnalyzerDailyBudget:            analyzerDailyBudget,
 		ArchiveSampleIntervalSeconds:   sampleInterval,
 		ArchiveRetentionDays:           retentionDays,
+		HistoryRetentionDays:           historyRetentionDays,
 		ArchiveMaxDiskMB:               maxDiskMB,
 		ArchiveRetentionCheckInterval:  retentionCheckInterval,
 		VerdictStaleTTLSeconds:         verdictStaleTTLSeconds,

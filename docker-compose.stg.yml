@@ -50,6 +50,7 @@ services:
       - HOTSET_CADENCE_MAX_BACKOFF_SECONDS=${HOTSET_CADENCE_MAX_BACKOFF_SECONDS:-300}
       - HOTSET_CADENCE_STEPS_TO_MAX=${HOTSET_CADENCE_STEPS_TO_MAX:-10}
       - HOTSET_ACTIVE_TTL_SECONDS=${HOTSET_ACTIVE_TTL_SECONDS:-120}
+      - HISTORY_RETENTION_DAYS=${HISTORY_RETENTION_DAYS:-14}
       # Basemap provider for the tile proxy (Issue #443 / S14-T3). The keyless OSM
       # upstream is darkened server-side before caching; CARTO is opt-in with a key.
       - MAP_TILE_UPSTREAM_URL=${MAP_TILE_UPSTREAM_URL:-https://tile.openstreetmap.org}

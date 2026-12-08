@@ -350,6 +350,20 @@ func calculateCameraCoverage(cameraID string, window time.Duration, binIntervalM
 	}
 }
 
+// DefaultHistoryRetentionDays is the retention window applied to the Hot Set
+// and flood time series when HISTORY_RETENTION_DAYS is unset or invalid.
+const DefaultHistoryRetentionDays = 14
+
+// RetentionCutoff returns the inclusive purge boundary: now minus days.
+// Non-positive values fall back to DefaultHistoryRetentionDays rather than
+// deleting every row or disabling retention silently.
+func RetentionCutoff(now time.Time, days int) time.Time {
+	if days <= 0 {
+		days = DefaultHistoryRetentionDays
+	}
+	return now.UTC().Add(-time.Duration(days) * 24 * time.Hour)
+}
+
 // PurgeOlderThan deletes observations older than cutoff in chunks of batchSize to avoid long table locks.
 // Returns the total number of deleted rows.
 func (r *VerdictHistoryRepo) PurgeOlderThan(ctx context.Context, cutoff time.Time, batchSize int) (int64, error) {

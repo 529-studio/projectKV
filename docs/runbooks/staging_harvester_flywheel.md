@@ -31,8 +31,8 @@ The autonomous harvester subsystem runs in `services/go-server/internal/harveste
    - Continuously evaluates whether any scheduled slot from today was not executed within 15 minutes of its scheduled onset.
    - Automatically flags overdue slots in `missed_slots` in status telemetry.
 
-4. **30-Day Data Retention Job (ADR-012 D2)**:
-   - Executes daily chunked purges (`LIMIT 5000`) on `hotset_verdict_history` to delete observations older than 30 days without holding SQLite write locks.
+4. **Configurable Data Retention Job (ADR-012 D2)**:
+   - Executes daily chunked purges (`LIMIT 5000`) on `hotset_verdict_history_v2` and `flood_verdict_history_v2` at the `HISTORY_RETENTION_DAYS` window (default 14) without holding SQLite write locks.
 
 ---
 
@@ -144,7 +144,7 @@ To verify contiguous data accumulation over a 72-hour window:
 
 1. **Verify Database Readiness**:
    ```bash
-   sqlite3 data/traffic.db "SELECT COUNT(*) FROM hotset_verdict_history;"
+   sqlite3 data/traffic.db "SELECT COUNT(*) FROM hotset_verdict_history_v2;"
    ```
 2. **Execute Soak Verification Suite**:
    ```bash

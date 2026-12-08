@@ -1073,20 +1073,23 @@ func initHarvesterCoordinator(
 	return coord
 }
 
-// loadFloodChokepoints loads authentic municipal flood chokepoints fixture.
-func loadFloodChokepoints() (map[string]flood.FloodChokepoint, []flood.FloodChokepoint) {
-	floodChokepointsPath := config.ResolvePath("tools/eval/fixtures/flood_chokepoints.json")
-	floodChokepoints, err := flood.LoadChokepoints(floodChokepointsPath)
-	chokepointMap := make(map[string]flood.FloodChokepoint)
+// loadFloodChokepoints loads the authentic municipal flood chokepoints fixture.
+// An empty or unreadable fixture is a fatal configuration error: a flood
+// pipeline with no cameras looks healthy while verifying nothing.
+func loadFloodChokepoints(path string) (map[string]flood.FloodChokepoint, []flood.FloodChokepoint, error) {
+	chokepoints, err := flood.LoadChokepoints(path)
 	if err != nil {
-		log.Printf("[WARN] Failed to load authentic flood chokepoints from %s: %v", floodChokepointsPath, err)
-	} else {
-		log.Printf("[INIT] Loaded %d authentic municipal flood chokepoints from %s", len(floodChokepoints), floodChokepointsPath)
-		for _, cp := range floodChokepoints {
-			chokepointMap[cp.CameraID] = cp
-		}
+		return nil, nil, fmt.Errorf("load flood chokepoints: %w", err)
 	}
-	return chokepointMap, floodChokepoints
+	if len(chokepoints) == 0 {
+		return nil, nil, fmt.Errorf("flood chokepoints fixture %s contains no chokepoints", path)
+	}
+	chokepointMap := make(map[string]flood.FloodChokepoint, len(chokepoints))
+	for _, cp := range chokepoints {
+		chokepointMap[cp.CameraID] = cp
+	}
+	log.Printf("[INIT] Loaded %d authentic municipal flood chokepoints from %s", len(chokepoints), path)
+	return chokepointMap, chokepoints, nil
 }
 
 // makeFloodAlertDispatcher constructs the flood alert dispatcher closure.
@@ -1226,9 +1229,17 @@ func initFloodPipeline(
 			if observedAt.IsZero() {
 				observedAt = time.Now().UTC()
 			}
+			// Persist the raw label rather than the UI's DRY fallback: an empty
+			// VLM classification is UNKNOWN, never a measurement of dry road.
+			floodSeverity := v.FloodSeverity
+			if floodSeverity == "" {
+				floodSeverity = flood.SeverityUnknown
+			}
 			rec := store.FloodHistoryRecord{
 				CameraID:      v.CameraID,
-				FloodSeverity: v.FloodSeverity,
+				FloodSeverity: floodSeverity,
+				Source:        v.Source,
+				Confidence:    v.Confidence,
 				ObservedAt:    observedAt,
 			}
 			if err := floodHistoryRepo.Record(context.Background(), rec); err != nil {

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-ingest_proof_archive.py - Replay proof-archive frames into hotset_verdict_history.
+ingest_proof_archive.py - Replay proof-archive frames into hotset_verdict_history_v2.
 
 Sprint 11 / Issue #396 (S11-T2):
   * Discovers historical proof frames stored as
@@ -9,8 +9,10 @@ Sprint 11 / Issue #396 (S11-T2):
   * Extracts frame-wide and directional PCU / saturation-index verdicts from the
     local CV engine when reachable, from an existing Draft-07 label manifest when
     available, or from a deterministic image-content heuristic.
-  * Persists observations into SQLite ``hotset_verdict_history`` using migrations
-    0007 and 0008 (append-only, direction-aware, idempotent inserts).
+  * Persists the honest severity observation (camera, severity, confidence,
+    source, observed_at) into SQLite ``hotset_verdict_history_v2``. The retired
+    ``hotset_verdict_history`` table (migrations 0007/0008) is dropped by
+    go-server migration 0017 and is never recreated here.
   * Emits a replay manifest that records every processed frame, its provenance,
     and the verdicts derived from it.
 
@@ -75,7 +77,7 @@ DEFAULT_CAMERAS_FILE = REPO_ROOT / "cameras_enriched.json"
 DEFAULT_ROADWAY_REGIONS_DIR = REPO_ROOT / "data" / "roadway_regions"
 DEFAULT_CV_ENGINE_URL = "http://127.0.0.1:8000"
 
-TABLE_NAME = "hotset_verdict_history"
+TABLE_NAME = "hotset_verdict_history_v2"
 TIMESTAMP_FIXED_LAYOUT = "%Y-%m-%dT%H:%M:%S"
 TIMESTAMP_SUFFIX = ".%06d000Z"
 _FRACTIONAL_SECONDS = re.compile(r"(\.\d{6})\d+")
@@ -511,12 +513,9 @@ class VerdictRecord:
     method: str
 
     def as_db_row(self) -> Tuple[Any, ...]:
+        """Return the honest v2 columns; PCU/direction stay in the manifest only."""
         return (
             self.camera_id,
-            self.direction,
-            self.region_id,
-            round(max(0.0, self.pcu_total), 4),
-            round(max(0.0, self.saturation_index), 6),
             self.severity,
             round(min(1.0, max(0.0, self.confidence)), 4),
             self.source,
@@ -1259,33 +1258,32 @@ def analyze_frame(
 
 CREATE_TABLE_SQL = f"""
 CREATE TABLE IF NOT EXISTS {TABLE_NAME} (
-    id                INTEGER PRIMARY KEY AUTOINCREMENT,
-    camera_id         TEXT NOT NULL,
-    pcu_total         REAL,
-    saturation_index  REAL,
-    severity          TEXT NOT NULL,
-    confidence        REAL NOT NULL DEFAULT 0.0,
-    source            TEXT NOT NULL DEFAULT '',
-    observed_at       TIMESTAMP NOT NULL,
-    recorded_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    direction         TEXT NOT NULL DEFAULT '',
-    region_id         TEXT NOT NULL DEFAULT '',
-    CHECK (pcu_total IS NULL OR pcu_total >= 0.0),
-    CHECK (saturation_index IS NULL OR saturation_index >= 0.0)
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    camera_id   TEXT NOT NULL,
+    severity    TEXT NOT NULL,
+    confidence  REAL NOT NULL DEFAULT 0.0,
+    source      TEXT NOT NULL DEFAULT '',
+    observed_at TIMESTAMP NOT NULL,
+    recorded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 )
 """
 
+# Required columns of the honest #608-P2 contract. This tool no longer owns the
+# schema: hotset_verdict_history (0007/0008) was retired by migration 0017, and
+# writing PCU/direction rows back into it would resurrect a dropped table.
+REQUIRED_COLUMNS = {
+    "camera_id",
+    "severity",
+    "confidence",
+    "source",
+    "observed_at",
+    "recorded_at",
+}
 
-SCHEMA_MIGRATIONS_DDL = """
-CREATE TABLE IF NOT EXISTS schema_migrations (
-    version     INTEGER PRIMARY KEY,
-    applied_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+INDEX_SPECS = (
+    ("uq_hotset_verdict_history_v2_camera_observed", True, ("camera_id", "observed_at")),
+    ("idx_hotset_verdict_history_v2_observed", False, ("observed_at",)),
 )
-"""
-
-# go-server migration versions whose effects this tool applies itself. Recording
-# them prevents the Go migrator from replaying 0007/0008 over an already-created table.
-SCHEMA_MIGRATION_VERSIONS = (7, 8)
 
 
 def configure_connection(connection: sqlite3.Connection, read_only: bool = False) -> None:
@@ -1299,34 +1297,17 @@ def configure_connection(connection: sqlite3.Connection, read_only: bool = False
         LOG.warning("Cannot enable WAL journal mode: %s", exc)
 
 
-def sync_schema_migrations(connection: sqlite3.Connection) -> List[int]:
-    """Mark the migrations this tool already applied as run for the Go migrator."""
-    connection.execute(SCHEMA_MIGRATIONS_DDL)
-    existing = {
-        int(row[0])
-        for row in connection.execute("SELECT version FROM schema_migrations").fetchall()
-    }
-    recorded: List[int] = []
-    for version in SCHEMA_MIGRATION_VERSIONS:
-        if int(version) in existing:
-            continue
-        connection.execute(
-            "INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)",
-            (int(version),),
-        )
-        recorded.append(int(version))
-    return recorded
-
-
 def _table_columns(connection: sqlite3.Connection) -> List[str]:
     rows = connection.execute(f"PRAGMA table_info({TABLE_NAME})").fetchall()
     return [str(row[1]) for row in rows]
 
 
 def ensure_history_schema(connection: sqlite3.Connection) -> Dict[str, Any]:
-    """Apply migrations 0007 and 0008 to an existing SQLite database.
+    """Create the honest v2 history table and its indexes if absent.
 
-    Returns a small migration report so callers can log exactly what changed.
+    Returns a small report so callers can log exactly what changed. The schema
+    matches go-server migration 0016 so creating it here never conflicts with
+    the Go migrator.
     """
     report: Dict[str, Any] = {
         "created_table": False,
@@ -1341,23 +1322,9 @@ def ensure_history_schema(connection: sqlite3.Connection) -> Dict[str, Any]:
     if not columns:
         connection.execute(CREATE_TABLE_SQL)
         report["created_table"] = True
-        columns = ["camera_id", "pcu_total", "saturation_index", "severity", "confidence", "source", "observed_at", "recorded_at", "direction", "region_id"]
-    else:
-        if "direction" not in columns:
-            connection.execute(f"ALTER TABLE {TABLE_NAME} ADD COLUMN direction TEXT NOT NULL DEFAULT ''")
-            report["added_columns"].append("direction")
-            columns.append("direction")
-        if "region_id" not in columns:
-            connection.execute(f"ALTER TABLE {TABLE_NAME} ADD COLUMN region_id TEXT NOT NULL DEFAULT ''")
-            report["added_columns"].append("region_id")
-            columns.append("region_id")
+        columns = sorted(REQUIRED_COLUMNS)
 
-    # Record every migration this tool applied itself so the Go migrator does not
-    # replay 0007/0008 over the now-current table.
-    report["synced_migrations"] = sync_schema_migrations(connection)
-
-    required = {"camera_id", "direction", "region_id", "pcu_total", "saturation_index", "severity", "confidence", "source", "observed_at", "recorded_at"}
-    missing = required.difference(columns)
+    missing = REQUIRED_COLUMNS.difference(columns)
     if missing:
         raise sqlite3.DatabaseError(f"{TABLE_NAME} is missing required columns: {sorted(missing)}")
 
@@ -1369,35 +1336,7 @@ def ensure_history_schema(connection: sqlite3.Connection) -> Dict[str, Any]:
     def _index_columns(name: str) -> List[str]:
         return [str(row[2]) for row in connection.execute(f"PRAGMA index_info({name})").fetchall()]
 
-    legacy_unique = "uq_hotset_verdict_history_camera_observed"
-    if legacy_unique in existing_indexes:
-        connection.execute(f"DROP INDEX {legacy_unique}")
-        report["dropped_indexes"].append(legacy_unique)
-        existing_indexes.pop(legacy_unique, None)
-
-    index_specs = (
-        (
-            "uq_hotset_verdict_history_cam_dir_observed",
-            True,
-            ("camera_id", "direction", "observed_at"),
-        ),
-        (
-            "idx_hotset_verdict_history_observed",
-            False,
-            ("observed_at",),
-        ),
-        (
-            "idx_hotset_verdict_history_camera_recorded",
-            False,
-            ("camera_id", "recorded_at"),
-        ),
-        (
-            "idx_hotset_verdict_history_dir_observed",
-            False,
-            ("direction", "observed_at"),
-        ),
-    )
-    for index_name, unique, columns_in_index in index_specs:
+    for index_name, unique, columns_in_index in INDEX_SPECS:
         expected = list(columns_in_index)
         if index_name in existing_indexes and _index_columns(index_name) != expected:
             connection.execute(f"DROP INDEX {index_name}")
@@ -1431,8 +1370,8 @@ def connect_database(path: Path, read_only: bool = False) -> sqlite3.Connection:
 
 INSERT_SQL = f"""
 INSERT OR IGNORE INTO {TABLE_NAME}
-    (camera_id, direction, region_id, pcu_total, saturation_index, severity, confidence, source, observed_at, recorded_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    (camera_id, severity, confidence, source, observed_at, recorded_at)
+VALUES (?, ?, ?, ?, ?, ?)
 """
 
 
@@ -1466,14 +1405,14 @@ def insert_verdict_batch(
 # ---------------------------------------------------------------------------
 
 
-def load_existing_keys(connection: sqlite3.Connection) -> set[Tuple[str, str, str]]:
-    """Load existing (camera, direction, observed_at) keys from history."""
+def load_existing_keys(connection: sqlite3.Connection) -> set[Tuple[str, str]]:
+    """Load existing (camera, observed_at) keys from the honest history."""
     rows = connection.execute(
-        f"SELECT camera_id, direction, observed_at FROM {TABLE_NAME}"
+        f"SELECT camera_id, observed_at FROM {TABLE_NAME}"
     ).fetchall()
-    keys: set[Tuple[str, str, str]] = set()
-    for camera_id, direction, observed_at in rows:
-        keys.add((str(camera_id), str(direction or ""), normalize_timestamp(observed_at)))
+    keys: set[Tuple[str, str]] = set()
+    for camera_id, observed_at in rows:
+        keys.add((str(camera_id), normalize_timestamp(observed_at)))
     return keys
 
 
@@ -1506,17 +1445,21 @@ def verify_records(
             "missing_samples": [],
             "error": str(exc),
         }
-    missing: List[Tuple[str, str, str]] = []
+    missing: List[Tuple[str, str]] = []
     present = 0
+    seen: set[Tuple[str, str]] = set()
     for record in records:
-        key = (record.camera_id, record.direction, normalize_timestamp(record.observed_at))
+        key = (record.camera_id, normalize_timestamp(record.observed_at))
+        if key in seen:
+            continue
+        seen.add(key)
         if key in existing:
             present += 1
         else:
             missing.append(key)
     return {
         "table_present": True,
-        "expected_records": len(records),
+        "expected_records": len(seen),
         "present_records": present,
         "missing_records": len(missing),
         "missing_samples": [list(key) for key in missing[:20]],
@@ -1807,7 +1750,7 @@ def run_ingest(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     """Construct the CLI parser for the proof archive ingester."""
     parser = argparse.ArgumentParser(
-        description="Replay proof-archive frames into hotset_verdict_history.",
+        description="Replay proof-archive frames into hotset_verdict_history_v2.",
     )
     parser.add_argument(
         "--archive-dir",

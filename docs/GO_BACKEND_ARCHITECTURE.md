@@ -203,7 +203,7 @@ CREATE TABLE IF NOT EXISTS camera_verdicts (
 
 `HasRecentAlert` (required by `notify.SubscriptionStore`) queries `alert_history` for a matching row within a configurable cooldown window (`DEDUPE_COOLDOWN_MINUTES`, see §6). `RecordAlert` inserts a row.
 
-### 5.1. Retired physical hazard columns — `migrations/0011_add_flood_hazard.sql`, `0012_add_flood_calibration_ref.sql`
+### 5.1. Retired hazard columns and history tables — `migrations/0011`, `0012`, `0017`
 
 Issue #401 added five depth/hazard columns to `camera_verdicts`. Issue #608 P2
 retired that contract: the perception engine emits no depth or hazard, so the
@@ -211,10 +211,33 @@ columns remain in existing databases as historical, read-only NULLs. New writes
 omit them, `store.Verdict` no longer carries the fields, and no endpoint marshals
 `flood_depth_cm` or `flood_hazard_level`.
 
-`hotset_verdict_history` (migrations 0007/0008) is likewise historical. The live
-writer uses `hotset_verdict_history_v2` (migration 0016), which stores only
-`(camera_id, severity, confidence, source, observed_at)`. The old table retains
-directional/PCU rows for investigation but is no longer read or written.
+`hotset_verdict_history` (migrations 0007/0008) was retired by migration 0017,
+which drops it after a one-off aggregate export. The live writer uses
+`hotset_verdict_history_v2` (migration 0016), which stores only
+`(camera_id, severity, confidence, source, observed_at)`. Both time series are
+purged to `HISTORY_RETENTION_DAYS` (default 14).
+
+`flood_verdict_history` (migration 0015) was also dropped by 0017. Its rows were
+traffic labels echoed into the flood column by the pre-#608-P2 ONNX path (97.3%
+`CLEAR`, the rest `UNKNOWN`, zero real flood labels). The honest replacement is
+`flood_verdict_history_v2`:
+
+```
+(camera_id, flood_severity, flood_depth_cm, source, confidence, observed_at, recorded_at)
+UNIQUE(camera_id, observed_at)
+```
+
+Only the Gemini flood pipeline writes it. `flood_depth_cm` is nullable and
+remains NULL until the VLM contract emits a depth again (#608 P2 retired
+depth); NULL means unmeasured, not dry. `flood_severity` is the raw label; an
+empty classification is persisted as `UNKNOWN`, never as `DRY`.
+
+`AssertSchemaReady` asserts the v2 tables and their columns, and
+`AssertRetiredSchemasAbsent` fails boot only when a retired table reappears with
+one of its old columns (`pcu_total`, `saturation_index`, `direction`,
+`region_id`, `flood_hazard_level`, `flood_depth_confidence`,
+`flood_calibration_ref`). The check is shape-based, not name-based, so an
+offline tool cannot silently recreate the retired schema.
 
 
 ---
@@ -233,6 +256,7 @@ directional/PCU rows for investigation but is no longer read or written.
 | `CLOUD_VISION_API_KEY` | (required if CloudVisionAnalyzer used) | cvclient |
 | `CV_ENGINE_URL` | `http://localhost:8001` | cvclient (Phase 2) |
 | `SQLITE_PATH` | `./data/camera-view.db` | store |
+| `HISTORY_RETENTION_DAYS` | `14` | store (Hot Set and flood time-series purge) |
 | `DEDUPE_COOLDOWN_MINUTES` | `15` | store (alert_history lookup) |
 | `LOG_LEVEL` | `info` | platform/logger |
 
