@@ -290,3 +290,45 @@ func TestService_EnvironmentalTrigger_RainWeather_PollsChokepoints(t *testing.T)
 		t.Errorf("expected verdicts emitted during rain event, got 0")
 	}
 }
+
+// TestService_EnvironmentalTrigger_AuthenticFixtureIteratesEveryChokepoint
+// proves the shipped fixture drives the rain trigger over every curated
+// chokepoint, so an empty or missing camera list cannot pass as healthy.
+func TestService_EnvironmentalTrigger_AuthenticFixtureIteratesEveryChokepoint(t *testing.T) {
+	cps, err := flood.LoadChokepoints("../../../../tools/eval/fixtures/flood_chokepoints.json")
+	if err != nil {
+		t.Fatalf("load authentic fixture: %v", err)
+	}
+	if len(cps) == 0 {
+		t.Fatal("authentic fixture contains no chokepoints")
+	}
+
+	cams := make([]camera.Camera, 0, len(cps))
+	for _, cp := range cps {
+		cams = append(cams, camera.Camera{ID: cp.CameraID, DisplayName: cp.CameraName})
+	}
+
+	analyzer := &mockAnalyzer{
+		verdictToReturn: hotset.Verdict{FloodSeverity: flood.SeverityWet, Confidence: 0.8, Source: "mock"},
+	}
+	weatherSvc := &mockWeather{
+		weatherData: &weather.WeatherData{RainMm: 2.5, WeatherCode: 61},
+	}
+	// The limiter allows 10 calls/minute; the authentic fixture has 10 entries.
+	limiter := flood.NewQuotaLimiter(10, 300)
+	svc := flood.NewService(analyzer, weatherSvc, newMockCameraReader(cams...), cps, limiter)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	go svc.StartEnvironmentalTrigger(ctx, time.Hour, func(hotset.Verdict) {})
+	deadline := time.Now().Add(2 * time.Second)
+	for analyzer.CallCount() < len(cps) && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel()
+
+	if got := analyzer.CallCount(); got != len(cps) {
+		t.Fatalf("rain trigger analysed %d cameras, want %d", got, len(cps))
+	}
+}

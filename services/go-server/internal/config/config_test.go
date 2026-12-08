@@ -558,6 +558,32 @@ func TestLoadConfig_SnapshotFetchTimeout(t *testing.T) {
 	})
 }
 
+func TestLoadConfig_HistoryRetentionDays(t *testing.T) {
+	t.Run("default_when_unset", func(t *testing.T) {
+		t.Setenv("HISTORY_RETENTION_DAYS", "")
+		cfg := config.LoadConfig()
+		if cfg.HistoryRetentionDays != 14 {
+			t.Errorf("expected HistoryRetentionDays=14, got %d", cfg.HistoryRetentionDays)
+		}
+	})
+
+	t.Run("custom_value", func(t *testing.T) {
+		t.Setenv("HISTORY_RETENTION_DAYS", "7")
+		cfg := config.LoadConfig()
+		if cfg.HistoryRetentionDays != 7 {
+			t.Errorf("expected HistoryRetentionDays=7, got %d", cfg.HistoryRetentionDays)
+		}
+	})
+
+	t.Run("non_positive_falls_back_to_default", func(t *testing.T) {
+		t.Setenv("HISTORY_RETENTION_DAYS", "0")
+		cfg := config.LoadConfig()
+		if cfg.HistoryRetentionDays != 14 {
+			t.Errorf("expected HistoryRetentionDays=14 for non-positive input, got %d", cfg.HistoryRetentionDays)
+		}
+	})
+}
+
 func TestLoadConfig_SanitizationAndQuotedVariables(t *testing.T) {
 	envVars := map[string]string{
 		"PORT":                             " \"3005\" ",

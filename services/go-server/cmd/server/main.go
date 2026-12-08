@@ -82,7 +82,7 @@ func main() {
 	floodHistoryRepo := store.NewFloodHistoryRepo(db)
 	weatherRepo := store.NewWeatherRepo(db)
 	subStore := subscription.NewSQLiteStore(db)
-	startRetentionPurge(appCtx, verdictHistoryRepo)
+	startRetentionPurge(appCtx, verdictHistoryRepo, floodHistoryRepo, cfg.HistoryRetentionDays)
 
 	// 4. Notifications & Inbound Telegram bot
 	debounceMins := cfg.TelegramDebounceMinutes
@@ -176,7 +176,11 @@ func main() {
 	pushHandler := push.NewHandler(vapidKey, pushStore, subStore, pushClient)
 
 	// 5. Flood chokepoints & real-time alert dispatcher
-	chokepointMap, floodChokepoints := loadFloodChokepoints()
+	chokepointPath := config.ResolvePath("tools/eval/fixtures/flood_chokepoints.json")
+	chokepointMap, floodChokepoints, err := loadFloodChokepoints(chokepointPath)
+	if err != nil {
+		log.Fatalf("[FATAL] Flood pipeline cannot start: %v", err)
+	}
 	dispatchFloodAlert := makeFloodAlertDispatcher(camCatalog, chokepointMap, notifyManager, corridorService)
 
 	// 6. Analyzer selection & Core Handlers (Hotset, Corridor, Forecast, Weather)
@@ -255,7 +259,7 @@ func main() {
 			proxyCache: proxyCache, frozenDetector: hotset.NewFrozenDetector(cfg.FrozenFrameThreshold),
 			hotsetStore: hotsetStore, liveHub: liveHub, hexAggregator: hexAggregator,
 			floodHexAggregator: floodHexAggregator, dispatchFloodAlert: dispatchFloodAlert,
-			verdictRepo: verdictRepo, verdictHistoryRepo: verdictHistoryRepo, floodHistoryRepo: floodHistoryRepo, arch: arch, analyzerMode: cfg.Analyzer,
+			verdictRepo: verdictRepo, verdictHistoryRepo: verdictHistoryRepo, arch: arch, analyzerMode: cfg.Analyzer,
 		})
 		sched := hotset.NewScheduler(hotsetRegistry, analyzer, time.Duration(cfg.HotsetIntervalSeconds)*time.Second, cfg.HotsetMaxParallel, onVerdict, nil)
 		sched.SetStore(hotsetStore)

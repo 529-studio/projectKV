@@ -36,21 +36,37 @@ func startProxyCachePurge(ctx context.Context, cache *proxycache.Cache) {
 	}()
 }
 
-// startRetentionPurge executes the 30-day raw data retention cleaner (ADR-012 D2).
-// Runs an initial non-blocking purge 15s after boot, then executes every 24 hours.
-func startRetentionPurge(ctx context.Context, repo *store.VerdictHistoryRepo) {
-	if repo == nil {
+// startRetentionPurge executes the configurable raw-data retention cleaner
+// (ADR-012 D2). Both the Hot Set and flood time series are purged to the
+// HISTORY_RETENTION_DAYS window (14 days by default). Runs an initial
+// non-blocking purge 15 s after boot, then every 24 hours.
+func startRetentionPurge(ctx context.Context, verdictRepo *store.VerdictHistoryRepo, floodRepo *store.FloodHistoryRepo, retentionDays int) {
+	if verdictRepo == nil && floodRepo == nil {
 		return
 	}
+
+	purge := func(label string) {
+		cutoff := store.RetentionCutoff(time.Now().UTC(), retentionDays)
+		if verdictRepo != nil {
+			if deleted, err := verdictRepo.PurgeOlderThan(ctx, cutoff, 5000); err != nil {
+				log.Printf("[WARN] %s Hot Set retention purge failed: %v", label, err)
+			} else if deleted > 0 {
+				log.Printf("[RETENTION] %s purge cleared %d Hot Set observations older than %s", label, deleted, cutoff.Format(time.RFC3339))
+			}
+		}
+		if floodRepo != nil {
+			if deleted, err := floodRepo.PurgeOlderThan(ctx, cutoff, 5000); err != nil {
+				log.Printf("[WARN] %s flood retention purge failed: %v", label, err)
+			} else if deleted > 0 {
+				log.Printf("[RETENTION] %s purge cleared %d flood observations older than %s", label, deleted, cutoff.Format(time.RFC3339))
+			}
+		}
+	}
+
 	go func() {
 		select {
 		case <-time.After(15 * time.Second):
-			cutoff := time.Now().UTC().Add(-30 * 24 * time.Hour)
-			if deleted, err := repo.PurgeOlderThan(ctx, cutoff, 5000); err != nil {
-				log.Printf("[WARN] Initial 30-day retention purge failed: %v", err)
-			} else if deleted > 0 {
-				log.Printf("[RETENTION] Initial purge cleared %d observations older than 30 days (%s)", deleted, cutoff.Format(time.RFC3339))
-			}
+			purge("Initial")
 		case <-ctx.Done():
 			return
 		}
@@ -62,12 +78,7 @@ func startRetentionPurge(ctx context.Context, repo *store.VerdictHistoryRepo) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				cutoff := time.Now().UTC().Add(-30 * 24 * time.Hour)
-				if deleted, err := repo.PurgeOlderThan(ctx, cutoff, 5000); err != nil {
-					log.Printf("[WARN] Daily 30-day retention purge failed: %v", err)
-				} else if deleted > 0 {
-					log.Printf("[RETENTION] Daily purge cleared %d observations older than 30 days", deleted)
-				}
+				purge("Daily")
 			}
 		}
 	}()
@@ -144,7 +155,6 @@ type hotsetDispatcherParams struct {
 	dispatchFloodAlert func(hotset.Verdict)
 	verdictRepo        *store.VerdictRepo
 	verdictHistoryRepo *store.VerdictHistoryRepo
-	floodHistoryRepo   *store.FloodHistoryRepo
 	arch               *archiver.Archiver
 	analyzerMode       string
 }
@@ -229,25 +239,6 @@ func buildHotsetOnVerdict(p hotsetDispatcherParams) func(v hotset.Verdict) {
 			}
 			if err := p.verdictHistoryRepo.Record(context.Background(), hv); err != nil {
 				log.Printf("[WARN] Failed to record verdict history for %s: %v", v.CameraID, err)
-			}
-		}
-
-		// Fan-out 2c: append flood severity history (Issue #526).
-		if p.floodHistoryRepo != nil && v.FloodSeverity != "" && v.FloodSeverity != hotset.SeverityUnknown {
-			observedAt := v.ObservedAt
-			if observedAt.IsZero() {
-				observedAt = v.Timestamp
-			}
-			if observedAt.IsZero() {
-				observedAt = time.Now().UTC()
-			}
-			rec := store.FloodHistoryRecord{
-				CameraID:      v.CameraID,
-				FloodSeverity: v.FloodSeverity,
-				ObservedAt:    observedAt,
-			}
-			if err := p.floodHistoryRepo.Record(context.Background(), rec); err != nil {
-				log.Printf("[WARN] Failed to record flood history from hotset for %s: %v", v.CameraID, err)
 			}
 		}
 

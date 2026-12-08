@@ -6,7 +6,7 @@ Sprint 11 Wave 1 (Issue #396 / S11-T2):
   * Test discovering proof frames from directory structure <camera_id>/<timestamp>_<event>.jpg
   * Test timestamp parsing (Unix epoch -> UTC RFC3339Nano)
   * Test JPEG validation (valid vs corrupt/empty files)
-  * Test SQLite ingestion into hotset_verdict_history:
+  * Test SQLite ingestion into hotset_verdict_history_v2:
     - Table creation
     - Schema migration (0007 -> 0008)
     - Idempotency on duplicate (camera_id, direction, observed_at)
@@ -323,7 +323,7 @@ class TestTimestampRobustness(unittest.TestCase):
 
 
 class TestSQLiteIngestion(unittest.TestCase):
-    """Tests for SQLite hotset_verdict_history schema creation, migration, and idempotency."""
+    """Tests for the honest hotset_verdict_history_v2 schema and idempotency."""
 
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()
@@ -335,33 +335,24 @@ class TestSQLiteIngestion(unittest.TestCase):
         self.temp_dir.cleanup()
 
     def test_fresh_schema_creation(self) -> None:
-        """Verify table creation from scratch with all required columns and unique index."""
+        """Verify the v2 table is created with the honest columns and unique index."""
         result = ingest_mod.ensure_history_schema(self.conn)
         self.assertTrue(result["created_table"])
 
         cursor = self.conn.cursor()
-        cursor.execute("PRAGMA table_info(hotset_verdict_history)")
-        columns = {row[1]: row[2] for row in cursor.fetchall()}
+        cursor.execute("PRAGMA table_info(hotset_verdict_history_v2)")
+        columns = {row[1] for row in cursor.fetchall()}
+        self.assertTrue(set(ingest_mod.REQUIRED_COLUMNS).issubset(columns))
 
-        required_cols = [
-            "camera_id",
-            "direction",
-            "region_id",
-            "pcu_total",
-            "saturation_index",
-            "severity",
-            "confidence",
-            "source",
-            "observed_at",
-            "recorded_at",
-        ]
-        for col in required_cols:
-            self.assertIn(col, columns, f"Missing required column: {col}")
-
-        # Verify unique index on (camera_id, direction, observed_at)
-        cursor.execute("PRAGMA index_list(hotset_verdict_history)")
+        cursor.execute("PRAGMA index_list(hotset_verdict_history_v2)")
         indices = [row[1] for row in cursor.fetchall()]
-        self.assertIn("uq_hotset_verdict_history_cam_dir_observed", indices)
+        self.assertIn("uq_hotset_verdict_history_v2_camera_observed", indices)
+
+        # The retired table must never be created by this tool.
+        cursor.execute(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='hotset_verdict_history'"
+        )
+        self.assertEqual(cursor.fetchone()[0], 0)
 
     def test_wal_mode_and_busy_timeout(self) -> None:
         """Verify the connection uses WAL journaling and a 5000 ms busy timeout."""
@@ -373,29 +364,18 @@ class TestSQLiteIngestion(unittest.TestCase):
         busy_timeout = self.conn.execute("PRAGMA busy_timeout").fetchone()[0]
         self.assertGreaterEqual(int(busy_timeout), 5000)
 
-    def test_schema_migrations_synchronized_on_fresh_create(self) -> None:
-        """Verify 0007 and 0008 are recorded so Go migrations are not replayed."""
-        result = ingest_mod.ensure_history_schema(self.conn)
-        self.assertTrue(result["created_table"])
-        self.assertEqual(sorted(result["synced_migrations"]), [7, 8])
-
-        rows = self.conn.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()
-        versions = {int(row[0]) for row in rows}
-        self.assertIn(7, versions)
-        self.assertIn(8, versions)
-
-    def test_schema_migrations_not_duplicated_on_existing_table(self) -> None:
-        """Verify a second run is idempotent and keeps one row per migration."""
+    def test_schema_creation_is_idempotent(self) -> None:
+        """Verify a second run does not recreate the table or its indexes."""
         ingest_mod.ensure_history_schema(self.conn)
         result = ingest_mod.ensure_history_schema(self.conn)
         self.assertFalse(result["created_table"])
-        self.assertEqual(result["synced_migrations"], [])
+        self.assertEqual(result["created_indexes"], [])
 
+        # The tool no longer owns schema_migrations; the Go migrator does.
         rows = self.conn.execute(
-            "SELECT version, COUNT(*) FROM schema_migrations GROUP BY version"
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'"
         ).fetchall()
-        for version, count in rows:
-            self.assertEqual(count, 1, f"migration {version} was duplicated")
+        self.assertEqual(rows, [])
 
     def test_recorded_at_uses_go_fixed_layout(self) -> None:
         """Verify recorded_at is written as a UTC RFC3339Nano string, not CURRENT_TIMESTAMP."""
@@ -416,13 +396,12 @@ class TestSQLiteIngestion(unittest.TestCase):
         ingest_mod.insert_verdict_batch(self.conn, [rec])
 
         recorded_at = self.conn.execute(
-            "SELECT recorded_at FROM hotset_verdict_history WHERE camera_id='cam_recorded_at'"
+            "SELECT recorded_at FROM hotset_verdict_history_v2 WHERE camera_id='cam_recorded_at'"
         ).fetchone()[0]
         self.assertRegex(str(recorded_at), r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{9}Z$")
 
-    def test_migration_from_sprint10_schema(self) -> None:
-        """Verify migration from 0007 schema (without direction/region_id) to 0008."""
-        # Create legacy 0007 table
+    def test_retired_v1_table_is_left_untouched(self) -> None:
+        """A pre-existing retired table must not be altered or written by this tool."""
         cursor = self.conn.cursor()
         cursor.execute(
             """
@@ -435,45 +414,26 @@ class TestSQLiteIngestion(unittest.TestCase):
                 confidence        REAL NOT NULL DEFAULT 0.0,
                 source            TEXT NOT NULL DEFAULT '',
                 observed_at       TIMESTAMP NOT NULL,
-                recorded_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                recorded_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                direction         TEXT NOT NULL DEFAULT '',
+                region_id         TEXT NOT NULL DEFAULT ''
             );
-            """
-        )
-        cursor.execute(
-            """
-            CREATE UNIQUE INDEX uq_hotset_verdict_history_camera_observed
-                ON hotset_verdict_history(camera_id, observed_at);
-            """
-        )
-        # Insert a pre-existing legacy row
-        cursor.execute(
-            """
-            INSERT INTO hotset_verdict_history (camera_id, pcu_total, saturation_index, severity, confidence, source, observed_at)
-            VALUES ('cam_legacy', 12.0, 0.45, 'moderate', 0.85, 'cv_engine', '2026-11-03T04:00:00.000000000Z')
             """
         )
         self.conn.commit()
 
-        # Run ensure_history_schema to perform migration
-        migration_res = ingest_mod.ensure_history_schema(self.conn)
-        self.assertFalse(migration_res["created_table"])
-        self.assertIn("direction", migration_res["added_columns"])
-        self.assertIn("region_id", migration_res["added_columns"])
-        self.assertIn("uq_hotset_verdict_history_camera_observed", migration_res["dropped_indexes"])
-        self.assertIn("uq_hotset_verdict_history_cam_dir_observed", migration_res["created_indexes"])
-        self.assertEqual(sorted(migration_res["synced_migrations"]), [7, 8])
+        ingest_mod.ensure_history_schema(self.conn)
 
-        # Check legacy row preserved with default direction=''
-        cursor.execute("SELECT camera_id, direction, region_id, pcu_total FROM hotset_verdict_history WHERE camera_id='cam_legacy'")
-        row = cursor.fetchone()
-        self.assertIsNotNone(row)
-        self.assertEqual(row[0], "cam_legacy")
-        self.assertEqual(row[1], "")  # Default direction
-        self.assertEqual(row[2], "")  # Default region_id
-        self.assertEqual(row[3], 12.0)
+        columns = {
+            row[1] for row in self.conn.execute("PRAGMA table_info(hotset_verdict_history)").fetchall()
+        }
+        self.assertIn("pcu_total", columns)
+        self.assertIn("saturation_index", columns)
+        count = self.conn.execute("SELECT COUNT(*) FROM hotset_verdict_history").fetchone()[0]
+        self.assertEqual(count, 0)
 
     def test_idempotent_ingestion_on_duplicate_keys(self) -> None:
-        """Verify inserting the same (camera_id, direction, observed_at) twice is a no-op."""
+        """Verify inserting the same (camera_id, observed_at) twice is a no-op."""
         ingest_mod.ensure_history_schema(self.conn)
 
         rec = ingest_mod.VerdictRecord(
@@ -490,20 +450,40 @@ class TestSQLiteIngestion(unittest.TestCase):
             method="label",
         )
 
-        # First insert: returns (attempted, inserted)
         attempted1, inserted1 = ingest_mod.insert_verdict_batch(self.conn, [rec])
-        self.assertEqual(attempted1, 1)
-        self.assertEqual(inserted1, 1)
+        self.assertEqual((attempted1, inserted1), (1, 1))
 
-        # Duplicate insert: attempted=1, inserted=0
         attempted2, inserted2 = ingest_mod.insert_verdict_batch(self.conn, [rec])
-        self.assertEqual(attempted2, 1)
-        self.assertEqual(inserted2, 0)
+        self.assertEqual((attempted2, inserted2), (1, 0))
 
-        # Row count remains 1
         cursor = self.conn.cursor()
-        cursor.execute("SELECT COUNT(*) FROM hotset_verdict_history WHERE camera_id='cam_idempotent'")
+        cursor.execute("SELECT COUNT(*) FROM hotset_verdict_history_v2 WHERE camera_id='cam_idempotent'")
         self.assertEqual(cursor.fetchone()[0], 1)
+
+    def test_directional_records_collapse_to_one_frame_row(self) -> None:
+        """v2 keys on (camera, observed_at); directional rows cannot duplicate a frame."""
+        ingest_mod.ensure_history_schema(self.conn)
+        rows = [
+            ingest_mod.VerdictRecord(
+                camera_id="cam_dir",
+                direction=direction,
+                region_id="",
+                pcu_total=10.0,
+                saturation_index=0.4,
+                severity="moderate",
+                severity_class="MODERATE",
+                confidence=0.8,
+                source="proof_archive",
+                observed_at="2026-11-03T04:56:32.000000000Z",
+                method="label",
+            )
+            for direction in ("", "a", "b")
+        ]
+        attempted, inserted = ingest_mod.insert_verdict_batch(self.conn, rows)
+        self.assertEqual(attempted, 3)
+        self.assertEqual(inserted, 1)
+        count = self.conn.execute("SELECT COUNT(*) FROM hotset_verdict_history_v2").fetchone()[0]
+        self.assertEqual(count, 1)
 
 
 class TestBatchTransactionsAndRollback(unittest.TestCase):
@@ -544,7 +524,7 @@ class TestBatchTransactionsAndRollback(unittest.TestCase):
         self.assertEqual(inserted, 100)
 
         cursor = self.conn.cursor()
-        cursor.execute("SELECT COUNT(*) FROM hotset_verdict_history")
+        cursor.execute("SELECT COUNT(*) FROM hotset_verdict_history_v2")
         self.assertEqual(cursor.fetchone()[0], 100)
 
     def test_rollback_on_unhandled_error(self) -> None:
@@ -628,7 +608,7 @@ class TestReplayManifestAndCLI(unittest.TestCase):
         # Verify SQLite rows
         conn = sqlite3.connect(str(self.db_path))
         cursor = conn.cursor()
-        cursor.execute("SELECT COUNT(*) FROM hotset_verdict_history")
+        cursor.execute("SELECT COUNT(*) FROM hotset_verdict_history_v2")
         count = cursor.fetchone()[0]
         conn.close()
         self.assertGreaterEqual(count, 3)
@@ -648,9 +628,9 @@ class TestReplayManifestAndCLI(unittest.TestCase):
         if self.db_path.exists():
             conn = sqlite3.connect(str(self.db_path))
             cursor = conn.cursor()
-            cursor.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='hotset_verdict_history'")
+            cursor.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='hotset_verdict_history_v2'")
             if cursor.fetchone()[0] > 0:
-                cursor.execute("SELECT COUNT(*) FROM hotset_verdict_history")
+                cursor.execute("SELECT COUNT(*) FROM hotset_verdict_history_v2")
                 self.assertEqual(cursor.fetchone()[0], 0)
             conn.close()
 

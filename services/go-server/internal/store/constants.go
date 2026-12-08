@@ -6,7 +6,7 @@ const (
 	TableSubscriptions            = "subscriptions"
 	TableAlertHistory             = "alert_history"
 	TableHotsetVerdictHistoryV2   = "hotset_verdict_history_v2"
-	TableFloodVerdictHistory      = "flood_verdict_history"
+	TableFloodVerdictHistoryV2    = "flood_verdict_history_v2"
 	TableFloodSubscriptionsLegacy = "flood_subscriptions_legacy_0010"
 	TableSchemaMigrate            = "schema_migrations"
 )

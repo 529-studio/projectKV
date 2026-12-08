@@ -177,8 +177,24 @@ var CriticalTables = []TableSchemaSpec{
 		Columns:   []string{"precipitation_mm", "weather_code", "temperature_c", "humidity_pct", "radar_active", "radar_frame_age_s", "source", "observed_at", "recorded_at"},
 	},
 	{
+		TableName: "flood_verdict_history_v2",
+		Columns:   []string{"camera_id", "flood_severity", "source", "confidence", "observed_at"},
+	},
+}
+
+// RetiredSchemas lists the tables dropped by migration 0017 and the columns
+// that identify their retired, pre-#608-P2 shape. The guard fails only when one
+// of those old columns reappears, so a future table that reuses a retired name
+// with an honest schema does not trip it. An old table recreation (for example
+// by tools/eval/ingest_proof_archive.py) does.
+var RetiredSchemas = []TableSchemaSpec{
+	{
+		TableName: "hotset_verdict_history",
+		Columns:   []string{"pcu_total", "saturation_index", "direction", "region_id"},
+	},
+	{
 		TableName: "flood_verdict_history",
-		Columns:   []string{"camera_id", "flood_severity", "observed_at"},
+		Columns:   []string{"flood_hazard_level", "flood_depth_confidence", "flood_calibration_ref"},
 	},
 }
 
@@ -223,5 +239,47 @@ func AssertSchemaReady(db *sql.DB) error {
 		}
 	}
 
+	if err := AssertRetiredSchemasAbsent(db); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// AssertRetiredSchemasAbsent fails when a table retired by migration 0017 is
+// present again with any of its old columns. The column check is deliberate:
+// a name alone is not proof of the old shape.
+func AssertRetiredSchemasAbsent(db *sql.DB) error {
+	for _, spec := range RetiredSchemas {
+		var exists int
+		if err := db.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?", spec.TableName).Scan(&exists); err != nil {
+			return fmt.Errorf("retired schema check failed for table %s: %w", spec.TableName, err)
+		}
+		if exists == 0 {
+			continue
+		}
+
+		rows, err := db.Query(fmt.Sprintf("PRAGMA table_info(%s)", spec.TableName))
+		if err != nil {
+			return fmt.Errorf("retired schema check failed querying columns for table %s: %w", spec.TableName, err)
+		}
+		existingCols := make(map[string]bool)
+		for rows.Next() {
+			var cid int
+			var name, colType string
+			var notNull, pk int
+			var dflt sql.NullString
+			if err := rows.Scan(&cid, &name, &colType, &notNull, &dflt, &pk); err == nil {
+				existingCols[name] = true
+			}
+		}
+		rows.Close() //nolint:errcheck
+
+		for _, col := range spec.Columns {
+			if existingCols[col] {
+				return fmt.Errorf("schema assertion failed: retired table %q reappeared with old column %q", spec.TableName, col)
+			}
+		}
+	}
 	return nil
 }

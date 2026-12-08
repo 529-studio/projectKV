@@ -215,7 +215,8 @@ writing into a file you are about to swap.
      sqlite3 /app/data/camera-view.db.restored \
        "PRAGMA integrity_check; PRAGMA quick_check; PRAGMA foreign_key_check;
         SELECT COUNT(*) FROM camera_verdicts;
-        SELECT MAX(observed_at) FROM hotset_verdict_history;"
+        SELECT MAX(observed_at) FROM hotset_verdict_history_v2;
+        SELECT MAX(observed_at) FROM flood_verdict_history_v2;"
    '
    ```
    `integrity_check` must print `ok`, and the newest `observed_at` must sit

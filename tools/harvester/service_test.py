@@ -337,7 +337,7 @@ class TestVerdictWritingAndSnapshotArchiving(unittest.TestCase):
         self.assertEqual(saved_path, saved_path2)
 
     def test_run_cycle_persists_verdicts_to_sqlite(self) -> None:
-        """Verify run_cycle persists verdicts into hotset_verdict_history."""
+        """Verify run_cycle persists verdicts into hotset_verdict_history_v2."""
         conn = sqlite3.connect(str(self.db_path))
         ingest_mod.ensure_history_schema(conn)
 
@@ -371,7 +371,7 @@ class TestVerdictWritingAndSnapshotArchiving(unittest.TestCase):
         self.assertEqual(summary["records_inserted"], 1)
 
         cursor = conn.cursor()
-        cursor.execute("SELECT camera_id, severity, source FROM hotset_verdict_history WHERE camera_id='cam_cycle_01'")
+        cursor.execute("SELECT camera_id, severity, source FROM hotset_verdict_history_v2 WHERE camera_id='cam_cycle_01'")
         row = cursor.fetchone()
         self.assertIsNotNone(row)
         self.assertEqual(row[0], "cam_cycle_01")

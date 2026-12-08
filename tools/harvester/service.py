@@ -7,7 +7,8 @@ Sprint 11 / Issue #396 (S11-T2):
   * Fetches snapshots from the upstream portal or the local go-server proxy cache.
   * Runs CV-engine vehicle analysis when available and falls back to the
     deterministic image-content analysis shared with the proof archive ingester.
-  * Persists frame-wide and directional verdicts to ``hotset_verdict_history``.
+  * Persists the honest severity observation to ``hotset_verdict_history_v2``;
+    PCU and directional values remain in telemetry, not in the live table.
   * Archives snapshots under ``services/go-server/data/proofs/YYYY-MM-DD``.
   * Emits soak telemetry with contiguous runtime, cycle counts, harvested frames,
     success streak, and 72-hour / 14-day bin coverage.
@@ -737,9 +738,8 @@ def compute_coverage(
     rows = connection.execute(
         """
         SELECT camera_id, observed_at
-        FROM hotset_verdict_history
-        WHERE direction = '' AND observed_at >= ? AND observed_at <= ?
-          AND saturation_index IS NOT NULL
+        FROM hotset_verdict_history_v2
+        WHERE observed_at >= ? AND observed_at <= ?
         """,
         (since_text, now_text),
     ).fetchall()
@@ -801,7 +801,7 @@ def compute_coverage(
         }
 
     try:
-        db_records_total = int(connection.execute("SELECT COUNT(*) FROM hotset_verdict_history").fetchone()[0])
+        db_records_total = int(connection.execute("SELECT COUNT(*) FROM hotset_verdict_history_v2").fetchone()[0])
     except (sqlite3.Error, TypeError, IndexError):
         db_records_total = 0
 
@@ -1097,15 +1097,11 @@ def _read_coverage_for_state(
 
 
 def check_database_health(path: Path) -> Tuple[bool, str]:
-    """Verify the SQLite file exists and carries the migration-0008 columns."""
+    """Verify the SQLite file exists and carries the honest v2 history columns."""
     if not path.is_file():
         return False, "database file does not exist"
     required = {
         "camera_id",
-        "direction",
-        "region_id",
-        "pcu_total",
-        "saturation_index",
         "severity",
         "confidence",
         "source",
@@ -1117,13 +1113,13 @@ def check_database_health(path: Path) -> Tuple[bool, str]:
     except (sqlite3.Error, OSError) as exc:
         return False, f"database cannot be opened read-only: {exc}"
     try:
-        rows = connection.execute("PRAGMA table_info(hotset_verdict_history)").fetchall()
+        rows = connection.execute("PRAGMA table_info(hotset_verdict_history_v2)").fetchall()
         columns = {str(row[1]) for row in rows}
         if not columns:
-            return False, "hotset_verdict_history table is missing"
+            return False, "hotset_verdict_history_v2 table is missing"
         missing = required.difference(columns)
         if missing:
-            return False, f"hotset_verdict_history is missing columns: {sorted(missing)}"
+            return False, f"hotset_verdict_history_v2 is missing columns: {sorted(missing)}"
         return True, ""
     except sqlite3.Error as exc:
         return False, f"database schema check failed: {exc}"
