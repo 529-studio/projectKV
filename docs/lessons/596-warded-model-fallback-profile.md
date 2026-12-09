@@ -47,11 +47,29 @@ A manual `docker stop` does not survive a stack update. Only a profile does.
 
 ## 4. Guardrails
 
-- Emergency failover is explicit: `docker compose -f docker-compose.stg.yml --profile fallback up -d warded-model`.
-  It is an operator action, never a CI action.
+- Emergency failover no longer exists (removed 2026-12-09, see below). There is no
+  operator command that starts a local engine; the only engine is on `desk-srv-04`.
 - When a service moves off a host, remove it from that host's default compose set and
   from the host's health contract in the same change. A stopped container is not a
   deployment boundary.
 - Any future CI step that intentionally starts the fallback profile must update this
   lesson and the manifest validator together, with an operational reason recorded in the
   pull request.
+
+## 5. Superseded (2026-12-09)
+
+The owner removed the fallback entirely. Rationale: on 2026-12-09 the `khaizr0`
+host behind `desk-srv-04` lost mains power, `scheduler` paged once, and Warded
+degraded every camera to `unknown` for ~31 minutes. That outcome was judged an
+acceptable trade-off, and the local engine was deleted rather than kept gated:
+
+- `warded-model` is gone from `docker-compose.stg.yml`; no `MODEL_*` variable
+  remains in `.env.stg.example` or in the stack environment.
+- `tools/ci/check_deploy_manifests.py` now enforces **absence**
+  (`check_no_local_model`): the service, its variables, and any
+  `--profile fallback` in CI fail the lint.
+- The deploy workflow no longer writes `MODEL_IMAGE_TAG`; the model image is
+  still built and published for `desk-srv-04`, which pulls its own tag.
+
+Consequence, by decision: a power loss or tailnet failure on `desk-srv-04` is a
+full CV outage. Recovery is "wait for the host", not "start a local engine".

@@ -3,15 +3,14 @@
 
 Enforces structural and security invariants across compose manifests:
 - docker-compose.stg.yml: the volume-ownership init container and its dependents,
-  the daily SQLite backup sidecar, and the fallback-gated model service. The
+  the daily SQLite backup sidecar, and the absence of a local model service. The
   removed streaming-replication sidecar must not come back.
 - docker-compose.cv.yml: the CV engine joins core-network and binds port 8000
   strictly via parameterized ${CV_BIND_ADDR:-127.0.0.1}:8000:8000 (no wildcard
   0.0.0.0 or bare 8000:8000 host bindings).
-- docker-compose.stg.yml warded-model: profile-gated behind "fallback" so a
-  staging deploy can never start a local inference container on desk-srv-01;
-  warded-backend must not depend on it, and the deploy workflow must never
-  enable the profile.
+- docker-compose.stg.yml must not define `warded-model`, carry MODEL_* variables,
+  or see the deploy workflow pass `--profile fallback`: CV inference runs on
+  desk-srv-04 only, and the local fallback was removed on 2026-12-09.
 
 Exit code 0 on pass, 1 on violations.
 """
@@ -122,17 +121,17 @@ def check_compose_ha_stack(compose_path: Path) -> list[Violation]:
     return violations
 
 
-def check_model_fallback_profile(
+def check_no_local_model(
     compose_path: Path, workflow_path: Path | None = None
 ) -> list[Violation]:
-    """Keep the staging stack from starting a local CV container on desk-srv-01.
+    """Keep a local CV container out of the staging stack.
 
-    Inference runs on desk-srv-04. The staging copy exists only for an emergency
-    tailnet outage, so it must require an explicit `--profile fallback`. A
-    staging redeploy applies the file without a profile selection; if the
-    service were unconditional, every deploy would restart it on a host whose
-    HDD cannot sustain the thermal load (Issue #596). The backend must not
-    depend on it either, or Compose would start it implicitly.
+    Inference runs on desk-srv-04 only. On 2026-12-09 the owner deleted the
+    `warded-model` fallback from this stack: a power cut on that host is an
+    accepted trade-off, and the fanless Celeron host must not serve inference
+    again (Issue #596 recorded the original thermal reason). This check fails
+    the lint if anyone re-adds the service, its MODEL_* variables, or a
+    `--profile fallback` invocation in CI.
     """
     violations: list[Violation] = []
     if not compose_path.exists():
@@ -140,17 +139,21 @@ def check_model_fallback_profile(
 
     text = compose_path.read_text(encoding="utf-8")
 
-    model = _service_block(text, "warded-model")
-    if model is None:
-        violations.append(
-            Violation(compose_path, "service", "Service 'warded-model' not defined in compose")
-        )
-    elif not re.search(r'profiles:\s*\[\s*"fallback"\s*\]', model):
+    if _service_block(text, "warded-model") is not None:
         violations.append(
             Violation(
                 compose_path,
-                "model_profiles",
-                'Expected warded-model profiles: ["fallback"] so a staging deploy cannot start it',
+                "model_absent",
+                "Service 'warded-model' must not exist in this stack: CV inference runs on desk-srv-04 only",
+            )
+        )
+
+    if re.search(r"\$\{MODEL_[A-Z0-9_]+", text):
+        violations.append(
+            Violation(
+                compose_path,
+                "model_env_absent",
+                "MODEL_* variables belong to the removed local engine and must not appear in this stack",
             )
         )
 
@@ -166,7 +169,7 @@ def check_model_fallback_profile(
                 Violation(
                     compose_path,
                     "model_dependency",
-                    "warded-backend must not depend on warded-model: it would start the fallback profile implicitly",
+                    "warded-backend must not depend on warded-model: the service no longer exists",
                 )
             )
 
@@ -177,7 +180,7 @@ def check_model_fallback_profile(
                 Violation(
                     workflow_path,
                     "model_profile_ci",
-                    "The deploy workflow must never pass --profile fallback",
+                    "The deploy workflow must never pass --profile fallback: the fallback was removed",
                 )
             )
 
@@ -414,7 +417,7 @@ def check_all(repo_root: Path = REPO_ROOT) -> list[Violation]:
     deploy_workflow_path = repo_root / ".github" / "workflows" / "docker-publish.yml"
 
     violations.extend(check_compose_ha_stack(compose_path))
-    violations.extend(check_model_fallback_profile(compose_path, deploy_workflow_path))
+    violations.extend(check_no_local_model(compose_path, deploy_workflow_path))
     violations.extend(check_backup_sidecar(compose_path))
     violations.extend(check_cv_compose(cv_compose_path))
     return violations
