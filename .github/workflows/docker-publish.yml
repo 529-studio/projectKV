@@ -335,7 +335,7 @@ jobs:
                 elif .name == "FE_IMAGE_TAG" then (if $fe then {"name":"FE_IMAGE_TAG","value":$t} else . end)
                 else . end)
               + (if $be and ((map(select(.name == "BE_IMAGE_TAG")) | length) == 0) then [{"name":"BE_IMAGE_TAG","value":$t}] else [] end)
-              + (if $fe and ((map(select(.name == "FE_IMAGE_TAG")) | length) == 0) then [{"name":"FE_IMAGE_TAG","value":$t}] else [] end))
+              + (if $fe and ((map(select(.name == "FE_IMAGE_TAG")) | length) == 0) then [{"name":"FE_IMAGE_TAG","value":$t}] else [] end)')
 
             # MODEL_* rows still in the live stack environment predate the
             # 2026-12-09 removal. Drop them so assert_stack_env does not report
