@@ -115,49 +115,11 @@ services:
           cpus: "${FE_CPU_LIMIT:-0.25}"
           memory: "${FE_MEMORY_LIMIT:-64M}"
 
-  # CV inference runs on the dedicated inference host (desk-srv-04). This
-  # container survives only as an emergency fallback for a tailnet outage; the
-  # `fallback` profile keeps every ordinary stack update (including CI/CD, which
-  # never passes --profile) from starting it on desk-srv-01, whose HDD cannot
-  # sustain the thermal load (Issue #596).
-  warded-model:
-    profiles: ["fallback"]
-    image: ${MODEL_IMAGE_NAME:-ghcr.io/529-studio/projectkv-model}:${MODEL_IMAGE_TAG:-${IMAGE_TAG:-stg-latest}}
-    container_name: ${MODEL_CONTAINER_NAME:-warded-model}
-    restart: unless-stopped
-    pull_policy: ${PULL_POLICY:-missing}
-    networks:
-      - core-network
-    environment:
-      - PORT=${MODEL_PORT:-8000}
-      - MODEL_DIR=${MODEL_DIR:-/app/models}
-      - CV_ONNX_MODEL=${CV_ONNX_MODEL:-/app/models/yolov8n.onnx}
-      - CV_INPUT_RESOLUTION=${CV_INPUT_RESOLUTION:-416}
-      # ORT intra-op threads pinned to the 1.00 vCPU quota (Issue #591): the default
-      # nproc=4 threads x 4 inference slots spawned up to 16 runnable threads that
-      # thrashed CFS quota.
-      - ORT_NUM_THREADS=${ORT_NUM_THREADS:-1}
-      - CV_INFERENCE_CONCURRENCY=${CV_INFERENCE_CONCURRENCY:-1}
-      # Empty here on purpose: it disables the arterial-priority bypass in
-      # is_corridor_request(). A deliberate fallback run must set the real
-      # 4-corridor camera IDs (Issue #591 acceptance criterion 4).
-      - CV_CORRIDOR_CAMERAS=${CV_CORRIDOR_CAMERAS:-}
-      - FRAME_DIFF_LUMA_THRESHOLD=${FRAME_DIFF_LUMA_THRESHOLD:-10}
-      - FRAME_DIFF_CONTRAST_THRESHOLD=${FRAME_DIFF_CONTRAST_THRESHOLD:-5}
-      - FRAME_DIFF_MAE_THRESHOLD_PCT=${FRAME_DIFF_MAE_THRESHOLD_PCT:-2.0}
-      - FRAME_DIFF_OSD_CROP_RATIO=${FRAME_DIFF_OSD_CROP_RATIO:-0.15}
-      - FRAME_DIFF_HEARTBEAT=${FRAME_DIFF_HEARTBEAT:-10}
-      - PYTHONUNBUFFERED=1
-    deploy:
-      resources:
-        limits:
-          cpus: "${MODEL_CPU_LIMIT:-1.00}"
-          memory: "${MODEL_MEMORY_LIMIT:-512M}"
-    security_opt:
-      - no-new-privileges:true
-    volumes:
-      - ${MODEL_HOST_DIR:-/home/dqgiang/docker/warded-cv/models}:/app/models:ro
-
+  # There is no local CV engine in this stack. Inference runs only on
+  # desk-srv-04 (a guest on the third-party host khaizr0); the owner removed
+  # the `warded-model` fallback on 2026-12-09 (see docs/lessons/
+  # 596-warded-model-fallback-profile.md). Losing that host means CV is down
+  # until it returns; warded-backend degrades every camera to `unknown`.
   warded-harvester:
     profiles: ["harvester"]
     image: python:3.11-slim

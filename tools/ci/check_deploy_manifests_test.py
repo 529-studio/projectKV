@@ -58,13 +58,6 @@ VALID_BACKUP_SERVICE = """
           memory: 128M
 """
 
-VALID_MODEL_SERVICE = """
-  warded-model:
-    profiles: ["fallback"]
-    image: ghcr.io/529-studio/projectkv-model:stg-latest
-    container_name: warded-model
-"""
-
 VALID_CV_COMPOSE = """# CV engine on core-network with parameterized Tailscale/loopback bind.
 services:
   warded-cv-engine:
@@ -106,7 +99,6 @@ class TestCheckDeployManifests(unittest.TestCase):
         condition: service_completed_successfully
 """
             + VALID_BACKUP_SERVICE
-            + VALID_MODEL_SERVICE
         )
         self.cv_compose_path.write_text(VALID_CV_COMPOSE)
 
@@ -331,21 +323,37 @@ class TestCheckDeployManifests(unittest.TestCase):
         violations = cdm.check_compose_ha_stack(self.compose_path)
         self.assertTrue(any(v.rule == "init_vol_command" for v in violations))
 
-    # --- Model fallback profile invariants --------------------------------
+    # --- No-local-model invariants ----------------------------------------
 
-    def test_real_model_service_requires_fallback_profile(self) -> None:
-        violations = cdm.check_model_fallback_profile(
+    def test_real_compose_has_no_local_model(self) -> None:
+        violations = cdm.check_no_local_model(
             cdm.REPO_ROOT / "docker-compose.stg.yml",
             cdm.REPO_ROOT / ".github" / "workflows" / "docker-publish.yml",
         )
         self.assertEqual(violations, [])
 
-    def test_model_without_fallback_profile_flagged(self) -> None:
+    def test_reintroduced_model_service_flagged(self) -> None:
         self.compose_path.write_text(
-            self.compose_path.read_text().replace('profiles: ["fallback"]', 'profiles: ["unrelated"]')
+            self.compose_path.read_text()
+            + """
+  warded-model:
+    image: ghcr.io/529-studio/projectkv-model:stg-latest
+    container_name: warded-model
+"""
         )
-        violations = cdm.check_model_fallback_profile(self.compose_path)
-        self.assertTrue(any(v.rule == "model_profiles" for v in violations))
+        violations = cdm.check_no_local_model(self.compose_path)
+        self.assertTrue(any(v.rule == "model_absent" for v in violations))
+
+    def test_model_env_variable_flagged(self) -> None:
+        self.compose_path.write_text(
+            self.compose_path.read_text().replace(
+                "    image: ghcr.io/529-studio/projectkv-backend:stg-latest",
+                "    image: ghcr.io/529-studio/projectkv-backend:stg-latest\n"
+                "    cpus: ${MODEL_CPU_LIMIT:-1.00}",
+            )
+        )
+        violations = cdm.check_no_local_model(self.compose_path)
+        self.assertTrue(any(v.rule == "model_env_absent" for v in violations))
 
     def test_backend_depending_on_model_flagged(self) -> None:
         self.compose_path.write_text(
@@ -361,14 +369,14 @@ class TestCheckDeployManifests(unittest.TestCase):
 """,
             )
         )
-        violations = cdm.check_model_fallback_profile(self.compose_path)
+        violations = cdm.check_no_local_model(self.compose_path)
         self.assertTrue(any(v.rule == "model_dependency" for v in violations))
 
     def test_deploy_workflow_enabling_fallback_profile_flagged(self) -> None:
         workflow_path = self.root / ".github" / "workflows" / "docker-publish.yml"
         workflow_path.parent.mkdir(parents=True)
         workflow_path.write_text("run: docker compose --profile fallback up -d\n")
-        violations = cdm.check_model_fallback_profile(self.compose_path, workflow_path)
+        violations = cdm.check_no_local_model(self.compose_path, workflow_path)
         self.assertTrue(any(v.rule == "model_profile_ci" for v in violations))
 
     def test_init_volume_must_run_once_as_root(self) -> None:
