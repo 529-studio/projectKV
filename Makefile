@@ -199,6 +199,85 @@ prelabel-sam:
 test-train:
 	python3 -m unittest discover -s tools/train -p "*_test.py"
 
+# ---------------------------------------------------------------------------
+# #608 P4 Vietnamese detector (real traffic-camera frames -> four-class YOLOv8n)
+#
+#   make collect-detect-frames            real frames from the R2 proof archive
+#   make build-detect-dataset             grouped (camera, local date) splits
+#   make prelabel-detect                  COCO-640 teacher boxes, provenance kept
+#   make import-detect-labels DETECT_REVIEW_DIR=... DETECT_REVIEWER=...
+#   make train-detect                     fine-tune on the four classes
+#   make export-detect                    static 640 ONNX + verification
+#   make eval-detect                      gate report against the held-out split
+#   make calibrate-detect-thresholds      per-camera severity thresholds
+# ---------------------------------------------------------------------------
+DETECT_SOURCE ?= r2-archive
+DETECT_PER_CAMERA ?= 120
+DETECT_CAMERAS ?= 14
+DETECT_DATA_DIR ?= data/detection_frames
+DETECT_DATASET ?= data/cv_detect_v1
+DETECT_TEACHER ?= yolov8n.pt
+DETECT_WEIGHTS ?= models/cv_detect_vn_640.pt
+DETECT_ONNX ?= models/cv_detect_vn_640.onnx
+DETECT_DEVICE ?= mps
+DETECT_EPOCHS ?= 60
+DETECT_SPLIT ?= val
+# The serving policy in configs/ stays empty until the gate passes, so calibration
+# writes next to the dataset it was measured on and evaluation reads that file. Point
+# DETECT_POLICY at configs/cv_camera_policy.yaml only once you intend to serve it.
+DETECT_CANDIDATE_POLICY ?= $(DETECT_DATASET)/candidate_policy.yaml
+DETECT_POLICY ?= $(DETECT_CANDIDATE_POLICY)
+DETECT_POLICY_VERSION ?= cv_vn_640_candidate_1
+DETECT_PREDICTIONS ?= docs/reports/cv_p4_train.json
+DETECT_REVIEW_DIR ?=
+DETECT_REVIEWER ?=
+
+collect-detect-frames:
+	$(SEG_PYTHON) tools/eval/collect_detection_frames.py --source $(DETECT_SOURCE) \
+		--out $(DETECT_DATA_DIR) --auto-select $(DETECT_CAMERAS) \
+		--per-camera $(DETECT_PER_CAMERA)
+
+build-detect-dataset:
+	$(SEG_PYTHON) tools/eval/build_detection_dataset.py --frames $(DETECT_DATA_DIR) \
+		--out $(DETECT_DATASET) --val-ratio 0.2 --test-ratio 0.2 --seed 608
+
+prelabel-detect:
+	$(SEG_PYTHON) tools/eval/prelabel_detection.py --dataset $(DETECT_DATASET) \
+		--weights $(DETECT_TEACHER) --imgsz 640 --device $(DETECT_DEVICE) \
+		--summary-out docs/reports/cv_p4_prelabel_summary.json
+
+# Importing reviewed boxes is a human action: it requires the review directory
+# and the reviewer name, and the tool refuses to run without --confirm-reviewed.
+import-detect-labels:
+	@test -n "$(DETECT_REVIEW_DIR)" || { echo "DETECT_REVIEW_DIR is required"; exit 1; }
+	@test -n "$(DETECT_REVIEWER)" || { echo "DETECT_REVIEWER is required"; exit 1; }
+	$(SEG_PYTHON) tools/eval/import_detection_labels.py --dataset $(DETECT_DATASET) \
+		--labels-dir $(DETECT_REVIEW_DIR) --reviewed-by "$(DETECT_REVIEWER)" \
+		--confirm-reviewed
+
+train-detect:
+	$(SEG_PYTHON) tools/train/train_yolov8_detect.py --data $(DETECT_DATASET)/dataset.yaml \
+		--epochs $(DETECT_EPOCHS) --imgsz 640 --device $(DETECT_DEVICE) \
+		--output-model $(DETECT_WEIGHTS)
+
+export-detect:
+	$(SEG_PYTHON) tools/eval/export_yolo_detect.py --weights $(DETECT_WEIGHTS) \
+		--out $(DETECT_ONNX) --imgsz 640 --verify \
+		--manifest-out $(DETECT_DATASET)/onnx_manifest.json
+
+eval-detect:
+	$(SEG_PYTHON) tools/eval/eval_detection.py --dataset $(DETECT_DATASET) \
+		--weights $(DETECT_WEIGHTS) --split $(DETECT_SPLIT) --device $(DETECT_DEVICE) \
+		--policy $(DETECT_POLICY) --report-out docs/reports/cv_p4_gate.md \
+		--json-out docs/reports/cv_p4_gate.json
+
+calibrate-detect-thresholds:
+	@echo "calibrating into $(DETECT_CANDIDATE_POLICY): evidence only, not a serving policy"
+	$(SEG_PYTHON) tools/eval/calibrate_camera_thresholds.py \
+		--predictions $(DETECT_PREDICTIONS) --policy-out $(DETECT_CANDIDATE_POLICY) \
+		--summary-out docs/reports/cv_p4_threshold_calibration.json \
+		--policy-version $(DETECT_POLICY_VERSION)
+
 lint-deploy:
 	python3 tools/ci/check_deploy_manifests.py
 

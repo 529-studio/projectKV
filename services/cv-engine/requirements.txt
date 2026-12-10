@@ -5,3 +5,8 @@
 onnxruntime==1.19.2
 numpy>=1.24.0
 pillow>=10.3.0
+
+# The per-camera serving policy (#608 P4) is a reviewed YAML document. Loading it
+# without PyYAML is a fail-closed error, so the parsed contract ships with the image
+# instead of relying on a JSON copy on the host.
+pyyaml>=6.0.1

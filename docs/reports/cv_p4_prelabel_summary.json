@@ -1,0 +1,43 @@
+{
+  "generated_at": "2026-12-09T07:30:03.856033+00:00",
+  "model": "yolov8n.pt",
+  "model_sha256": "f59b3d833e2ff32e194b5bb8e08d211dc7c5bdf144b90d2c8412c47ccfc83b36",
+  "imgsz": 640,
+  "conf": 0.25,
+  "iou": 0.45,
+  "label_source": "teacher:coco_yolov8n_640",
+  "splits": {
+    "train": {
+      "frames": 1005,
+      "empty_frames": 37,
+      "boxes_per_class": {
+        "motorcycle": 2323,
+        "car": 5636,
+        "bus": 510,
+        "truck": 624
+      }
+    },
+    "val": {
+      "frames": 323,
+      "empty_frames": 24,
+      "boxes_per_class": {
+        "motorcycle": 566,
+        "car": 1707,
+        "bus": 131,
+        "truck": 144
+      }
+    },
+    "test": {
+      "frames": 352,
+      "empty_frames": 20,
+      "boxes_per_class": {
+        "motorcycle": 680,
+        "car": 1806,
+        "bus": 137,
+        "truck": 172
+      }
+    }
+  },
+  "skipped_human": 0,
+  "label_errors": {}
+}

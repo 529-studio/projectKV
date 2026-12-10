@@ -1,0 +1,449 @@
+{
+  "generated_at": "2026-12-10T09:37:26.929955+00:00",
+  "severity_confidence_calibration_points": 5,
+  "confidence_samples": 616,
+  "policy_version": "cv_vn_640_candidate_1",
+  "default_thresholds": {
+    "clear_max": 8,
+    "moderate_max": 20,
+    "heavy_max": 35
+  },
+  "cameras_evaluated": 14,
+  "cameras_allowlisted": 5,
+  "cameras_unlisted": 9,
+  "report": {
+    "56de42f611f398ec0c48127d": {
+      "frames": 24,
+      "support": {
+        "CLEAR": 23,
+        "MODERATE": 1,
+        "HEAVY": 0,
+        "CONGESTED": 0
+      },
+      "representable_classes": [
+        "CLEAR"
+      ],
+      "baseline": {
+        "thresholds": {
+          "clear_max": 8,
+          "moderate_max": 20,
+          "heavy_max": 35
+        },
+        "macro_f1": 0.8106060606060606,
+        "congested_recall": null
+      },
+      "calibrated": null,
+      "status": "insufficient_support"
+    },
+    "56de42f611f398ec0c481298": {
+      "frames": 35,
+      "support": {
+        "CLEAR": 19,
+        "MODERATE": 14,
+        "HEAVY": 2,
+        "CONGESTED": 0
+      },
+      "representable_classes": [
+        "CLEAR",
+        "MODERATE"
+      ],
+      "baseline": {
+        "thresholds": {
+          "clear_max": 8,
+          "moderate_max": 20,
+          "heavy_max": 35
+        },
+        "macro_f1": 0.7955645161290322,
+        "congested_recall": null
+      },
+      "calibrated": {
+        "thresholds": {
+          "clear_max": 9,
+          "moderate_max": 20,
+          "heavy_max": 33
+        },
+        "macro_f1": 0.7959595959595959,
+        "congested_recall": null,
+        "gain_over_default": 0.00039507983056363827
+      },
+      "status": "gain_below_threshold"
+    },
+    "56de42f611f398ec0c481299": {
+      "frames": 56,
+      "support": {
+        "CLEAR": 35,
+        "MODERATE": 18,
+        "HEAVY": 3,
+        "CONGESTED": 0
+      },
+      "representable_classes": [
+        "CLEAR",
+        "MODERATE"
+      ],
+      "baseline": {
+        "thresholds": {
+          "clear_max": 8,
+          "moderate_max": 20,
+          "heavy_max": 35
+        },
+        "macro_f1": 0.6026654504915374,
+        "congested_recall": null
+      },
+      "calibrated": {
+        "thresholds": {
+          "clear_max": 11,
+          "moderate_max": 23,
+          "heavy_max": 28
+        },
+        "macro_f1": 0.7346994535519125,
+        "congested_recall": null,
+        "gain_over_default": 0.13203400306037505
+      },
+      "status": "improved"
+    },
+    "5822b5ededeb6c0012a2d66a": {
+      "frames": 37,
+      "support": {
+        "CLEAR": 30,
+        "MODERATE": 5,
+        "HEAVY": 2,
+        "CONGESTED": 0
+      },
+      "representable_classes": [
+        "CLEAR",
+        "MODERATE"
+      ],
+      "baseline": {
+        "thresholds": {
+          "clear_max": 8,
+          "moderate_max": 20,
+          "heavy_max": 35
+        },
+        "macro_f1": 0.6919191919191919,
+        "congested_recall": null
+      },
+      "calibrated": {
+        "thresholds": {
+          "clear_max": 8,
+          "moderate_max": 21,
+          "heavy_max": 28
+        },
+        "macro_f1": 0.6601731601731601,
+        "congested_recall": null,
+        "gain_over_default": -0.031746031746031855
+      },
+      "status": "no_improvement"
+    },
+    "586e1d4ef9fab7001111b0a2": {
+      "frames": 43,
+      "support": {
+        "CLEAR": 30,
+        "MODERATE": 12,
+        "HEAVY": 1,
+        "CONGESTED": 0
+      },
+      "representable_classes": [
+        "CLEAR",
+        "MODERATE"
+      ],
+      "baseline": {
+        "thresholds": {
+          "clear_max": 8,
+          "moderate_max": 20,
+          "heavy_max": 35
+        },
+        "macro_f1": 0.6631986127784447,
+        "congested_recall": null
+      },
+      "calibrated": {
+        "thresholds": {
+          "clear_max": 14,
+          "moderate_max": 18,
+          "heavy_max": 23
+        },
+        "macro_f1": 0.6238095238095238,
+        "congested_recall": null,
+        "gain_over_default": -0.039389088968920904
+      },
+      "status": "no_improvement"
+    },
+    "5874769eb807da0011e33cec": {
+      "frames": 49,
+      "support": {
+        "CLEAR": 39,
+        "MODERATE": 10,
+        "HEAVY": 0,
+        "CONGESTED": 0
+      },
+      "representable_classes": [
+        "CLEAR",
+        "MODERATE"
+      ],
+      "baseline": {
+        "thresholds": {
+          "clear_max": 8,
+          "moderate_max": 20,
+          "heavy_max": 35
+        },
+        "macro_f1": 0.36052631578947364,
+        "congested_recall": null
+      },
+      "calibrated": {
+        "thresholds": {
+          "clear_max": 8,
+          "moderate_max": 11,
+          "heavy_max": 22
+        },
+        "macro_f1": 0.4327485380116958,
+        "congested_recall": null,
+        "gain_over_default": 0.07222222222222219
+      },
+      "status": "improved"
+    },
+    "58af8b69bd82540010390c28": {
+      "frames": 33,
+      "support": {
+        "CLEAR": 32,
+        "MODERATE": 1,
+        "HEAVY": 0,
+        "CONGESTED": 0
+      },
+      "representable_classes": [
+        "CLEAR"
+      ],
+      "baseline": {
+        "thresholds": {
+          "clear_max": 8,
+          "moderate_max": 20,
+          "heavy_max": 35
+        },
+        "macro_f1": 0.5431818181818182,
+        "congested_recall": null
+      },
+      "calibrated": null,
+      "status": "insufficient_support"
+    },
+    "58af8d68bd82540010390c2e": {
+      "frames": 39,
+      "support": {
+        "CLEAR": 26,
+        "MODERATE": 12,
+        "HEAVY": 1,
+        "CONGESTED": 0
+      },
+      "representable_classes": [
+        "CLEAR",
+        "MODERATE"
+      ],
+      "baseline": {
+        "thresholds": {
+          "clear_max": 8,
+          "moderate_max": 20,
+          "heavy_max": 35
+        },
+        "macro_f1": 0.394949494949495,
+        "congested_recall": null
+      },
+      "calibrated": {
+        "thresholds": {
+          "clear_max": 12,
+          "moderate_max": 18,
+          "heavy_max": 26
+        },
+        "macro_f1": 0.5763760049474335,
+        "congested_recall": null,
+        "gain_over_default": 0.18142650999793847
+      },
+      "status": "improved"
+    },
+    "58df4e22dc195800111e04bb": {
+      "frames": 61,
+      "support": {
+        "CLEAR": 42,
+        "MODERATE": 19,
+        "HEAVY": 0,
+        "CONGESTED": 0
+      },
+      "representable_classes": [
+        "CLEAR",
+        "MODERATE"
+      ],
+      "baseline": {
+        "thresholds": {
+          "clear_max": 8,
+          "moderate_max": 20,
+          "heavy_max": 35
+        },
+        "macro_f1": 0.793918918918919,
+        "congested_recall": null
+      },
+      "calibrated": {
+        "thresholds": {
+          "clear_max": 11,
+          "moderate_max": 16,
+          "heavy_max": 18
+        },
+        "macro_f1": 0.48315911730545874,
+        "congested_recall": null,
+        "gain_over_default": -0.31075980161346023
+      },
+      "status": "no_improvement"
+    },
+    "595f89323dcfc400106f28ee": {
+      "frames": 62,
+      "support": {
+        "CLEAR": 47,
+        "MODERATE": 14,
+        "HEAVY": 1,
+        "CONGESTED": 0
+      },
+      "representable_classes": [
+        "CLEAR",
+        "MODERATE"
+      ],
+      "baseline": {
+        "thresholds": {
+          "clear_max": 8,
+          "moderate_max": 20,
+          "heavy_max": 35
+        },
+        "macro_f1": 0.45857307249712315,
+        "congested_recall": null
+      },
+      "calibrated": {
+        "thresholds": {
+          "clear_max": 9,
+          "moderate_max": 15,
+          "heavy_max": 18
+        },
+        "macro_f1": 0.5849673202614379,
+        "congested_recall": null,
+        "gain_over_default": 0.1263942477643148
+      },
+      "status": "improved"
+    },
+    "5a606cd08576340017d06628": {
+      "frames": 62,
+      "support": {
+        "CLEAR": 25,
+        "MODERATE": 36,
+        "HEAVY": 1,
+        "CONGESTED": 0
+      },
+      "representable_classes": [
+        "CLEAR",
+        "MODERATE"
+      ],
+      "baseline": {
+        "thresholds": {
+          "clear_max": 8,
+          "moderate_max": 20,
+          "heavy_max": 35
+        },
+        "macro_f1": 0.5707216759848338,
+        "congested_recall": null
+      },
+      "calibrated": {
+        "thresholds": {
+          "clear_max": 6,
+          "moderate_max": 21,
+          "heavy_max": 25
+        },
+        "macro_f1": 0.5698799845141309,
+        "congested_recall": null,
+        "gain_over_default": -0.0008416914707028988
+      },
+      "status": "no_improvement"
+    },
+    "5d8cdbdc766c88001718896a": {
+      "frames": 25,
+      "support": {
+        "CLEAR": 11,
+        "MODERATE": 13,
+        "HEAVY": 1,
+        "CONGESTED": 0
+      },
+      "representable_classes": [
+        "CLEAR",
+        "MODERATE"
+      ],
+      "baseline": {
+        "thresholds": {
+          "clear_max": 8,
+          "moderate_max": 20,
+          "heavy_max": 35
+        },
+        "macro_f1": 0.34265734265734266,
+        "congested_recall": null
+      },
+      "calibrated": null,
+      "status": "insufficient_support"
+    },
+    "5deb576d1dc17d7c5515acf2": {
+      "frames": 49,
+      "support": {
+        "CLEAR": 32,
+        "MODERATE": 16,
+        "HEAVY": 1,
+        "CONGESTED": 0
+      },
+      "representable_classes": [
+        "CLEAR",
+        "MODERATE"
+      ],
+      "baseline": {
+        "thresholds": {
+          "clear_max": 8,
+          "moderate_max": 20,
+          "heavy_max": 35
+        },
+        "macro_f1": 0.7377295995182175,
+        "congested_recall": null
+      },
+      "calibrated": {
+        "thresholds": {
+          "clear_max": 10,
+          "moderate_max": 19,
+          "heavy_max": 25
+        },
+        "macro_f1": 0.6816026552868658,
+        "congested_recall": null,
+        "gain_over_default": -0.05612694423135167
+      },
+      "status": "no_improvement"
+    },
+    "66b1c426779f74001867415e": {
+      "frames": 52,
+      "support": {
+        "CLEAR": 34,
+        "MODERATE": 17,
+        "HEAVY": 1,
+        "CONGESTED": 0
+      },
+      "representable_classes": [
+        "CLEAR",
+        "MODERATE"
+      ],
+      "baseline": {
+        "thresholds": {
+          "clear_max": 8,
+          "moderate_max": 20,
+          "heavy_max": 35
+        },
+        "macro_f1": 0.4151663938897982,
+        "congested_recall": null
+      },
+      "calibrated": {
+        "thresholds": {
+          "clear_max": 10,
+          "moderate_max": 20,
+          "heavy_max": 24
+        },
+        "macro_f1": 0.4662064998561979,
+        "congested_recall": null,
+        "gain_over_default": 0.051040105966399685
+      },
+      "status": "improved"
+    }
+  }
+}

@@ -110,6 +110,17 @@ class FakeModel:
         return FakeInferRequest(self._output)
 
 
+class ExplodingModel:
+    """Model whose inference must never run; used to prove a pre-inference reject."""
+
+    def __init__(self, shape=(1, 3, 640, 640)):
+        self.input_shape = list(shape)
+        self.resolution_mode = "static" if shape[2] > 0 and shape[3] > 0 else "dynamic"
+
+    def create_infer_request(self):
+        raise AssertionError("inference ran for a request that should have been rejected earlier")
+
+
 def detection_output(
     class_counts: dict,
     num_anchors: int = 20,
@@ -258,6 +269,7 @@ class TestServingContract(unittest.TestCase):
             {
                 "schema_version",
                 "status",
+                "policy_version",
                 "model",
                 "input_resolution",
                 "latency_ms",
@@ -591,6 +603,238 @@ class TestFrameDiffGate(unittest.TestCase):
         skip, cached = gate.check("cam", image)
         self.assertTrue(skip)
         self.assertEqual(cached, {"status": "ok"})
+
+
+POLICY_DOCUMENT = {
+    "schema_version": 1,
+    "policy_version": "unit-policy",
+    "default_thresholds": {"clear_max": 8, "moderate_max": 20, "heavy_max": 35},
+    "cameras": [
+        {
+            "camera_id": "cam-listed",
+            "thresholds": {"clear_max": 2, "moderate_max": 4, "heavy_max": 6},
+        }
+    ],
+}
+
+
+class TestCameraPolicyState(unittest.TestCase):
+    def setUp(self):
+        self._saved = (
+            server.camera_policy,
+            server.camera_policy_status,
+            server.camera_policy_path,
+            server.camera_policy_error,
+        )
+        self.addCleanup(self._restore)
+        self._saved_env = os.environ.pop("CV_CAMERA_POLICY", None)
+        self.addCleanup(self._restore_env)
+        server.camera_policy = None
+        server.camera_policy_status = "unconfigured"
+        server.camera_policy_path = ""
+        server.camera_policy_error = ""
+
+    def _restore(self):
+        (
+            server.camera_policy,
+            server.camera_policy_status,
+            server.camera_policy_path,
+            server.camera_policy_error,
+        ) = self._saved
+
+    def _restore_env(self):
+        os.environ.pop("CV_CAMERA_POLICY", None)
+        if self._saved_env is not None:
+            os.environ["CV_CAMERA_POLICY"] = self._saved_env
+
+    def test_unconfigured_policy_keeps_development_serving(self):
+        server.load_camera_policy()
+        allowed, thresholds, reason = server.evaluate_camera_policy("any-camera")
+        self.assertTrue(allowed)
+        self.assertIsNone(thresholds)
+        self.assertEqual(reason, "policy_unconfigured")
+
+    def test_configured_policy_allows_only_listed_cameras(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "policy.json"
+            path.write_text(json.dumps(POLICY_DOCUMENT), encoding="utf-8")
+            os.environ["CV_CAMERA_POLICY"] = str(path)
+            server.load_camera_policy()
+        self.assertEqual(server.camera_policy_status, "loaded")
+        allowed, thresholds, reason = server.evaluate_camera_policy("CAM-LISTED")
+        self.assertTrue(allowed)
+        self.assertEqual(reason, "listed")
+        self.assertEqual(thresholds["clear_max"], 2)
+        allowed, thresholds, reason = server.evaluate_camera_policy("cam-other")
+        self.assertFalse(allowed)
+        self.assertIsNone(thresholds)
+        self.assertEqual(reason, "camera_not_in_allowlist")
+
+    def test_missing_camera_id_is_refused_under_a_policy(self):
+        server.camera_policy = {"policy_version": "p", "cameras": {"cam-listed": {}}}
+        server.camera_policy_status = "loaded"
+        allowed, _thresholds, reason = server.evaluate_camera_policy("")
+        self.assertFalse(allowed)
+        self.assertEqual(reason, "camera_id_required")
+
+    def test_broken_policy_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "policy.json"
+            path.write_text("{not json", encoding="utf-8")
+            os.environ["CV_CAMERA_POLICY"] = str(path)
+            server.load_camera_policy()
+        self.assertEqual(server.camera_policy_status, "error")
+        allowed, _thresholds, reason = server.evaluate_camera_policy("cam-listed")
+        self.assertFalse(allowed)
+        self.assertEqual(reason, "camera_policy_error")
+
+    def test_policy_file_with_wrong_threshold_order_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            document = json.loads(json.dumps(POLICY_DOCUMENT))
+            document["default_thresholds"] = {
+                "clear_max": 30,
+                "moderate_max": 10,
+                "heavy_max": 5,
+            }
+            path = Path(tmp) / "policy.json"
+            path.write_text(json.dumps(document), encoding="utf-8")
+            os.environ["CV_CAMERA_POLICY"] = str(path)
+            server.load_camera_policy()
+        self.assertEqual(server.camera_policy_status, "error")
+
+    def test_per_camera_thresholds_change_severity(self):
+        thresholds = {"clear_max": 2, "moderate_max": 4, "heavy_max": 6}
+        self.assertEqual(server.classify_traffic(3, 0.8, thresholds)[0], "MODERATE")
+        self.assertEqual(server.classify_traffic(8, 0.8, thresholds)[0], "CONGESTED")
+        self.assertEqual(server.classify_traffic(3, 0.8)[0], "CLEAR")
+
+
+class TestCameraPolicyServing(unittest.TestCase):
+    """HTTP-level checks for the allowlist, on a dedicated server instance."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.httpd = CVServer(("127.0.0.1", 0), CVRequestHandler)
+        cls.port = cls.httpd.server_address[1]
+        cls.thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.base_url = f"http://127.0.0.1:{cls.port}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+
+    def setUp(self):
+        self._saved_policy = (
+            server.camera_policy,
+            server.camera_policy_status,
+            server.camera_policy_path,
+            server.camera_policy_error,
+        )
+        self.addCleanup(self._restore_policy)
+        self._saved_model = (
+            server.compiled_model,
+            server.resolution_mode,
+            server.compiled_input_shape,
+            server.loaded_model_file,
+        )
+        self.addCleanup(self._restore_model)
+        server.camera_policy = {
+            "policy_version": "unit-policy",
+            "cameras": {
+                "cam-listed": {
+                    "camera_id": "cam-listed",
+                    "thresholds": {"clear_max": 2, "moderate_max": 4, "heavy_max": 6},
+                }
+            },
+        }
+        server.camera_policy_status = "loaded"
+        server.camera_policy_path = "unit"
+
+    def _restore_policy(self):
+        (
+            server.camera_policy,
+            server.camera_policy_status,
+            server.camera_policy_path,
+            server.camera_policy_error,
+        ) = self._saved_policy
+
+    def _restore_model(self):
+        (
+            server.compiled_model,
+            server.resolution_mode,
+            server.compiled_input_shape,
+            server.loaded_model_file,
+        ) = self._saved_model
+
+    def install_model(self, output, shape=(1, 3, 640, 640)):
+        server.compiled_model = FakeModel(output, shape=shape)
+        server.compiled_input_shape = list(shape)
+        server.resolution_mode = server.compiled_model.resolution_mode
+        server.loaded_model_file = "/app/models/yolov8n_640.onnx"
+
+    def request(self, path, data=None, headers=None, method="GET"):
+        req = urllib.request.Request(
+            f"{self.base_url}{path}", data=data, headers=headers or {}, method=method
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10.0) as resp:
+                return resp.status, dict(resp.headers), json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8")
+            try:
+                payload = json.loads(body)
+            except json.JSONDecodeError:
+                payload = {"raw": body}
+            return exc.code, dict(exc.headers), payload
+
+    def post_predict(self, image, headers=None):
+        return self.request(
+            "/predict",
+            data=jpeg_bytes(image),
+            headers={"Content-Type": "application/octet-stream", **(headers or {})},
+            method="POST",
+        )
+
+    def test_unlisted_camera_returns_unknown_without_running_inference(self):
+        # A policy reject must happen before the graph executes: the model raises
+        # if anyone creates an inference request, so a passing test proves the
+        # engine never reached ONNX Runtime for this frame.
+        self.install_model(ExplodingModel())
+        status, headers, payload = self.post_predict(
+            noise_image(), headers={"X-Camera-ID": "cam-unlisted"}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["traffic_severity"], "UNKNOWN")
+        self.assertEqual(payload["reason"], "camera_not_in_allowlist")
+        self.assertEqual(payload["vehicles_detected"], 0)
+        self.assertEqual(headers.get("X-CV-Reject-Reason"), "camera_not_in_allowlist")
+        for key in FORBIDDEN_V2_KEYS:
+            self.assertNotIn(key, payload)
+
+    def test_listed_camera_uses_its_own_thresholds(self):
+        self.install_model(detection_output({"car": 3}))
+        status, _headers, payload = self.post_predict(
+            noise_image(), headers={"X-Camera-ID": "cam-listed"}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["traffic_severity"], "MODERATE")
+        self.assertEqual(payload["vehicles_detected"], 3)
+
+    def test_missing_camera_id_is_unknown_under_a_policy(self):
+        self.install_model(detection_output({"car": 3}))
+        status, _headers, payload = self.post_predict(noise_image())
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["traffic_severity"], "UNKNOWN")
+        self.assertEqual(payload["reason"], "camera_id_required")
+
+    def test_info_reports_policy_state(self):
+        status, _headers, payload = self.request("/info")
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["camera_policy_status"], "loaded")
+        self.assertEqual(payload["policy_version"], "unit-policy")
+        self.assertEqual(payload["cameras_allowlisted"], 1)
 
 
 if __name__ == "__main__":

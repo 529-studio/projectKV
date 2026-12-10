@@ -239,6 +239,12 @@ tensors (`--allow-untrained-head` stays `UNVERIFIED`). Evidence:
 [`docs/reports/seg_eval_v3.md`](docs/reports/seg_eval_v3.md). Container details:
 [`deploy/benchmark/README.md`](deploy/benchmark/README.md).
 
+#### Step 4: Four-Class Detection Dataset (Issue #608 P4)
+`make collect-detect-frames build-detect-dataset prelabel-detect train-detect export-detect`
+builds the motorcycle/car/bus/truck detector from real R2 frames; `make eval-detect`
+refuses to sign the gate while validation labels are teacher pre-labels. Detail:
+[`docs/cv-detection-dataset-v1.md`](docs/cv-detection-dataset-v1.md).
+
 ### 2.4. Verification & Evidence Integrity Gates
 
 * **Evidence Integrity Gate**: Run `make evidence-lint` (`tools/ci/check_evidence_integrity.py`) and `make test-ci` to enforce anti-spoofing, temporal invariants, and synthetic data prohibition across all release artifacts (ADR-013 D1).

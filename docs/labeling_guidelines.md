@@ -167,3 +167,45 @@ writes standard YOLO segmentation txt files (`roadway` remains class 0) and addi
 generates a `roadway_regions.json` sidecar per split mapping normalized directional
 regions (`direction`, `polygon`, `label_id`) for per-direction congestion and PCU
 aggregation.
+
+---
+
+## Detection Box Annotations (Issue #608 / P4)
+
+The four-class detector is trained on YOLO detection rows, not polygons. The
+taxonomy is fixed and its order is the serving contract shared with the CV engine
+(`services/cv-engine/serving_contract.py`):
+
+| Index | Class | Include | Exclude |
+|---|---|---|---|
+| 0 | `motorcycle` | Two-wheelers, including rider and pillion; a rider is never a separate box | Parked rows deeper than 40 m, bicycles without a rider, boxes under 0.3 % of frame area |
+| 1 | `car` | Sedans, hatchbacks, SUVs, vans, pickups | Anything with a separate cargo body (see `truck`) |
+| 2 | `bus` | City buses, coaches, minibuses with a single continuous cabin | School vans and 16-seat shuttles are `car` unless the body is a bus body |
+| 3 | `truck` | Lorries, container trucks, box trucks, tankers | Pickups, light commercial vans, three-wheeled cargo bikes |
+
+Row format is `class_id cx cy w h`, all coordinates normalized to `[0, 1]` against
+the image's natural size, one row per object, boxes clipped to the frame.
+
+Rules:
+
+- **Occlusion**: label an object when at least 30 % of its body is visible. Fully
+  occluded objects are not labelled, and a partially visible object gets a box
+  around the visible extent, not a guessed full extent.
+- **Truncation**: a vehicle cut by the frame edge gets a clipped box; do not extend
+  it beyond the image.
+- **Crowding**: each motorcycle keeps its own box. Where a dense pack makes
+  individual extents indistinguishable, box the distinguishable units and record
+  the frame in the review notes instead of inventing separations.
+- **Night and glare**: box what is recognizable. If a light flips the frame into an
+  unusable exposure, leave the frame with an empty label file and note it; an empty
+  label is a trained background sample, so it must mean "no vehicle is visible",
+  never "I did not look".
+- **No synthetic boxes**: pre-labels are proposals only. A promoted label file is
+  written through `tools/eval/import_detection_labels.py --confirm-reviewed`, which
+  records `label_source: human:<reviewer>` in `labels_provenance.json`.
+
+Gate admissibility: `tools/eval/eval_detection.py` signs the P4 gate only when every
+validation and test frame carries a `human:*` provenance record. Frames labelled by
+the COCO teacher stay `teacher:coco_yolov8n_640`, the gate reports `BLOCKED`, and
+the metrics are pipeline evidence only — a model trained to imitate a teacher cannot
+be validated against that teacher.

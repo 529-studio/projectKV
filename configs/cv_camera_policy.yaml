@@ -1,0 +1,32 @@
+# Per-camera serving policy for the #608 P4 Vietnamese detector.
+#
+# Contract
+#   - Every camera the engine serves must appear under `cameras` with the count
+#     thresholds calibrated for that specific viewpoint. A camera that is absent
+#     answers UNKNOWN: it has never been calibrated, so it must not inherit a
+#     threshold set measured on another road.
+#   - `default_thresholds` are the fallback boundaries recorded in every entry by
+#     `tools/eval/calibrate_camera_thresholds.py`; they are not a licence to serve
+#     unlisted cameras.
+#   - The engine reads this file only when `CV_CAMERA_POLICY` points at it. The
+#     deployed compose files ship the mount but leave the variable unset until the
+#     P4 gate passes; enabling an empty allowlist would black out every camera.
+#
+# Current state: no camera has passed the P4 gate, because validation labels are
+# still teacher pre-labels (see `docs/reports/cv_p4_gate.md`). The allowlist is
+# therefore empty on purpose. Populate it by running:
+#
+#   python3 tools/eval/calibrate_camera_thresholds.py \
+#       --predictions docs/reports/cv_p4_train.json \
+#       --policy-out configs/cv_camera_policy.yaml \
+#       --policy-version cv_vn_640_<date>
+#
+# only after `eval_detection.py` reports `PASS` with human-reviewed labels.
+
+schema_version: 1
+policy_version: cv_vn_640_uncalibrated
+default_thresholds:
+  clear_max: 8
+  moderate_max: 20
+  heavy_max: 35
+cameras: []
