@@ -1,5 +1,13 @@
 {
-  "generated_at": "2026-12-10T09:27:10.759685+00:00",
+  "generated_at": "2026-12-10T09:42:33.934772+00:00",
+  "fit_source": "live_history",
+  "data_provenance": {
+    "source": "r2_archive",
+    "dataset": "data/cv_detect_v1",
+    "split": "train",
+    "frames": 1005,
+    "labels": "teacher-or-human, see label_source_summary"
+  },
   "split": "train",
   "weights": "models/cv_detect_vn_640.pt",
   "weights_sha256": "5f36a43c9397f8f2ec22ef02da627a2c82621a3aa8cee6942dc6c5f9fe1d617c",
@@ -39,21 +47,21 @@
   "severity": {
     "per_class": {
       "CLEAR": {
-        "precision": 0.9850746268656716,
-        "recall": 0.6376811594202898,
-        "f1": 0.7741935483870968,
-        "support": 414
+        "precision": 0.9389312977099237,
+        "recall": 0.28941176470588237,
+        "f1": 0.44244604316546765,
+        "support": 425
       },
       "MODERATE": {
-        "precision": 0.5131578947368421,
-        "recall": 0.8297872340425532,
-        "f1": 0.6341463414634146,
+        "precision": 0.5802469135802469,
+        "recall": 0.25,
+        "f1": 0.34944237918215615,
         "support": 188
       },
       "HEAVY": {
-        "precision": 0.25,
-        "recall": 0.7857142857142857,
-        "f1": 0.37931034482758624,
+        "precision": 0.11627906976744186,
+        "recall": 0.35714285714285715,
+        "f1": 0.1754385964912281,
         "support": 14
       },
       "CONGESTED": {
@@ -63,31 +71,33 @@
         "support": 0
       }
     },
-    "macro_f1": 0.5958834115593659,
+    "macro_f1": 0.3224423396129506,
     "congested_recall": null,
     "support": {
-      "CLEAR": 414,
+      "CLEAR": 425,
       "MODERATE": 188,
       "HEAVY": 14,
       "CONGESTED": 0
     },
+    "frames_with_label": 627,
+    "unknown_predictions": 372,
     "confusion": {
       "CLEAR": {
-        "CLEAR": 264,
-        "MODERATE": 145,
-        "HEAVY": 5,
+        "CLEAR": 123,
+        "MODERATE": 33,
+        "HEAVY": 22,
         "CONGESTED": 0
       },
       "MODERATE": {
-        "CLEAR": 4,
-        "MODERATE": 156,
-        "HEAVY": 28,
+        "CLEAR": 8,
+        "MODERATE": 47,
+        "HEAVY": 16,
         "CONGESTED": 0
       },
       "HEAVY": {
         "CLEAR": 0,
-        "MODERATE": 3,
-        "HEAVY": 11,
+        "MODERATE": 1,
+        "HEAVY": 5,
         "CONGESTED": 0
       },
       "CONGESTED": {
@@ -97,9 +107,136 @@
         "CONGESTED": 0
       }
     },
-    "ece": 0.10868849614979109,
-    "ece_raw": 0.10868849614979109,
-    "calibration_applied": false,
+    "ece": 0.047297950876132824,
+    "ece_raw": 0.09420115520252091,
+    "calibration_applied": true,
+    "frames_with_unknown_truth": 378,
+    "per_camera_support": {
+      "56de42f611f398ec0c48127d": {
+        "frames": 53,
+        "used": 24
+      },
+      "56de42f611f398ec0c481298": {
+        "frames": 74,
+        "used": 35
+      },
+      "56de42f611f398ec0c481299": {
+        "frames": 82,
+        "used": 56
+      },
+      "5822b5ededeb6c0012a2d66a": {
+        "frames": 75,
+        "used": 37
+      },
+      "586e1d4ef9fab7001111b0a2": {
+        "frames": 65,
+        "used": 43
+      },
+      "5874769eb807da0011e33cec": {
+        "frames": 60,
+        "used": 49
+      },
+      "58af8b69bd82540010390c28": {
+        "frames": 55,
+        "used": 33
+      },
+      "58af8d68bd82540010390c2e": {
+        "frames": 71,
+        "used": 39
+      },
+      "58df4e22dc195800111e04bb": {
+        "frames": 85,
+        "used": 61
+      },
+      "595f89323dcfc400106f28ee": {
+        "frames": 80,
+        "used": 62
+      },
+      "5a606cd08576340017d06628": {
+        "frames": 78,
+        "used": 62
+      },
+      "5d8cdbdc766c88001718896a": {
+        "frames": 50,
+        "used": 25
+      },
+      "5deb576d1dc17d7c5515acf2": {
+        "frames": 88,
+        "used": 49
+      },
+      "66b1c426779f74001867415e": {
+        "frames": 89,
+        "used": 52
+      }
+    },
+    "truth_source": "auto_harvester_count_derived"
+  },
+  "severity_all_cameras": {
+    "per_class": {
+      "CLEAR": {
+        "precision": 0.9633333333333334,
+        "recall": 0.68,
+        "f1": 0.7972413793103449,
+        "support": 425
+      },
+      "MODERATE": {
+        "precision": 0.5934959349593496,
+        "recall": 0.776595744680851,
+        "f1": 0.6728110599078342,
+        "support": 188
+      },
+      "HEAVY": {
+        "precision": 0.18571428571428572,
+        "recall": 0.9285714285714286,
+        "f1": 0.30952380952380953,
+        "support": 14
+      },
+      "CONGESTED": {
+        "precision": null,
+        "recall": null,
+        "f1": null,
+        "support": 0
+      }
+    },
+    "macro_f1": 0.5931920829139962,
+    "congested_recall": null,
+    "support": {
+      "CLEAR": 425,
+      "MODERATE": 188,
+      "HEAVY": 14,
+      "CONGESTED": 0
+    },
+    "frames_with_label": 627,
+    "unknown_predictions": 11,
+    "confusion": {
+      "CLEAR": {
+        "CLEAR": 289,
+        "MODERATE": 99,
+        "HEAVY": 26,
+        "CONGESTED": 0
+      },
+      "MODERATE": {
+        "CLEAR": 11,
+        "MODERATE": 146,
+        "HEAVY": 31,
+        "CONGESTED": 0
+      },
+      "HEAVY": {
+        "CLEAR": 0,
+        "MODERATE": 1,
+        "HEAVY": 13,
+        "CONGESTED": 0
+      },
+      "CONGESTED": {
+        "CLEAR": 0,
+        "MODERATE": 0,
+        "HEAVY": 0,
+        "CONGESTED": 0
+      }
+    },
+    "ece": 0.008046716984300425,
+    "ece_raw": 0.09732485978615477,
+    "calibration_applied": true,
     "frames_with_unknown_truth": 378,
     "per_camera_support": {
       "56de42f611f398ec0c48127d": {
@@ -361,7 +498,7 @@
       },
       "severity_macro_f1": {
         "target": 0.6,
-        "value": 0.5958834115593659,
+        "value": 0.3224423396129506,
         "met": false
       },
       "congested_recall": {
@@ -371,8 +508,8 @@
       },
       "ece": {
         "target": 0.1,
-        "value": 0.10868849614979109,
-        "met": false
+        "value": 0.047297950876132824,
+        "met": true
       }
     },
     "label_source_summary": {

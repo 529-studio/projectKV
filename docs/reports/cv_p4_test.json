@@ -1,5 +1,13 @@
 {
-  "generated_at": "2026-12-10T09:37:47.020398+00:00",
+  "generated_at": "2026-12-10T09:41:21.022540+00:00",
+  "fit_source": "live_history",
+  "data_provenance": {
+    "source": "r2_archive",
+    "dataset": "data/cv_detect_v1",
+    "split": "test",
+    "frames": 352,
+    "labels": "teacher-or-human, see label_source_summary"
+  },
   "split": "test",
   "weights": "models/cv_detect_vn_640.pt",
   "weights_sha256": "5f36a43c9397f8f2ec22ef02da627a2c82621a3aa8cee6942dc6c5f9fe1d617c",

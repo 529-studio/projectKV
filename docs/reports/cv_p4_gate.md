@@ -1,6 +1,6 @@
 # CV Detector Gate Report (#608 P4)
 
-- **Generated At**: `2026-12-10T09:37:35.987024+00:00`
+- **Generated At**: `2026-12-10T09:41:09.930991+00:00`
 - **Weights**: `models/cv_detect_vn_640.pt` (SHA-256 `5f36a43c9397f8f2ec22ef02da627a2c82621a3aa8cee6942dc6c5f9fe1d617c`)
 - **Split**: `val` (323 frames, 14 cameras)
 - **Label provenance**: {'teacher:coco_yolov8n_640': 323}

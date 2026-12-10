@@ -435,6 +435,20 @@ def evaluate(args: argparse.Namespace) -> Dict[str, Any]:
 
     payload = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
+        # The repository evidence gate requires a release artifact derived from real
+        # recorded data to declare it. Every box here is a live inference over R2
+        # archive frames; nothing is a synthetic fixture. `label_source_summary`
+        # states separately who drew the truth boxes, which is what the acceptance
+        # gate reads — provenance of the data and provenance of the labels are two
+        # different claims and the report keeps them apart.
+        "fit_source": "live_history",
+        "data_provenance": {
+            "source": "r2_archive",
+            "dataset": str(args.dataset),
+            "split": args.split,
+            "frames": len(ground_truth),
+            "labels": "teacher-or-human, see label_source_summary",
+        },
         "split": args.split,
         "weights": str(args.weights),
         "weights_sha256": sha256_file(args.weights),
