@@ -59,7 +59,6 @@ if str(REPO_ROOT) not in sys.path:
 
 try:
     from tools.eval.ingest_proof_archive import (  # type: ignore[import-not-found]
-        CAPACITY_FLOOR,
         CVEngineClient,
         VerdictRecord,
         analyze_frame,
@@ -67,9 +66,7 @@ try:
         ensure_history_schema,
         format_timestamp,
         insert_verdict_batch,
-        load_camera_capacities,
         load_dotenv,
-        load_roadway_regions,
         parse_timestamp,
         to_rfc3339nano,
         validate_jpeg_bytes,
@@ -78,7 +75,6 @@ try:
 except ImportError:
     sys.path.insert(0, str(REPO_ROOT))
     from tools.eval.ingest_proof_archive import (  # type: ignore[import-not-found]
-        CAPACITY_FLOOR,
         CVEngineClient,
         VerdictRecord,
         analyze_frame,
@@ -86,9 +82,7 @@ except ImportError:
         ensure_history_schema,
         format_timestamp,
         insert_verdict_batch,
-        load_camera_capacities,
         load_dotenv,
-        load_roadway_regions,
         parse_timestamp,
         to_rfc3339nano,
         validate_jpeg_bytes,
@@ -101,7 +95,6 @@ DEFAULT_CAMERAS_FILE = REPO_ROOT / "services" / "go-server" / "cameras_enriched.
 FALLBACK_CAMERAS_FILE = REPO_ROOT / "cameras_enriched.json"
 DEFAULT_DB_PATH = REPO_ROOT / "services" / "go-server" / "data" / "camera-view.db"
 DEFAULT_PROOF_ROOT = REPO_ROOT / "services" / "go-server" / "data" / "proofs"
-DEFAULT_ROADWAY_REGIONS_DIR = REPO_ROOT / "data" / "roadway_regions"
 DEFAULT_TELEMETRY_OUT = REPO_ROOT / "docs" / "proofs" / "sprint11" / "harvester_soak_status.json"
 DEFAULT_STATE_PATH = REPO_ROOT / "data" / "harvester" / "soak_state.json"
 DEFAULT_CV_ENGINE_URL = "http://127.0.0.1:8000"
@@ -539,8 +532,6 @@ def archive_snapshot(
 def harvest_camera(
     camera: Mapping[str, Any],
     args: argparse.Namespace,
-    capacities: Mapping[str, float],
-    regions_cache: Mapping[str, Sequence[Any]],
     cv_client: Optional[CVEngineClient],
 ) -> Dict[str, Any]:
     """Fetch, analyze, and optionally archive one camera frame."""
@@ -569,15 +560,10 @@ def harvest_camera(
     captured_at = utcnow()
     timestamp = int(captured_at.timestamp())
     observed_at = to_rfc3339nano(timestamp)
-    regions = regions_cache.get(camera_id, [])
-    base_capacity = float(capacities.get(camera_id, CAPACITY_FLOOR))
-
     try:
-        records, method = analyze_frame(
+        record, method = analyze_frame(
             image_bytes=payload,
             camera_id=camera_id,
-            base_capacity=base_capacity,
-            regions=regions,
             observed_at=observed_at,
             cv_client=cv_client,
             label_payload=None,
@@ -587,11 +573,16 @@ def harvest_camera(
         result["error"] = f"analysis_failed: {exc}"
         return result
 
-    if not records:
-        result["error"] = "analysis_produced_no_records"
+    if record is None:
+        # No measured severity this cycle. The frame is still archived (it is
+        # evidence), but nothing is written as a verdict.
+        result["method"] = method
+        result["bytes"] = len(payload)
+        result["source_url"] = source_url
+        result["error"] = "analysis_unmeasured"
         return result
 
-    result["records"] = records
+    result["records"] = [record]
     result["method"] = method
     result["bytes"] = len(payload)
     result["source_url"] = source_url
@@ -616,8 +607,6 @@ def harvest_camera(
 def run_cycle(
     args: argparse.Namespace,
     cameras: Sequence[Mapping[str, Any]],
-    capacities: Mapping[str, float],
-    regions_cache: Mapping[str, Sequence[Any]],
     cv_client: Optional[CVEngineClient],
     db_connection: Optional[sqlite3.Connection],
 ) -> Dict[str, Any]:
@@ -632,7 +621,7 @@ def run_cycle(
 
     with ThreadPoolExecutor(max_workers=max(1, int(args.concurrency))) as executor:
         futures = {
-            executor.submit(harvest_camera, camera, args, capacities, regions_cache, cv_client): camera
+            executor.submit(harvest_camera, camera, args, cv_client): camera
             for camera in cameras
         }
         for future in as_completed(futures):
@@ -997,11 +986,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="Proof frame archive root (default: services/go-server/data/proofs).",
     )
     parser.add_argument(
-        "--roadway-regions-dir",
-        default=str(DEFAULT_ROADWAY_REGIONS_DIR),
-        help="Directional roadway polygon directory.",
-    )
-    parser.add_argument(
         "--telemetry-out",
         default=str(DEFAULT_TELEMETRY_OUT),
         help="Soak telemetry output path.",
@@ -1049,15 +1033,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="Minimum active unbroken soak required by --health.",
     )
     return parser
-
-
-def _load_regions_cache(cameras: Sequence[Mapping[str, Any]], regions_dir: Path) -> Dict[str, Sequence[Any]]:
-    cache: Dict[str, Sequence[Any]] = {}
-    for camera in cameras:
-        camera_id = str(camera.get("id") or "")
-        if camera_id:
-            cache[camera_id] = load_roadway_regions(camera_id, regions_dir)
-    return cache
 
 
 def _read_coverage_for_state(
@@ -1205,8 +1180,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         )
         return 0 if healthy else 1
 
-    capacities = load_camera_capacities(cameras_file)
-    regions_cache = _load_regions_cache(cameras, Path(args.roadway_regions_dir))
     cv_client = CVEngineClient(args.cv_engine_url, timeout=args.timeout) if args.cv_engine_url else None
 
     db_connection: Optional[sqlite3.Connection] = None
@@ -1249,7 +1222,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             if not args.dry_run:
                 write_json_atomic(state_path, prepared_state)
             try:
-                summary = run_cycle(args, cameras, capacities, regions_cache, cv_client, db_connection)
+                summary = run_cycle(args, cameras, cv_client, db_connection)
             except Exception as exc:  # A cycle failure must not masquerade as success.
                 LOG.exception("Harvest cycle failed")
                 summary = {
@@ -1301,7 +1274,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             next_cycle_monotonic = time.monotonic()
             while not stop_requested[0]:
                 try:
-                    summary = run_cycle(args, cameras, capacities, regions_cache, cv_client, db_connection)
+                    summary = run_cycle(args, cameras, cv_client, db_connection)
                 except Exception as exc:  # Keep the daemon alive and record the failure.
                     LOG.exception("Harvest cycle failed")
                     summary = {

@@ -18,7 +18,7 @@ chậm — lệnh chạy và cổng dịch vụ.
 
 - Go 1.26+
 - Node.js 20+ và npm (CI dùng Node 22)
-- Docker — chỉ cần khi chạy mô hình OpenVINO cục bộ
+- Docker — chỉ cần khi chạy mô hình ONNX Runtime cục bộ
 
 ## 2. Chạy ứng dụng
 
@@ -53,22 +53,27 @@ Danh sách đầy đủ các biến nằm ở mục **Configuration Reference** 
 | Chỉ số Prometheus | `3000` | http://localhost:3000/metrics |
 | CV Engine | `8000` | http://localhost:8000/healthz |
 
-## 4. Huấn luyện & benchmark (tùy chọn)
+## 4. Huấn luyện & đánh giá (tùy chọn)
+
+Phạm vi nhận diện theo Issue #608: một runtime ONNX Runtime CPU, một mô hình
+YOLOv8n detect 640 px, bốn lớp (motorcycle, car, bus, truck). Không còn
+segmentation, depth, hazard, PCU/Saturation Index hay dự báo.
 
 ```bash
-# Dựng Dataset v3 từ kho proof (khớp tuyệt đối snapshot_key, khóa split theo camera/ngày)
-make materialize-seg DATASET_DATES=2026-10-23,2026-10-24
+# Huấn luyện YOLOv8n detect off-box (ghi vào runs/detect)
+make train-detect
 
-# Fine-tune YOLOv8n-seg rồi export OpenVINO FP16
-make train-seg
+# Export + kiểm tra graph ONNX mà engine nạp
+make export-detect DET_WEIGHTS=runs/detect/train/weights/best.pt
 
-# Đo p95 trên worker AVX2 (máy khác thoát mã 2, không ghi evidence)
-make bench-seg-avx2
+# Chấm điểm engine và xuất báo cáo gate
+make eval-detect
 
-# Cùng phép đo trong container x86-64 AVX2 cố định phiên bản
-make bench-seg-avx2-docker
-make bench-seg-avx2-check
+# Hiệu chỉnh ngưỡng và allowlist theo camera
+make calibrate-cameras
 ```
+
+Chi tiết: [`docs/cv-detection-dataset-v1.md`](docs/cv-detection-dataset-v1.md).
 
 ## 5. Đọc tiếp
 

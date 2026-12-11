@@ -82,7 +82,7 @@ Termination is a property of **state**, not position. The state is `(pixel, back
 
 ### 2.2 Colab GPU runner and `colab_pipeline.py`
 
-`train_yolov8_seg.py` stops at weights plus IR: it cannot invent a measured `val_metrics.json`, and its training branch exports before any metric exists. [`tools/train/colab_pipeline.py`](../../tools/train/colab_pipeline.py) supplies the missing orchestration around the same shipped functions so one off-box run produces the complete AC10–AC16 evidence set:
+`train_yolov8_seg.py` stops at weights plus IR: it cannot invent a measured `val_metrics.json`, and its training branch exports before any metric exists. `tools/train/colab_pipeline.py` (deleted by Issue #608 P5) supplies the missing orchestration around the same shipped functions so one off-box run produces the complete AC10–AC16 evidence set:
 
 | Stage | Contract |
 |:---|:---|
@@ -103,7 +103,7 @@ python3 tools/train/colab_pipeline.py \
   [--latency-evidence docs/reports/s13_t1_latency_avx2.json]
 ```
 
-Exit codes: `0` evidence complete, `1` pipeline or gate failure, `2` usage or host refusal. `--allow-short-run` and `--allow-dirty` are diagnostic only and leave promotion blocked. [`colab_train_yolov8_seg.ipynb`](../../tools/train/colab_train_yolov8_seg.ipynb) is the 18-cell wrapper: install, clone and pin the branch, configure, GPU/disk pre-flight, acquire and verify Dataset v3, run the pipeline, inspect evidence, download the bundle, and print the remaining worker step.
+Exit codes: `0` evidence complete, `1` pipeline or gate failure, `2` usage or host refusal. `--allow-short-run` and `--allow-dirty` are diagnostic only and leave promotion blocked. `tools/train/colab_train_yolov8_seg.ipynb` (deleted by Issue #608 P5) is the 18-cell wrapper: install, clone and pin the branch, configure, GPU/disk pre-flight, acquire and verify Dataset v3, run the pipeline, inspect evidence, download the bundle, and print the remaining worker step.
 
 **Latency binding is strict**: `resolve_latency` rejects evidence whose `head_status` is not `trained`, and rejects evidence whose `ir_sha256` differs from the freshly exported `.bin`. Without `--latency-evidence`, the pipeline labels its number *provisional* and sets `authoritative: false`; that label cannot satisfy AC18.
 
@@ -111,7 +111,7 @@ Exit codes: `0` evidence complete, `1` pipeline or gate failure, `2` usage or ho
 
 [`deploy/benchmark/Dockerfile.avx2`](../../deploy/benchmark/Dockerfile.avx2) pins the measurement surface: `python:3.12.7-slim-bookworm`, OpenVINO `2026.4.1`, NumPy `2.1.3`, Pillow `11.0.0`, PyYAML `6.0.2`, `libgomp1`, `util-linux` for `lscpu`. It copies only `bench_seg_latency.py`, `bench_avx2_host_probe.py` and `bench_avx2_evidence_check.py`, runs as uid `10001`, and binds no data, model or secret into the image.
 
-[`tools/train/bench_avx2_docker.sh`](../../tools/train/bench_avx2_docker.sh) enforces the four-layer refusal before a number exists:
+`tools/train/bench_avx2_docker.sh` (deleted by Issue #608 P5) enforces the four-layer refusal before a number exists:
 
 | Layer | Check | Failure mode |
 |:---|:---|:---|
@@ -120,7 +120,7 @@ Exit codes: `0` evidence complete, `1` pipeline or gate failure, `2` usage or ho
 | Clock | Container clock within **300 s** of the host clock | exit 2, no evidence |
 | Protocol | Fixed at **10 warm-ups, 200 timed runs × 3 repeats at 416 px** | no flag shortens it |
 
-After the run, [`bench_avx2_evidence_check.py`](../../tools/train/bench_avx2_evidence_check.py) re-derives the 600 measurements, the trained head, the 25.0 ms verdict and every `*_at` timestamp from the evidence JSON. Exit codes: `0` gate passed, `1` gate failed (evidence still written and validated), `2` host refused, `3` evidence rejected.
+After the run, `tools/train/bench_avx2_evidence_check.py` (deleted by Issue #608 P5) re-derives the 600 measurements, the trained head, the 25.0 ms verdict and every `*_at` timestamp from the evidence JSON. Exit codes: `0` gate passed, `1` gate failed (evidence still written and validated), `2` host refused, `3` evidence rejected.
 
 ```bash
 make bench-seg-avx2-check                       # prove the runtime is gate-eligible

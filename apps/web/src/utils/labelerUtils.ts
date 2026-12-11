@@ -141,8 +141,8 @@ export type LabelFilterStatus = 'all' | 'pending_auto' | 'approved_human';
 
 // ---------------------------------------------------------------------------
 // Segmentation polygon contract (ADR-011 D1 / Issue #297)
-// Mirrors services/go-server internal/archiver LabelPayload validation and
-// tools/eval/export_yolo_seg.py parsing: normalized [0, 1] coordinates,
+// Mirrors services/go-server internal/archiver LabelPayload validation:
+// normalized [0, 1] coordinates,
 // canonical 6-class taxonomy, 3-64 vertices, max 32 annotations per label.
 // ---------------------------------------------------------------------------
 

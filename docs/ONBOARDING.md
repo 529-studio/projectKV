@@ -16,8 +16,8 @@ ProjectKV provides a real-time, zero-click urban traffic and flood condition exp
 | Service | Technology | Port | Host & Node Role | Primary Responsibilities |
 |---|---|:---:|---|---|
 | **Web Client** (`apps/web`) | Next.js 15, React 19, Tailwind CSS, Leaflet | `3001` | `edge host` | Map visualization, arterial saturation dots, H3 hex overlays, pinned camera dock, bilingual UI (`vi`/`en`). |
-| **Backend API** (`services/go-server`) | Go 1.24, Gin, SQLite (WAL mode) | `3000` | `edge host` | Snapshot proxy cache (15s TTL), camera catalog, hotset scheduler, R2 archiver, PCU calculator, Telegram alerts, SSE, WebSockets. |
-| **CV Engine** (`services/cv-engine`) | Python 3.11, OpenVINO IR, YOLOv8n FP16 | `8000` | `inference worker` | Vehicle detection (`POST /predict`), class counting, `GET /healthz`, 2 vCPU / 2 GB RAM capped. |
+| **Backend API** (`services/go-server`) | Go 1.24, Gin, SQLite (WAL mode) | `3000` | `edge host` | Snapshot proxy cache (15s TTL), camera catalog, hotset scheduler, R2 archiver, severity history, Telegram alerts, SSE, WebSockets. |
+| **CV Engine** (`services/cv-engine`) | Python 3.11, ONNX Runtime CPU, YOLOv8n detect | `8000` | `inference worker` | Vehicle detection and traffic severity or `UNKNOWN` (`POST /predict` v2), class counting, `GET /healthz`, 2 vCPU / 2 GB RAM capped. |
 
 ---
 
@@ -29,7 +29,7 @@ For detailed prerequisites, environment variables, and setup instructions, see [
 # 1. Start core web and backend services:
 make dev-all
 
-# 2. Start OpenVINO vehicle detection container:
+# 2. Start the ONNX Runtime cv-engine container:
 colima start --cpu 2 --memory 4
 make dev-model
 
@@ -37,8 +37,7 @@ make dev-model
 make test-go
 make test-model
 make test-eval
-make test-train
-make test-pcu
+make test-detect
 make test-enrich
 cd apps/web && npm test
 ```

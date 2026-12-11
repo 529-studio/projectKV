@@ -6,9 +6,11 @@ Sprint 11 / Issue #396 (S11-T2):
   * Discovers historical proof frames stored as
     ``<archive_dir>/<camera_id>/<timestamp>_<event>.jpg``.
   * Validates JPEG magic bytes and structural integrity before analysis.
-  * Extracts frame-wide and directional PCU / saturation-index verdicts from the
-    local CV engine when reachable, from an existing Draft-07 label manifest when
-    available, or from a deterministic image-content heuristic.
+  * Takes the measured severity from the local CV engine when reachable, or the
+    recorded severity from an existing Draft-07 label manifest. Issue #608
+    retired the PCU/Saturation-Index and directional-capacity derivations, and
+    the image-content heuristic that classified traffic from JPEG edge density,
+    so a frame nothing measured is skipped instead of being given a band.
   * Persists the honest severity observation (camera, severity, confidence,
     source, observed_at) into SQLite ``hotset_verdict_history_v2``. The retired
     ``hotset_verdict_history`` table (migrations 0007/0008) is dropped by
@@ -16,9 +18,9 @@ Sprint 11 / Issue #396 (S11-T2):
   * Emits a replay manifest that records every processed frame, its provenance,
     and the verdicts derived from it.
 
-The tool is deliberately standard-library first. Pillow is used only when it is
-already installed; the deterministic fallback works from JPEG structure and byte
-statistics when Pillow is unavailable.
+The tool is deliberately standard-library only: JPEG structure is parsed by the
+marker reader below, so an ingest run cannot depend on an imaging stack that is
+not part of the serving contract.
 
 Adheres strictly to AGENTS.md:
   * Rule 1: English-only, zero-emoji code, docstrings, and logs.
@@ -42,7 +44,6 @@ import argparse
 import hashlib
 import json
 import logging
-import math
 import os
 import re
 import sqlite3
@@ -54,17 +55,6 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
-from uuid import uuid4
-
-try:
-    from PIL import Image, ImageChops, ImageDraw, ImageFilter
-except ImportError:  # Pillow is optional; the byte-statistics fallback remains active.
-    Image = None  # type: ignore[assignment]
-    ImageChops = None  # type: ignore[assignment]
-    ImageDraw = None  # type: ignore[assignment]
-    ImageFilter = None  # type: ignore[assignment]
-
-PIL_AVAILABLE = Image is not None
 
 LOG = logging.getLogger("proof_archive.ingest")
 
@@ -73,8 +63,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_ARCHIVE_DIR = REPO_ROOT / "services" / "go-server" / "data" / "proofs" / "2026-11-03"
 DEFAULT_DB_PATH = REPO_ROOT / "services" / "go-server" / "data" / "camera-view.db"
 DEFAULT_MANIFEST_PATH = REPO_ROOT / "docs" / "proofs" / "sprint11" / "proof_archive_manifest.json"
-DEFAULT_CAMERAS_FILE = REPO_ROOT / "cameras_enriched.json"
-DEFAULT_ROADWAY_REGIONS_DIR = REPO_ROOT / "data" / "roadway_regions"
 DEFAULT_CV_ENGINE_URL = "http://127.0.0.1:8000"
 
 TABLE_NAME = "hotset_verdict_history_v2"
@@ -83,49 +71,10 @@ TIMESTAMP_SUFFIX = ".%06d000Z"
 _FRACTIONAL_SECONDS = re.compile(r"(\.\d{6})\d+")
 DEFAULT_BATCH_SIZE = 500
 
-# PCU weights conforming to ADR-005 T6 / services/go-server/internal/cvclient.
-PCU_WEIGHTS: Dict[str, float] = {
-    "motorcycle": 0.3,
-    "car": 1.0,
-    "bus": 2.5,
-    "truck": 2.0,
-    "container": 2.0,
-}
-CAPACITY_FLOOR = 15.0
-
-# Five-class operational vocabulary requested by S11-T2. The Go server and the
-# forecast feature store use the canonical four-class vocabulary, so every
-# record also carries the canonical value persisted to SQLite.
-SEVERITY_LEVELS: Tuple[str, ...] = ("clear", "slight", "moderate", "heavy", "severe")
-SEVERITY_BANDS: Dict[str, Tuple[float, float]] = {
-    "clear": (0.0, 0.15),
-    "slight": (0.15, 0.30),
-    "moderate": (0.30, 0.60),
-    "heavy": (0.60, 0.80),
-    "severe": (0.80, 1.50),
-}
-CANONICAL_SEVERITY: Dict[str, str] = {
-    "clear": "CLEAR",
-    "slight": "CLEAR",
-    "moderate": "MODERATE",
-    "heavy": "HEAVY",
-    "severe": "CONGESTED",
-}
-CANONICAL_REPRESENTATIVE_SI: Dict[str, float] = {
-    "CLEAR": 0.10,
-    "MODERATE": 0.45,
-    "HEAVY": 0.70,
-    "CONGESTED": 0.90,
-}
-
-IMAGE_EDGE_FLOOR = 0.045
-IMAGE_EDGE_SPAN = 0.30
-IMAGE_MIN_WIDTH = 160
 # Minimum accepted frame resolution. 1x1 or placeholder frames cannot carry a
 # defensible traffic verdict, so they are rejected before analysis.
 FRAME_MIN_WIDTH = 320
 FRAME_MIN_HEIGHT = 240
-FRAME_ROAD_CROP_TOP = 0.35
 
 
 # ---------------------------------------------------------------------------
@@ -364,156 +313,23 @@ def read_jpeg_dimensions(data: bytes) -> Optional[Tuple[int, int]]:
 
 
 # ---------------------------------------------------------------------------
-# Roadway regions and camera capacities
-# ---------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class RoadwayRegion:
-    """One directional roadway polygon registered for a camera."""
-
-    region_id: str
-    direction: str
-    capacity_share: float
-    polygon: Tuple[Tuple[float, float], ...]
-
-    def as_meta(self) -> Dict[str, Any]:
-        return {
-            "region_id": self.region_id,
-            "direction": self.direction,
-            "capacity_share": self.capacity_share,
-            "polygon": [list(point) for point in self.polygon],
-        }
-
-
-def _parse_polygon(raw: Any) -> Tuple[Tuple[float, float], ...]:
-    points: List[Tuple[float, float]] = []
-    if not isinstance(raw, list):
-        return ()
-    for item in raw:
-        if not isinstance(item, (list, tuple)) or len(item) < 2:
-            continue
-        try:
-            x = float(item[0])
-            y = float(item[1])
-        except (TypeError, ValueError):
-            continue
-        points.append((min(1.0, max(0.0, x)), min(1.0, max(0.0, y))))
-    return tuple(points)
-
-
-def load_roadway_regions(camera_id: str, regions_dir: Path) -> List[RoadwayRegion]:
-    """Load validated directional polygons for a camera, returning an empty list if absent."""
-    path = regions_dir / f"{camera_id}.json"
-    if not path.is_file():
-        return []
-    try:
-        with path.open("r", encoding="utf-8") as handle:
-            payload = json.load(handle)
-    except (OSError, json.JSONDecodeError) as exc:
-        LOG.warning("Cannot read roadway regions for camera %s: %s", camera_id, exc)
-        return []
-
-    raw_regions: Any = payload
-    if isinstance(payload, dict):
-        raw_regions = payload.get("regions", [])
-    if not isinstance(raw_regions, list) or not raw_regions:
-        return []
-
-    regions: List[RoadwayRegion] = []
-    seen_directions: set[str] = set()
-    for raw in raw_regions:
-        if not isinstance(raw, dict):
-            continue
-        region_id = str(raw.get("region_id") or "").strip()
-        direction = str(raw.get("direction") or "").strip().lower()
-        if not direction and region_id:
-            match = re.search(r"(?:^|_)dir_([A-Za-z0-9]+)$", region_id)
-            if match:
-                direction = match.group(1).lower()
-        if not direction or direction in seen_directions:
-            continue
-        try:
-            share = float(raw.get("capacity_share", 0.5))
-        except (TypeError, ValueError):
-            share = 0.5
-        if share <= 0.0 or share > 1.0:
-            share = 0.5
-        polygon = _parse_polygon(raw.get("polygon"))
-        if not region_id:
-            region_id = f"{camera_id}_dir_{direction}"
-        regions.append(
-            RoadwayRegion(
-                region_id=region_id,
-                direction=direction,
-                capacity_share=share,
-                polygon=polygon,
-            )
-        )
-        seen_directions.add(direction)
-
-    regions.sort(key=lambda item: item.direction)
-    return regions
-
-
-def load_camera_capacities(catalog_path: Path) -> Dict[str, float]:
-    """Load per-camera base capacity from the enriched camera catalog."""
-    if not catalog_path.is_file():
-        LOG.warning("Camera catalog not found, using capacity floor %.1f: %s", CAPACITY_FLOOR, catalog_path)
-        return {}
-    try:
-        with catalog_path.open("r", encoding="utf-8") as handle:
-            payload = json.load(handle)
-    except (OSError, json.JSONDecodeError) as exc:
-        LOG.warning("Cannot read camera catalog %s: %s", catalog_path, exc)
-        return {}
-
-    items: Any = payload
-    if isinstance(payload, dict):
-        items = payload.get("cameras", [])
-    if not isinstance(items, list):
-        return {}
-
-    capacities: Dict[str, float] = {}
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        camera_id = str(item.get("id") or "").strip()
-        if not camera_id:
-            continue
-        try:
-            capacity = float(item.get("base_capacity", item.get("capacity", CAPACITY_FLOOR)))
-        except (TypeError, ValueError):
-            capacity = CAPACITY_FLOOR
-        if capacity <= 0.0:
-            capacity = CAPACITY_FLOOR
-        capacities[camera_id] = capacity
-    return capacities
-
-
-# ---------------------------------------------------------------------------
 # Verdict construction
 # ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class VerdictRecord:
-    """One frame-wide or directional observation ready for persistence."""
+    """One measured severity observation ready for persistence."""
 
     camera_id: str
-    direction: str
-    region_id: str
-    pcu_total: float
-    saturation_index: float
     severity: str
-    severity_class: str
     confidence: float
     source: str
     observed_at: str
     method: str
 
     def as_db_row(self) -> Tuple[Any, ...]:
-        """Return the honest v2 columns; PCU/direction stay in the manifest only."""
+        """Return the honest v2 columns: camera, severity, confidence, source, observed_at."""
         return (
             self.camera_id,
             self.severity,
@@ -524,248 +340,63 @@ class VerdictRecord:
 
     def as_manifest(self) -> Dict[str, Any]:
         return {
-            "direction": self.direction,
-            "region_id": self.region_id,
-            "pcu_total": round(self.pcu_total, 4),
-            "saturation_index": round(self.saturation_index, 6),
             "severity": self.severity,
-            "severity_class": self.severity_class,
             "confidence": round(self.confidence, 4),
             "method": self.method,
         }
 
 
-def _clamp(value: float, low: float, high: float) -> float:
-    return max(low, min(high, value))
+HONEST_SEVERITIES: Tuple[str, ...] = ("CLEAR", "MODERATE", "HEAVY", "CONGESTED")
 
-
-def classify_severity(saturation_index: float) -> str:
-    """Map a saturation index to the five-class S11-T2 vocabulary."""
-    value = max(0.0, float(saturation_index))
-    if value < SEVERITY_BANDS["slight"][0]:
-        return "clear"
-    if value < SEVERITY_BANDS["moderate"][0]:
-        return "slight"
-    if value < SEVERITY_BANDS["heavy"][0]:
-        return "moderate"
-    if value < SEVERITY_BANDS["severe"][0]:
-        return "heavy"
-    return "severe"
-
-
-def canonical_severity(severity_class: str) -> str:
-    """Map the operational class to the canonical Go server vocabulary."""
-    return CANONICAL_SEVERITY.get(severity_class, "CLEAR")
+_LABEL_SEVERITY: Dict[str, str] = {
+    "CLEAR": "CLEAR",
+    "FREE_FLOW": "CLEAR",
+    "SLIGHT": "CLEAR",
+    "LOW": "CLEAR",
+    "MODERATE": "MODERATE",
+    "MEDIUM": "MODERATE",
+    "HEAVY": "HEAVY",
+    "HIGH": "HEAVY",
+    "CONGESTED": "CONGESTED",
+    "SEVERE": "CONGESTED",
+    "GRIDLOCK": "CONGESTED",
+}
 
 
 def normalize_label_severity(value: Any) -> Optional[str]:
-    """Normalize a Draft-07 traffic label into the operational class vocabulary."""
+    """Normalize a recorded severity token to the canonical four-band vocabulary.
+
+    Returns None when the token says nothing measurable (`UNKNOWN`, empty, or an
+    unrecognised value). A missing measurement must never become CLEAR.
+    """
     text = str(value or "").strip().upper()
-    mapping = {
-        "CLEAR": "clear",
-        "FREE_FLOW": "clear",
-        "SLIGHT": "slight",
-        "LOW": "slight",
-        "MODERATE": "moderate",
-        "MEDIUM": "moderate",
-        "HEAVY": "heavy",
-        "HIGH": "heavy",
-        "CONGESTED": "severe",
-        "SEVERE": "severe",
-        "GRIDLOCK": "severe",
-    }
-    return mapping.get(text)
+    return _LABEL_SEVERITY.get(text)
 
 
-def _clip_si_to_class_band(saturation_index: float, severity_class: str) -> float:
-    """Clamp a label-authoritative saturation index inside its class band."""
-    low, high = SEVERITY_BANDS.get(severity_class, (0.0, 1.5))
-    if saturation_index < low:
-        return low
-    if saturation_index >= high:
-        return max(low, high - 0.001)
-    return saturation_index
-
-
-def _make_record(
-    camera_id: str,
-    direction: str,
-    region_id: str,
-    capacity: float,
-    saturation_index: float,
-    observed_at: str,
-    source: str,
-    method: str,
-    confidence: float,
-    forced_class: Optional[str] = None,
-) -> VerdictRecord:
-    effective_capacity = max(1.0, float(capacity))
-    si = max(0.0, float(saturation_index))
-    if forced_class is not None:
-        canonical = canonical_severity(forced_class)
-        si = _clip_si_to_class_band(si, forced_class)
-        severity_class = forced_class
-    else:
-        severity_class = classify_severity(si)
-        canonical = canonical_severity(severity_class)
-    pcu_total = si * effective_capacity
-    return VerdictRecord(
-        camera_id=camera_id,
-        direction=direction,
-        region_id=region_id,
-        pcu_total=pcu_total,
-        saturation_index=si,
-        severity=canonical,
-        severity_class=severity_class,
-        confidence=confidence,
-        source=source,
-        observed_at=observed_at,
-        method=method,
-    )
-
-
-def compute_pcu(counts: Mapping[str, Any]) -> float:
-    """Compute PCU total from a class-count mapping."""
-    total = 0.0
-    for key, weight in PCU_WEIGHTS.items():
-        try:
-            total += max(0.0, float(counts.get(key, 0) or 0)) * weight
-        except (TypeError, ValueError):
-            continue
-    return total
-
-
-def _counts_total(counts: Mapping[str, Any]) -> int:
-    total = 0
-    for value in counts.values():
-        try:
-            total += int(value)
-        except (TypeError, ValueError):
-            continue
-    return max(0, total)
-
-
-def _compute_saturation(
-    counts: Mapping[str, Any],
-    fallback_total: int,
-    capacity: float,
-) -> float:
-    effective_capacity = max(1.0, float(capacity))
-    pcu_total = compute_pcu(counts)
-    if pcu_total <= 0.0 and fallback_total > 0:
-        pcu_total = float(fallback_total) * PCU_WEIGHTS["car"]
-    return pcu_total / effective_capacity
-
-
-# ---------------------------------------------------------------------------
-# Deterministic image-content heuristic
-# ---------------------------------------------------------------------------
-
-
-def _edge_fraction(image: Any, polygon: Optional[Sequence[Tuple[float, float]]]) -> Optional[float]:
-    """Return the dense-edge fraction for a road crop or normalized polygon."""
-    if Image is None or ImageChops is None or ImageDraw is None or ImageFilter is None:
-        return None
-
-    width, height = image.size
-    if width <= 0 or height <= 0:
-        return None
-    scale = IMAGE_MIN_WIDTH / float(width)
-    small_width = max(IMAGE_MIN_WIDTH, int(width * scale))
-    small_height = max(1, int(height * scale))
-    small = image.resize((small_width, small_height))
-
-    if polygon and len(polygon) >= 3:
-        mask = Image.new("L", small.size, 0)
-        points = [(int(x * small_width), int(y * small_height)) for x, y in polygon]
-        ImageDraw.Draw(mask).polygon(points, fill=255)
-        mask_pixels = int(mask.histogram()[255])
-        if mask_pixels < max(64, int(small_width * small_height * 0.02)):
-            return None
-        edges = small.filter(ImageFilter.FIND_EDGES)
-        masked = ImageChops.multiply(edges, mask)
-        histogram = masked.histogram()
-        return float(sum(histogram[96:])) / float(mask_pixels)
-
-    crop_top = int(small_height * FRAME_ROAD_CROP_TOP)
-    road = small.crop((0, crop_top, small_width, small_height))
-    if road.width <= 0 or road.height <= 0:
-        return None
-    edges = road.filter(ImageFilter.FIND_EDGES)
-    histogram = edges.histogram()
-    total = max(1, sum(histogram))
-    return float(sum(histogram[96:])) / float(total)
-
-
-def _compressed_image_fraction(data: bytes) -> float:
-    """Estimate visual complexity from JPEG byte statistics when Pillow is absent."""
-    width_height = read_jpeg_dimensions(data)
-    pixels = float(width_height[0] * width_height[1]) if width_height else 200000.0
-    bytes_per_pixel = len(data) / max(1.0, pixels)
-
-    counts = Counter(data)
-    total = float(len(data))
-    entropy = 0.0
-    if total > 0:
-        for count in counts.values():
-            probability = count / total
-            entropy -= probability * math.log2(probability)
-
-    density_from_size = _clamp((bytes_per_pixel - 0.10) / 0.55, 0.0, 1.0)
-    density_from_entropy = _clamp((entropy - 6.0) / 2.2, 0.0, 1.0)
-    return _clamp(0.65 * density_from_size + 0.35 * density_from_entropy, 0.0, 1.0)
-
-
-def estimate_image_saturation(
-    data: bytes,
-    polygon: Optional[Sequence[Tuple[float, float]]] = None,
-) -> float:
-    """Estimate a deterministic saturation index from actual image content."""
-    if PIL_AVAILABLE:
-        try:
-            from io import BytesIO
-
-            with Image.open(BytesIO(data)) as decoded:  # type: ignore[union-attr]
-                grayscale = decoded.convert("L")
-                edge_fraction = _edge_fraction(grayscale, polygon)
-                if edge_fraction is None:
-                    edge_fraction = _edge_fraction(grayscale, None)
-            if edge_fraction is not None:
-                density = _clamp((edge_fraction - IMAGE_EDGE_FLOOR) / IMAGE_EDGE_SPAN, 0.0, 0.95)
-                return density
-        except (OSError, ValueError, RuntimeError):
-            LOG.debug("Pillow could not decode frame; falling back to byte statistics", exc_info=True)
-
-    return _clamp(_compressed_image_fraction(data) * 0.95, 0.0, 0.95)
+def _confidence(value: Any) -> float:
+    try:
+        return max(0.0, min(1.0, float(value or 0.0)))
+    except (TypeError, ValueError):
+        return 0.0
 
 
 # ---------------------------------------------------------------------------
 # CV engine client
 # ---------------------------------------------------------------------------
 
-# Verdict tokens emitted by the local CV engine contract (traffic and flood).
-VALID_CV_STATUSES = frozenset(
-    {
-        "CLEAR",
-        "MODERATE",
-        "HEAVY",
-        "CONGESTED",
-        "SEVERE",
-        "DRY",
-        "WET",
-        "FLOODED_SHALLOW",
-        "FLOODED_DEEP",
-    }
-)
+# Severity tokens the /predict v2 contract may return. Anything else (standby,
+# mock, load shedding, an error payload) is rejected instead of being persisted.
+VALID_CV_STATUSES = frozenset({"CLEAR", "MODERATE", "HEAVY", "CONGESTED", "UNKNOWN"})
 
 _ERROR_DETAIL_KEYS = ("error", "errors", "detail", "error_detail")
 
 
 def validate_cv_response(payload: Any) -> Tuple[bool, str]:
-    """Validate a /predict payload against the strict local-engine contract.
+    """Validate a /predict payload against the v2 contract.
 
-    Mock/standby sources, transport error details, and payloads without a usable
-    verdict status are rejected so they can never be persisted as observations.
+    Mock/standby sources, transport error details, and payloads without a
+    `traffic_severity` token are rejected so they can never be persisted as
+    observations.
     """
     if not isinstance(payload, Mapping):
         return False, "not_a_json_object"
@@ -778,12 +409,11 @@ def validate_cv_response(payload: Any) -> Tuple[bool, str]:
         if payload.get(key):
             return False, f"error_payload:{key}"
 
-    status_raw = payload.get("status")
-    if status_raw is None or not str(status_raw).strip():
-        status_raw = payload.get("traffic_severity")
-    if status_raw is None or not str(status_raw).strip():
-        status_raw = payload.get("flood_severity")
-    status = str(status_raw or "").strip().upper()
+    schema_version = payload.get("schema_version")
+    if schema_version is not None and str(schema_version) != "2":
+        return False, f"unsupported_schema_version:{schema_version}"
+
+    status = str(payload.get("traffic_severity") or "").strip().upper()
     if not status:
         return False, "empty_status"
     if status not in VALID_CV_STATUSES:
@@ -799,51 +429,16 @@ class CVEngineClient:
         self.timeout = max(1.0, float(timeout))
         self.available = bool(self.url)
 
-    def _multipart_body(
-        self,
-        image_bytes: bytes,
-        regions: Sequence[RoadwayRegion],
-    ) -> Tuple[bytes, str]:
-        boundary = "----ProjectKVProofBoundary" + uuid4().hex
-        chunks: List[bytes] = []
-
-        def add_field(name: str, value: bytes, filename: Optional[str] = None, content_type: Optional[str] = None) -> None:
-            chunks.append(f"--{boundary}\r\n".encode("ascii"))
-            disposition = f'Content-Disposition: form-data; name="{name}"'
-            if filename:
-                disposition += f'; filename="{filename}"'
-            chunks.append((disposition + "\r\n").encode("utf-8"))
-            if content_type:
-                chunks.append(f"Content-Type: {content_type}\r\n".encode("ascii"))
-            chunks.append(b"\r\n")
-            chunks.append(value)
-            chunks.append(b"\r\n")
-
-        add_field("frame", image_bytes, filename="frame.jpg", content_type="image/jpeg")
-        meta = {"regions": [region.as_meta() for region in regions]}
-        add_field("meta", json.dumps(meta, ensure_ascii=False).encode("utf-8"), content_type="application/json")
-        chunks.append(f"--{boundary}--\r\n".encode("ascii"))
-        return b"".join(chunks), f"multipart/form-data; boundary={boundary}"
-
-    def predict(
-        self,
-        image_bytes: bytes,
-        regions: Sequence[RoadwayRegion],
-    ) -> Optional[Dict[str, Any]]:
-        """Return a parsed /predict response or None when the engine is unavailable."""
+    def predict(self, image_bytes: bytes) -> Optional[Dict[str, Any]]:
+        """Return a parsed /predict v2 response or None when the engine is unavailable."""
         if not self.available or not self.url:
             return None
 
-        if regions:
-            body, content_type = self._multipart_body(image_bytes, regions)
-        else:
-            body, content_type = image_bytes, "application/octet-stream"
-
         request = urllib.request.Request(
             f"{self.url}/predict",
-            data=body,
+            data=image_bytes,
             headers={
-                "Content-Type": content_type,
+                "Content-Type": "application/octet-stream",
                 "User-Agent": "Mozilla/5.0 (compatible; ProjectKVProofIngest/1.0)",
             },
             method="POST",
@@ -856,7 +451,7 @@ class CVEngineClient:
                     return None
                 payload = json.loads(response.read().decode("utf-8"))
         except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as exc:
-            LOG.info("CV engine unavailable at %s (%s); using deterministic fallback", self.url, exc)
+            LOG.info("CV engine unavailable at %s (%s); falling back to label manifests", self.url, exc)
             self.available = False
             return None
         except (json.JSONDecodeError, UnicodeDecodeError) as exc:
@@ -868,136 +463,16 @@ class CVEngineClient:
 
         valid, reason = validate_cv_response(payload)
         if not valid:
-            LOG.warning("CV engine response rejected (%s); using deterministic fallback", reason)
+            LOG.warning("CV engine response rejected (%s); falling back to label manifests", reason)
             if reason.startswith("rejected_source:"):
                 self.available = False
             return None
         return payload
 
 
-def _normalize_vehicle_counts(raw: Any) -> Dict[str, int]:
-    counts: Dict[str, int] = {}
-    if not isinstance(raw, Mapping):
-        return counts
-    for key in PCU_WEIGHTS:
-        try:
-            counts[key] = max(0, int(raw.get(key, 0) or 0))
-        except (TypeError, ValueError):
-            counts[key] = 0
-    return counts
-
-
-def _region_lookup(regions: Sequence[RoadwayRegion]) -> Tuple[Dict[str, RoadwayRegion], Dict[str, RoadwayRegion]]:
-    by_id: Dict[str, RoadwayRegion] = {}
-    by_direction: Dict[str, RoadwayRegion] = {}
-    for region in regions:
-        by_id[region.region_id] = region
-        by_direction[region.direction] = region
-    return by_id, by_direction
-
-
-def _record_from_cv_response(
-    camera_id: str,
-    base_capacity: float,
-    regions: Sequence[RoadwayRegion],
-    response: Mapping[str, Any],
-    observed_at: str,
-    source: str,
-) -> List[VerdictRecord]:
-    confidence = _clamp(float(response.get("confidence", 0.0) or 0.0), 0.0, 1.0)
-    top_counts = _normalize_vehicle_counts(response.get("vehicle_counts"))
-    try:
-        top_total = max(0, int(response.get("vehicles_detected", 0) or 0))
-    except (TypeError, ValueError):
-        top_total = 0
-    if top_total <= 0:
-        top_total = _counts_total(top_counts)
-
-    raw_regions = response.get("regions")
-    if top_total <= 0 and isinstance(raw_regions, list):
-        aggregated: Dict[str, int] = {key: 0 for key in PCU_WEIGHTS}
-        for raw in raw_regions:
-            if not isinstance(raw, dict):
-                continue
-            region_counts = _normalize_vehicle_counts(raw.get("vehicle_counts"))
-            for key, value in region_counts.items():
-                aggregated[key] += value
-        if _counts_total(aggregated) > 0:
-            top_counts = aggregated
-            top_total = _counts_total(aggregated)
-
-    frame_si = _compute_saturation(top_counts, top_total, base_capacity)
-    records = [
-        _make_record(
-            camera_id=camera_id,
-            direction="",
-            region_id="",
-            capacity=base_capacity,
-            saturation_index=frame_si,
-            observed_at=observed_at,
-            source=source,
-            method="cv_engine",
-            confidence=confidence,
-        )
-    ]
-
-    raw_regions = response.get("regions")
-    if not isinstance(raw_regions, list):
-        return records
-
-    by_id, by_direction = _region_lookup(regions)
-    for raw in raw_regions:
-        if not isinstance(raw, dict):
-            continue
-        direction = str(raw.get("direction") or "").strip().lower()
-        region_id = str(raw.get("region_id") or "").strip()
-        geometry = by_id.get(region_id) or by_direction.get(direction)
-        if geometry is not None:
-            if not direction:
-                direction = geometry.direction
-            if not region_id:
-                region_id = geometry.region_id
-        if not direction:
-            continue
-        try:
-            share = float(raw.get("capacity_share", geometry.capacity_share if geometry else 0.5))
-        except (TypeError, ValueError):
-            share = geometry.capacity_share if geometry else 0.5
-        if share <= 0.0 or share > 1.0:
-            share = geometry.capacity_share if geometry else 0.5
-        capacity = max(1.0, base_capacity * share)
-        counts = _normalize_vehicle_counts(raw.get("vehicle_counts"))
-        try:
-            fallback_total = max(0, int(raw.get("vehicles_detected", 0) or 0))
-        except (TypeError, ValueError):
-            fallback_total = 0
-        if fallback_total <= 0:
-            fallback_total = _counts_total(counts)
-        directional_si = _compute_saturation(counts, fallback_total, capacity)
-        records.append(
-            _make_record(
-                camera_id=camera_id,
-                direction=direction,
-                region_id=region_id or (geometry.region_id if geometry else f"{camera_id}_dir_{direction}"),
-                capacity=capacity,
-                saturation_index=directional_si,
-                observed_at=observed_at,
-                source=source,
-                method="cv_engine",
-                confidence=confidence,
-            )
-        )
-    return records
-
-
 # ---------------------------------------------------------------------------
-# Label manifest fallback
+# Label manifest lookup
 # ---------------------------------------------------------------------------
-
-
-_NOTE_VEHICLES = re.compile(r"vehicles_detected\s*[=:]\s*(\d+)", re.IGNORECASE)
-_NOTE_PCU = re.compile(r"\bpcu(?:_total)?\s*[=:]\s*([0-9]+(?:\.[0-9]+)?)", re.IGNORECASE)
-_NOTE_SI = re.compile(r"(?:\bsi\b|saturation[_ ]index)\s*[=:]\s*([0-9]+(?:\.[0-9]+)?)", re.IGNORECASE)
 
 
 def find_label_path(labels_dir: Optional[Path], archive_dir: Path, camera_id: str, timestamp: int) -> Optional[Path]:
@@ -1034,222 +509,85 @@ def load_label_payload(path: Optional[Path]) -> Optional[Mapping[str, Any]]:
     return payload if isinstance(payload, dict) else None
 
 
+def _record_from_cv_response(
+    camera_id: str,
+    response: Mapping[str, Any],
+    observed_at: str,
+    source: str,
+) -> Optional[VerdictRecord]:
+    """Take the engine's measured severity verbatim; this tool is not a second classifier.
+
+    /predict v2 reports `traffic_severity` from the detector. Only that token is
+    persisted: counts are not rescaled through PCU weights, no capacity constant
+    is applied, and no severity band is inferred from raw vehicle totals.
+    """
+    severity = normalize_label_severity(response.get("traffic_severity"))
+    if severity is None:
+        return None
+    return VerdictRecord(
+        camera_id=camera_id,
+        severity=severity,
+        confidence=_confidence(response.get("confidence")),
+        source=source,
+        observed_at=observed_at,
+        method="cv_engine",
+    )
+
+
 def _record_from_label(
     camera_id: str,
-    base_capacity: float,
-    regions: Sequence[RoadwayRegion],
     label: Mapping[str, Any],
     observed_at: str,
     source: str,
-) -> Optional[List[VerdictRecord]]:
+) -> Optional[VerdictRecord]:
+    """Persist a label manifest's own traffic class and explicit confidence.
+
+    Note text is not parsed: the retired notes embedded PCU/SI values, and
+    re-deriving a class from them would resurrect the retired pipeline.
+    """
     labels = label.get("labels")
     if not isinstance(labels, Mapping):
         return None
-    notes = str(label.get("notes") or "")
-
-    frame_class = normalize_label_severity(labels.get("traffic"))
-    note_pcu = _NOTE_PCU.search(notes)
-    note_si = _NOTE_SI.search(notes)
-    note_vehicles = _NOTE_VEHICLES.search(notes)
-
-    frame_si: Optional[float] = None
-    if note_si is not None:
-        try:
-            frame_si = max(0.0, float(note_si.group(1)))
-        except ValueError:
-            frame_si = None
-    elif note_pcu is not None:
-        try:
-            frame_si = max(0.0, float(note_pcu.group(1))) / max(1.0, base_capacity)
-        except ValueError:
-            frame_si = None
-    elif note_vehicles is not None:
-        try:
-            frame_si = (float(note_vehicles.group(1)) * PCU_WEIGHTS["car"]) / max(1.0, base_capacity)
-        except ValueError:
-            frame_si = None
-
-    if frame_si is None:
-        if frame_class is None:
-            return None
-        frame_si = CANONICAL_REPRESENTATIVE_SI[canonical_severity(frame_class)]
-
-    records = [
-        _make_record(
-            camera_id=camera_id,
-            direction="",
-            region_id="",
-            capacity=base_capacity,
-            saturation_index=frame_si,
-            observed_at=observed_at,
-            source=source,
-            method="label_manifest",
-            confidence=0.75,
-            forced_class=frame_class,
-        )
-    ]
-
-    for region in regions:
-        directional_label = labels.get(f"traffic_dir_{region.direction}")
-        if directional_label is None:
-            directional_label = labels.get(f"traffic_{region.direction}")
-        directional_class = normalize_label_severity(directional_label)
-        directional_capacity = max(1.0, base_capacity * region.capacity_share)
-        if directional_class is not None:
-            directional_si = CANONICAL_REPRESENTATIVE_SI[canonical_severity(directional_class)]
-            forced_class: Optional[str] = directional_class
-        else:
-            directional_si = frame_si
-            forced_class = None
-        records.append(
-            _make_record(
-                camera_id=camera_id,
-                direction=region.direction,
-                region_id=region.region_id,
-                capacity=directional_capacity,
-                saturation_index=directional_si,
-                observed_at=observed_at,
-                source=source,
-                method="label_manifest",
-                confidence=0.70,
-                forced_class=forced_class,
-            )
-        )
-    return records
-
-
-# ---------------------------------------------------------------------------
-# Image fallback and frame orchestration
-# ---------------------------------------------------------------------------
-
-
-def _image_records(
-    camera_id: str,
-    base_capacity: float,
-    regions: Sequence[RoadwayRegion],
-    image_bytes: bytes,
-    observed_at: str,
-    source: str,
-) -> List[VerdictRecord]:
-    frame_si = estimate_image_saturation(image_bytes)
-    records = [
-        _make_record(
-            camera_id=camera_id,
-            direction="",
-            region_id="",
-            capacity=base_capacity,
-            saturation_index=frame_si,
-            observed_at=observed_at,
-            source=source,
-            method="image_heuristic",
-            confidence=0.35,
-        )
-    ]
-    for region in regions:
-        directional_si = estimate_image_saturation(image_bytes, region.polygon)
-        directional_capacity = max(1.0, base_capacity * region.capacity_share)
-        records.append(
-            _make_record(
-                camera_id=camera_id,
-                direction=region.direction,
-                region_id=region.region_id,
-                capacity=directional_capacity,
-                saturation_index=directional_si,
-                observed_at=observed_at,
-                source=source,
-                method="image_heuristic",
-                confidence=0.30,
-            )
-        )
-    return records
-
-
-def _ensure_directional_records(
-    records: List[VerdictRecord],
-    camera_id: str,
-    base_capacity: float,
-    regions: Sequence[RoadwayRegion],
-    image_bytes: bytes,
-    observed_at: str,
-    source: str,
-) -> List[VerdictRecord]:
-    """Complete missing directional observations with the image-content fallback."""
-    if not regions:
-        return records
-    present = {record.direction for record in records if record.direction}
-    completed = list(records)
-    for region in regions:
-        if region.direction in present:
-            continue
-        directional_si = estimate_image_saturation(image_bytes, region.polygon)
-        directional_capacity = max(1.0, base_capacity * region.capacity_share)
-        completed.append(
-            _make_record(
-                camera_id=camera_id,
-                direction=region.direction,
-                region_id=region.region_id,
-                capacity=directional_capacity,
-                saturation_index=directional_si,
-                observed_at=observed_at,
-                source=source,
-                method="image_heuristic",
-                confidence=0.30,
-            )
-        )
-    completed.sort(key=lambda item: (item.direction != "", item.direction, item.region_id))
-    return completed
+    severity = normalize_label_severity(labels.get("traffic"))
+    if severity is None:
+        return None
+    declared = label.get("confidence")
+    if declared is None:
+        declared = labels.get("confidence")
+    confidence = _confidence(declared) if declared is not None else 0.75
+    return VerdictRecord(
+        camera_id=camera_id,
+        severity=severity,
+        confidence=confidence,
+        source=source,
+        observed_at=observed_at,
+        method="label_manifest",
+    )
 
 
 def analyze_frame(
     image_bytes: bytes,
     camera_id: str,
-    base_capacity: float,
-    regions: Sequence[RoadwayRegion],
     observed_at: str,
     cv_client: Optional[CVEngineClient] = None,
     label_payload: Optional[Mapping[str, Any]] = None,
     source: str = "proof_archive",
-) -> Tuple[List[VerdictRecord], str]:
-    """Derive frame-wide and directional verdicts for one visual frame.
-
-    Resolution order is CV engine, existing label manifest, then deterministic
-    image-content heuristic. Missing directional observations are completed from
-    the image fallback so dual-carriageway cameras always receive both records.
-    """
+) -> Tuple[Optional[VerdictRecord], str]:
+    """Return the single measured verdict for a frame, or None when nothing measured it."""
     if cv_client is not None:
-        response = cv_client.predict(image_bytes, regions)
+        response = cv_client.predict(image_bytes)
         if response is not None:
-            records = _record_from_cv_response(
-                camera_id=camera_id,
-                base_capacity=base_capacity,
-                regions=regions,
-                response=response,
-                observed_at=observed_at,
-                source=source,
-            )
-            records = _ensure_directional_records(
-                records, camera_id, base_capacity, regions, image_bytes, observed_at, source
-            )
-            return records, "cv_engine"
+            record = _record_from_cv_response(camera_id, response, observed_at, source)
+            if record is not None:
+                return record, "cv_engine"
+            LOG.warning("CV engine returned no measured severity for %s", camera_id)
 
     if label_payload is not None:
-        records = _record_from_label(
-            camera_id=camera_id,
-            base_capacity=base_capacity,
-            regions=regions,
-            label=label_payload,
-            observed_at=observed_at,
-            source=source,
-        )
-        if records is not None:
-            records = _ensure_directional_records(
-                records, camera_id, base_capacity, regions, image_bytes, observed_at, source
-            )
-            return records, "label_manifest"
+        record = _record_from_label(camera_id, label_payload, observed_at, source)
+        if record is not None:
+            return record, "label_manifest"
 
-    records = _image_records(camera_id, base_capacity, regions, image_bytes, observed_at, source)
-    return records, "image_heuristic"
-
+    return None, "unmeasured"
 
 # ---------------------------------------------------------------------------
 # SQLite schema and persistence
@@ -1506,8 +844,6 @@ def run_ingest(args: argparse.Namespace) -> int:
     db_path = Path(args.db_path).resolve()
     manifest_path = Path(args.manifest_out).resolve()
     labels_dir = _resolve_labels_dir(Path(args.labels_dir).resolve() if args.labels_dir else None, archive_dir)
-    regions_dir = Path(args.roadway_regions_dir).resolve()
-    cameras_file = Path(args.cameras_file).resolve()
 
     if args.verify and args.dry_run:
         LOG.error("--verify and --dry-run are mutually exclusive")
@@ -1517,7 +853,6 @@ def run_ingest(args: argparse.Namespace) -> int:
     if args.limit is not None:
         frames = frames[: max(0, int(args.limit))]
 
-    capacities = load_camera_capacities(cameras_file)
     cv_client = CVEngineClient(args.cv_engine_url, timeout=args.cv_timeout) if args.cv_engine_url else None
 
     connection: Optional[sqlite3.Connection] = None
@@ -1608,17 +943,13 @@ def run_ingest(args: argparse.Namespace) -> int:
             timestamp_values.append(frame.timestamp)
             entry["valid"] = True
 
-            regions = load_roadway_regions(frame.camera_id, regions_dir)
             label_path = find_label_path(labels_dir, archive_dir, frame.camera_id, frame.timestamp)
             label_payload = load_label_payload(label_path)
-            base_capacity = capacities.get(frame.camera_id, CAPACITY_FLOOR)
 
             try:
-                records, method = analyze_frame(
+                record, method = analyze_frame(
                     image_bytes=image_bytes,
                     camera_id=frame.camera_id,
-                    base_capacity=base_capacity,
-                    regions=regions,
                     observed_at=observed_at,
                     cv_client=cv_client,
                     label_payload=label_payload,
@@ -1631,12 +962,17 @@ def run_ingest(args: argparse.Namespace) -> int:
                 frame_index.append(entry)
                 continue
 
-            analyzed_frames += 1
             method_counts[method] += 1
-            all_records.extend(records)
-            buffered_records.extend(records)
             entry["method"] = method
-            entry["verdicts"] = [record.as_manifest() for record in records]
+            if record is None:
+                entry["reason"] = "unmeasured"
+                frame_index.append(entry)
+                continue
+
+            analyzed_frames += 1
+            all_records.append(record)
+            buffered_records.append(record)
+            entry["verdicts"] = [record.as_manifest()]
             frame_index.append(entry)
 
             if connection is not None and not args.verify and not args.dry_run:
@@ -1693,7 +1029,6 @@ def run_ingest(args: argparse.Namespace) -> int:
         "generated_at": format_timestamp(datetime.now(timezone.utc)),
         "archive_dir": str(archive_dir),
         "labels_dir": str(labels_dir) if labels_dir else "",
-        "roadway_regions_dir": str(regions_dir),
         "db_path": str(db_path),
         "mode": "verify" if args.verify else ("dry_run" if args.dry_run else "ingest"),
         "total_frames": len(frames),
@@ -1708,7 +1043,7 @@ def run_ingest(args: argparse.Namespace) -> int:
         "records_attempted": attempted_records,
         "records_inserted": inserted_records,
         "records_skipped_existing": max(0, attempted_records - inserted_records),
-        "directional_records": sum(1 for record in all_records if record.direction),
+        "unmeasured_frames": method_counts.get("unmeasured", 0),
         "method_counts": dict(sorted(method_counts.items())),
         "invalid_reasons": dict(sorted(invalid_reasons.items())),
         "unrecognized_files": unrecognized[:100],
@@ -1779,23 +1114,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--cv-engine-url",
         default=os.environ.get("CV_ENGINE_URL", DEFAULT_CV_ENGINE_URL),
-        help="CV engine base URL. Set an empty string to force the deterministic fallback.",
+        help="CV engine base URL. Set an empty string to ingest label manifests only.",
     )
     parser.add_argument("--cv-timeout", type=float, default=10.0, help="CV engine request timeout in seconds.")
     parser.add_argument(
         "--labels-dir",
         default=None,
         help="Optional Draft-07 label directory. Auto-detected under the proof archive when omitted.",
-    )
-    parser.add_argument(
-        "--roadway-regions-dir",
-        default=str(DEFAULT_ROADWAY_REGIONS_DIR),
-        help="Directional roadway polygon directory.",
-    )
-    parser.add_argument(
-        "--cameras-file",
-        default=str(DEFAULT_CAMERAS_FILE),
-        help="Camera catalog used for per-camera base capacity.",
     )
     return parser
 

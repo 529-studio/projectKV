@@ -240,7 +240,7 @@ class TestCVResponseValidation(unittest.TestCase):
         """Verify mock and standby payloads are never accepted as observations."""
         for source in ("mock", "standby_dummy", "MOCK"):
             valid, reason = ingest_mod.validate_cv_response(
-                {"source": source, "flood_severity": "CLEAR"}
+                {"source": source, "traffic_severity": "CLEAR"}
             )
             self.assertFalse(valid, source)
             self.assertTrue(reason.startswith("rejected_source:"), reason)
@@ -252,29 +252,51 @@ class TestCVResponseValidation(unittest.TestCase):
         self.assertEqual(reason, "error_payload:error")
 
     def test_rejects_empty_or_invalid_status(self) -> None:
-        """Verify missing, empty, and unknown statuses are rejected."""
-        valid_empty, reason_empty = ingest_mod.validate_cv_response({"status": "  "})
+        """Verify missing, empty, and unknown severities are rejected."""
+        valid_empty, reason_empty = ingest_mod.validate_cv_response({"traffic_severity": "  "})
         self.assertFalse(valid_empty)
         self.assertEqual(reason_empty, "empty_status")
 
-        valid_invalid, reason_invalid = ingest_mod.validate_cv_response({"status": "BANANA"})
+        valid_invalid, reason_invalid = ingest_mod.validate_cv_response({"traffic_severity": "BANANA"})
         self.assertFalse(valid_invalid)
         self.assertEqual(reason_invalid, "invalid_status:BANANA")
 
         valid_missing, _ = ingest_mod.validate_cv_response({"vehicle_counts": {}})
         self.assertFalse(valid_missing)
 
+    def test_rejects_retired_schema_version(self) -> None:
+        """A v1 response is not the serving contract and must not be persisted."""
+        valid, reason = ingest_mod.validate_cv_response(
+            {"schema_version": 1, "traffic_severity": "HEAVY"}
+        )
+        self.assertFalse(valid)
+        self.assertEqual(reason, "unsupported_schema_version:1")
+
     def test_accepts_real_engine_payload(self) -> None:
-        """Verify a real engine payload with traffic and flood severity is accepted."""
+        """Verify a v2 engine payload with a measured severity is accepted."""
         payload = {
-            "service": "projectkv-cv-engine",
+            "schema_version": 2,
+            "status": "ok",
+            "model": "yolov8n_640",
             "vehicles_detected": 12,
             "traffic_severity": "MODERATE",
-            "flood_severity": "CLEAR",
             "confidence": 0.88,
         }
         valid, reason = ingest_mod.validate_cv_response(payload)
         self.assertTrue(valid, reason)
+
+    def test_unknown_severity_passes_validation_but_persists_nothing(self) -> None:
+        """UNKNOWN is a valid measurement state; the record builder then refuses it."""
+        valid, _ = ingest_mod.validate_cv_response({"schema_version": 2, "traffic_severity": "UNKNOWN"})
+        self.assertTrue(valid)
+        self.assertIsNone(
+            ingest_mod._record_from_cv_response(
+                "cam-unknown",
+                {"traffic_severity": "UNKNOWN", "confidence": 0.0},
+                "2026-11-03T05:00:00.000000000Z",
+                "proof_archive",
+            )
+        )
 
 
 class TestTimestampRobustness(unittest.TestCase):
@@ -382,16 +404,11 @@ class TestSQLiteIngestion(unittest.TestCase):
         ingest_mod.ensure_history_schema(self.conn)
         rec = ingest_mod.VerdictRecord(
             camera_id="cam_recorded_at",
-            direction="",
-            region_id="",
-            pcu_total=1.0,
-            saturation_index=0.1,
             severity="CLEAR",
-            severity_class="CLEAR",
             confidence=0.9,
             source="proof_archive",
             observed_at="2026-11-03T05:00:00.000000000Z",
-            method="heuristic",
+            method="cv_engine",
         )
         ingest_mod.insert_verdict_batch(self.conn, [rec])
 
@@ -438,16 +455,11 @@ class TestSQLiteIngestion(unittest.TestCase):
 
         rec = ingest_mod.VerdictRecord(
             camera_id="cam_idempotent",
-            direction="a",
-            region_id="reg_1",
-            pcu_total=15.5,
-            saturation_index=0.55,
-            severity="moderate",
-            severity_class="MODERATE",
+            severity="MODERATE",
             confidence=0.92,
             source="proof_archive",
             observed_at="2026-11-03T04:56:32.000000000Z",
-            method="label",
+            method="label_manifest",
         )
 
         attempted1, inserted1 = ingest_mod.insert_verdict_batch(self.conn, [rec])
@@ -460,24 +472,19 @@ class TestSQLiteIngestion(unittest.TestCase):
         cursor.execute("SELECT COUNT(*) FROM hotset_verdict_history_v2 WHERE camera_id='cam_idempotent'")
         self.assertEqual(cursor.fetchone()[0], 1)
 
-    def test_directional_records_collapse_to_one_frame_row(self) -> None:
-        """v2 keys on (camera, observed_at); directional rows cannot duplicate a frame."""
+    def test_duplicate_frame_records_collapse_to_one_row(self) -> None:
+        """v2 keys on (camera, observed_at); a repeated frame cannot duplicate a row."""
         ingest_mod.ensure_history_schema(self.conn)
         rows = [
             ingest_mod.VerdictRecord(
-                camera_id="cam_dir",
-                direction=direction,
-                region_id="",
-                pcu_total=10.0,
-                saturation_index=0.4,
-                severity="moderate",
-                severity_class="MODERATE",
+                camera_id="cam_dup",
+                severity="MODERATE",
                 confidence=0.8,
-                source="proof_archive",
+                source=source,
                 observed_at="2026-11-03T04:56:32.000000000Z",
-                method="label",
+                method="label_manifest",
             )
-            for direction in ("", "a", "b")
+            for source in ("proof_archive", "proof_archive", "proof_archive")
         ]
         attempted, inserted = ingest_mod.insert_verdict_batch(self.conn, rows)
         self.assertEqual(attempted, 3)
@@ -506,16 +513,11 @@ class TestBatchTransactionsAndRollback(unittest.TestCase):
             records.append(
                 ingest_mod.VerdictRecord(
                     camera_id=f"cam_{i % 5}",
-                    direction="" if i % 2 == 0 else "a",
-                    region_id="",
-                    pcu_total=float(i),
-                    saturation_index=min(1.0, i / 100.0),
-                    severity="clear",
-                    severity_class="CLEAR",
+                    severity="CLEAR",
                     confidence=0.9,
                     source="proof_archive",
                     observed_at=f"2026-11-03T05:{i:02d}:00.000000000Z",
-                    method="heuristic",
+                    method="cv_engine",
                 )
             )
 
@@ -534,16 +536,11 @@ class TestBatchTransactionsAndRollback(unittest.TestCase):
 
         rec = ingest_mod.VerdictRecord(
             camera_id="cam_err",
-            direction="",
-            region_id="",
-            pcu_total=1.0,
-            saturation_index=0.1,
-            severity="clear",
-            severity_class="CLEAR",
+            severity="CLEAR",
             confidence=0.9,
             source="proof_archive",
             observed_at="2026-11-03T05:00:00.000000000Z",
-            method="heuristic",
+            method="cv_engine",
         )
         with self.assertRaises(sqlite3.Error):
             ingest_mod.insert_verdict_batch(bad_conn, [rec])
@@ -569,6 +566,22 @@ class TestReplayManifestAndCLI(unittest.TestCase):
         (cam2 / "1793681912_sample.jpg").write_bytes(VALID_JPEG_BYTES)
         # Corrupt file
         (cam2 / "1793681972_sample.jpg").write_bytes(b"CORRUPT DATA")
+
+        # One recorded label so the label-manifest source persists a real row.
+        labels_dir = Path(self.temp_dir.name) / "labels" / "proofs"
+        labels_dir.mkdir(parents=True, exist_ok=True)
+        (labels_dir / "cam_01_1793681792.json").write_text(
+            json.dumps(
+                {
+                    "frame_id": "cam_01_1793681792",
+                    "camera_id": "cam_01",
+                    "labels": {"traffic": "MODERATE", "flood": "UNKNOWN"},
+                    "annotator": "fixture",
+                    "annotated_at": "2026-11-03T05:00:00Z",
+                }
+            ),
+            encoding="utf-8",
+        )
 
     def tearDown(self) -> None:
         self.temp_dir.cleanup()
@@ -605,13 +618,17 @@ class TestReplayManifestAndCLI(unittest.TestCase):
         self.assertIn("cam_02", manifest_data["camera_ids"])
         self.assertEqual(manifest_data["timestamp_range"]["start_unix"], 1793681792)
 
-        # Verify SQLite rows
+        # Only the labelled frame carries a measured severity; the other valid
+        # frames are unmeasured and must not be persisted as CLEAR.
+        self.assertEqual(manifest_data["analyzed_frames"], 1)
+        self.assertEqual(manifest_data["unmeasured_frames"], 2)
+
         conn = sqlite3.connect(str(self.db_path))
         cursor = conn.cursor()
-        cursor.execute("SELECT COUNT(*) FROM hotset_verdict_history_v2")
-        count = cursor.fetchone()[0]
+        cursor.execute("SELECT camera_id, severity, confidence FROM hotset_verdict_history_v2")
+        rows = cursor.fetchall()
         conn.close()
-        self.assertGreaterEqual(count, 3)
+        self.assertEqual(rows, [("cam_01", "MODERATE", 0.75)])
 
     def test_cli_dry_run_does_not_modify_database(self) -> None:
         """Verify --dry-run parses frames and writes manifest without modifying DB."""
