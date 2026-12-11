@@ -20,7 +20,7 @@ Issue #531 establishes an automated, safe feed health audit tool (`tools/eval/cu
    - If culling an offline camera would cause active coverage along any corridor with $\ge 2$ cameras to fall below the minimum threshold (e.g. $< 50\%$), the camera is preserved and flagged with `cull_blocked: "corridor_floor"`.
 3. **Execution Modes**:
    - `--dry-run`: Emits detailed audit report and statistics without mutating `cameras_enriched.json`.
-   - Mutating mode: Updates camera records to `status: "stale_culled"` and `isOnline: false`.
+   - Mutating mode: Sets `cullState: "culled"` on culled records. `status` / `isOnline` are owned by the live probe pipeline and are never written here (see Lesson 635).
    - Emits structured audit summary JSON (`reports/camera_cull_audit.json`).
 
 ### B. Automation & Workflow

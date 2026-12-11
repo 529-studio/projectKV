@@ -13,7 +13,7 @@
 - **Core Invariants**:
   - **14-Day Inactivity Threshold**: Feeds experiencing transient glitches or brief maintenance are never culled. Feeds must experience $\ge 14$ consecutive days of blackout or persistent HTTP errors before becoming eligible for culling.
   - **Arterial Corridor Coverage Floor**: Culling must never create a coverage void along arterial commuter corridors. If culling an offline camera would cause active camera coverage on a multi-camera corridor ($\ge 2$ cameras) to fall below 50% (`--min-corridor-coverage 0.50`), the camera is protected from culling and flagged for manual field review.
-  - **Zero Destructive Data Loss**: Culled cameras are updated to `status: "stale_culled"` and `isOnline: false`, preserving their coordinate and taxonomy metadata in the catalog JSON so they can be seamlessly reactivated if the Department of Transport restores the physical feed.
+  - **Zero Destructive Data Loss**: Culled cameras carry `cullState: "culled"` (see Lesson 635 for the post-#635 single-owner split), preserving their coordinate and taxonomy metadata as well as the probe-owned `status` / `isOnline` values in the catalog JSON so they can be seamlessly reactivated if the Department of Transport restores the physical feed.
 
 ---
 
@@ -48,7 +48,7 @@ Issue #531 mandated a safe, automated feed health audit toolchain with arterial 
 ## 3. Verification & Empirical Results
 
 1. **Unit Testing (`tools/eval/test_cull_dead_cameras.py`)**:
-   - Verified corridor indexing, dry-run non-mutation, active status updates (`status: "stale_culled"`, `isOnline: false`), and corridor floor protection.
+   - Verified corridor indexing, dry-run non-mutation, `cullState: "culled"` marking with untouched liveness fields, and corridor floor protection.
 2. **Catalog Dry-Run Audit on `cameras_enriched.json`**:
    - **Total Cameras**: 837
    - **Previously Offline**: 118

@@ -66,6 +66,32 @@ jobs:
             --output-report /tmp/camera_cull_audit.json \
             $EXTRA_ARGS
 
+      - name: Assert Cull Did Not Touch Liveness Fields
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import subprocess
+
+          committed = json.loads(
+              subprocess.check_output(["git", "show", "HEAD:cameras_enriched.json"], text=True)
+          )
+          with open("cameras_enriched.json", encoding="utf-8") as f:
+              working = json.load(f)
+
+          def liveness(cameras):
+              return {c["id"]: (c.get("status"), c.get("isOnline")) for c in cameras}
+
+          before, after = liveness(committed), liveness(working)
+          drift = {cid: (before[cid], after.get(cid)) for cid in before if before[cid] != after.get(cid)}
+          if drift:
+              print("status/isOnline are owned by camera-health-audit; culling must not write them:")
+              for cid, (b, a) in list(drift.items())[:10]:
+                  print(f"  {cid}: {b} -> {a}")
+              raise SystemExit(1)
+          print(f"liveness untouched across {len(before)} cameras")
+          PY
+
       - name: Validate Catalog Schema Integrity
         run: |
           python3 -c '
@@ -121,7 +147,7 @@ jobs:
 
           **Summary:** \`${CHANGED}\`
 
-          - Persistent dead feeds (>14 days offline) marked \`status: "stale_culled"\`, \`isOnline: false\`.
+          - Persistent dead feeds (>14 days offline) marked \`cullState: "culled"\`; liveness fields (\`status\` / \`isOnline\`) are owned by \`camera-health-audit\` and left untouched.
           - Multi-camera arterial corridors protected at >= 50% active coverage.
           - Full audit telemetry attached as \`camera-cull-audit-report\` artifact.
 

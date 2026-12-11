@@ -31,8 +31,9 @@ This runbook documents the automated feed health audit toolchain and corridor sa
    - Every camera belongs to one or more corridors via `road_keys` or `road_key`.
    - Culling is strictly prohibited if removing an active camera causes the active camera ratio along any multi-camera corridor ($\ge 2$ cameras) to fall below **50%** (`--min-corridor-coverage 0.50`).
    - Protected cameras are recorded in `reports/camera_cull_audit.json` under `protected_cameras` with `projected_coverage` metrics.
-3. **Audit Trail**:
-   - Culled cameras are assigned `status: "stale_culled"` and `isOnline: false`.
+3. **Audit Trail & Liveness Ownership**:
+   - Culled cameras are assigned `cullState: "culled"`.
+   - `status` and `isOnline` are owned exclusively by the live probe pipeline (`.github/workflows/camera-health-audit.yml` → `tools/crawler/sync_catalog_from_audit.js`). The culling tool reads them as evidence and must never write them; the workflow asserts this invariant after every run.
    - Raw records remain preserved in the catalog JSON structure to enable subsequent restoration if DOT revives the feed.
 
 ---
