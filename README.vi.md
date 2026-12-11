@@ -60,17 +60,17 @@ YOLOv8n detect 640 px, bốn lớp (motorcycle, car, bus, truck). Không còn
 segmentation, depth, hazard, PCU/Saturation Index hay dự báo.
 
 ```bash
-# Huấn luyện YOLOv8n detect off-box (ghi vào runs/detect)
+# Huấn luyện YOLOv8n detect off-box (ghi vào models/cv_detect_vn_640.pt)
 make train-detect
 
-# Export + kiểm tra graph ONNX mà engine nạp
-make export-detect DET_WEIGHTS=runs/detect/train/weights/best.pt
+# Export + kiểm tra graph ONNX tĩnh 640 px mà engine nạp
+make export-detect
 
-# Chấm điểm engine và xuất báo cáo gate
+# Chấm điểm tập held-out và xuất báo cáo gate
 make eval-detect
 
-# Hiệu chỉnh ngưỡng và allowlist theo camera
-make calibrate-cameras
+# Hiệu chỉnh ngưỡng cảnh báo theo từng camera (chỉ là evidence, không phải policy phục vụ)
+make calibrate-detect-thresholds
 ```
 
 Chi tiết: [`docs/cv-detection-dataset-v1.md`](docs/cv-detection-dataset-v1.md).

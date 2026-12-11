@@ -14,8 +14,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY services/cv-engine/requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r /app/requirements.txt
 
-# One file, one runtime. The engine has no hazard/calibration imports, so there is
-# nothing else to copy and no module that can fail at container start.
+# One runtime, one serving contract. `serving_contract.py` holds the taxonomy,
+# severity thresholds and camera-policy document contract; the offline dataset,
+# evaluation and calibration tools import the same file, which is what stops
+# training-time class order or thresholds from drifting from what is served.
+COPY services/cv-engine/serving_contract.py /app/
 COPY services/cv-engine/server.py /app/
 
 # Model weights are bind-mounted at /app/models (see docker-compose.stg.yml), never
@@ -25,6 +28,7 @@ ENV PORT=8000 \
     MODEL_DIR=/app/models \
     CV_ONNX_MODEL=/app/models/yolov8n.onnx \
     CV_INPUT_RESOLUTION=640 \
+    CV_CAMERA_POLICY="" \
     PYTHONUNBUFFERED=1
 
 EXPOSE 8000

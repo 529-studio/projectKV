@@ -1,0 +1,4745 @@
+{
+  "generated_at": "2026-12-10T09:41:21.022540+00:00",
+  "fit_source": "live_history",
+  "data_provenance": {
+    "source": "r2_archive",
+    "dataset": "data/cv_detect_v1",
+    "split": "test",
+    "frames": 352,
+    "labels": "teacher-or-human, see label_source_summary"
+  },
+  "split": "test",
+  "weights": "models/cv_detect_vn_640.pt",
+  "weights_sha256": "5f36a43c9397f8f2ec22ef02da627a2c82621a3aa8cee6942dc6c5f9fe1d617c",
+  "model_classes": "vn",
+  "imgsz": 640,
+  "conf": 0.25,
+  "iou": 0.45,
+  "frames": 352,
+  "cameras": 14,
+  "detection": {
+    "per_class": {
+      "motorcycle": {
+        "ap50": 0.7886861913188313,
+        "ap50_95": 0.5322688763768442,
+        "ground_truth_boxes": 680
+      },
+      "car": {
+        "ap50": 0.8627041448422267,
+        "ap50_95": 0.7162805442427415,
+        "ground_truth_boxes": 1806
+      },
+      "bus": {
+        "ap50": 0.609121410044169,
+        "ap50_95": 0.44084477332595345,
+        "ground_truth_boxes": 137
+      },
+      "truck": {
+        "ap50": 0.6225175326813411,
+        "ap50_95": 0.4795665345738172,
+        "ground_truth_boxes": 172
+      }
+    },
+    "map50": 0.720757319721642,
+    "map50_95": 0.542240182129839,
+    "undefined_classes": []
+  },
+  "severity": {
+    "per_class": {
+      "CLEAR": {
+        "precision": 0.896551724137931,
+        "recall": 0.18055555555555555,
+        "f1": 0.30057803468208094,
+        "support": 144
+      },
+      "MODERATE": {
+        "precision": 0.4666666666666667,
+        "recall": 0.16666666666666666,
+        "f1": 0.2456140350877193,
+        "support": 42
+      },
+      "HEAVY": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 4
+      },
+      "CONGESTED": {
+        "precision": null,
+        "recall": null,
+        "f1": null,
+        "support": 0
+      }
+    },
+    "macro_f1": 0.1820640232566001,
+    "congested_recall": null,
+    "support": {
+      "CLEAR": 144,
+      "MODERATE": 42,
+      "HEAVY": 4,
+      "CONGESTED": 0
+    },
+    "frames_with_label": 190,
+    "unknown_predictions": 136,
+    "confusion": {
+      "CLEAR": {
+        "CLEAR": 26,
+        "MODERATE": 8,
+        "HEAVY": 2,
+        "CONGESTED": 0
+      },
+      "MODERATE": {
+        "CLEAR": 3,
+        "MODERATE": 7,
+        "HEAVY": 8,
+        "CONGESTED": 0
+      },
+      "HEAVY": {
+        "CLEAR": 0,
+        "MODERATE": 0,
+        "HEAVY": 0,
+        "CONGESTED": 0
+      },
+      "CONGESTED": {
+        "CLEAR": 0,
+        "MODERATE": 0,
+        "HEAVY": 0,
+        "CONGESTED": 0
+      }
+    },
+    "ece": 0.10137983475274948,
+    "ece_raw": 0.19241067634454126,
+    "calibration_applied": true,
+    "frames_with_unknown_truth": 162,
+    "per_camera_support": {
+      "56de42f611f398ec0c48127d": {
+        "frames": 26,
+        "used": 18
+      },
+      "56de42f611f398ec0c481298": {
+        "frames": 21,
+        "used": 12
+      },
+      "56de42f611f398ec0c481299": {
+        "frames": 28,
+        "used": 13
+      },
+      "5822b5ededeb6c0012a2d66a": {
+        "frames": 27,
+        "used": 17
+      },
+      "586e1d4ef9fab7001111b0a2": {
+        "frames": 38,
+        "used": 13
+      },
+      "5874769eb807da0011e33cec": {
+        "frames": 43,
+        "used": 12
+      },
+      "58af8b69bd82540010390c28": {
+        "frames": 29,
+        "used": 17
+      },
+      "58af8d68bd82540010390c2e": {
+        "frames": 16,
+        "used": 11
+      },
+      "58df4e22dc195800111e04bb": {
+        "frames": 14,
+        "used": 10
+      },
+      "595f89323dcfc400106f28ee": {
+        "frames": 31,
+        "used": 19
+      },
+      "5a606cd08576340017d06628": {
+        "frames": 5,
+        "used": 2
+      },
+      "5d8cdbdc766c88001718896a": {
+        "frames": 50,
+        "used": 34
+      },
+      "5deb576d1dc17d7c5515acf2": {
+        "frames": 16,
+        "used": 9
+      },
+      "66b1c426779f74001867415e": {
+        "frames": 8,
+        "used": 3
+      }
+    },
+    "truth_source": "auto_harvester_count_derived"
+  },
+  "severity_all_cameras": {
+    "per_class": {
+      "CLEAR": {
+        "precision": 0.9514563106796117,
+        "recall": 0.6805555555555556,
+        "f1": 0.7935222672064778,
+        "support": 144
+      },
+      "MODERATE": {
+        "precision": 0.4482758620689655,
+        "recall": 0.6190476190476191,
+        "f1": 0.52,
+        "support": 42
+      },
+      "HEAVY": {
+        "precision": 0.21052631578947367,
+        "recall": 1.0,
+        "f1": 0.34782608695652173,
+        "support": 4
+      },
+      "CONGESTED": {
+        "precision": null,
+        "recall": null,
+        "f1": null,
+        "support": 0
+      }
+    },
+    "macro_f1": 0.5537827847209998,
+    "congested_recall": null,
+    "support": {
+      "CLEAR": 144,
+      "MODERATE": 42,
+      "HEAVY": 4,
+      "CONGESTED": 0
+    },
+    "frames_with_label": 190,
+    "unknown_predictions": 10,
+    "confusion": {
+      "CLEAR": {
+        "CLEAR": 98,
+        "MODERATE": 32,
+        "HEAVY": 4,
+        "CONGESTED": 0
+      },
+      "MODERATE": {
+        "CLEAR": 5,
+        "MODERATE": 26,
+        "HEAVY": 11,
+        "CONGESTED": 0
+      },
+      "HEAVY": {
+        "CLEAR": 0,
+        "MODERATE": 0,
+        "HEAVY": 4,
+        "CONGESTED": 0
+      },
+      "CONGESTED": {
+        "CLEAR": 0,
+        "MODERATE": 0,
+        "HEAVY": 0,
+        "CONGESTED": 0
+      }
+    },
+    "ece": 0.012873647848417095,
+    "ece_raw": 0.12722708006775196,
+    "calibration_applied": true,
+    "frames_with_unknown_truth": 162,
+    "per_camera_support": {
+      "56de42f611f398ec0c48127d": {
+        "frames": 26,
+        "used": 18
+      },
+      "56de42f611f398ec0c481298": {
+        "frames": 21,
+        "used": 12
+      },
+      "56de42f611f398ec0c481299": {
+        "frames": 28,
+        "used": 13
+      },
+      "5822b5ededeb6c0012a2d66a": {
+        "frames": 27,
+        "used": 17
+      },
+      "586e1d4ef9fab7001111b0a2": {
+        "frames": 38,
+        "used": 13
+      },
+      "5874769eb807da0011e33cec": {
+        "frames": 43,
+        "used": 12
+      },
+      "58af8b69bd82540010390c28": {
+        "frames": 29,
+        "used": 17
+      },
+      "58af8d68bd82540010390c2e": {
+        "frames": 16,
+        "used": 11
+      },
+      "58df4e22dc195800111e04bb": {
+        "frames": 14,
+        "used": 10
+      },
+      "595f89323dcfc400106f28ee": {
+        "frames": 31,
+        "used": 19
+      },
+      "5a606cd08576340017d06628": {
+        "frames": 5,
+        "used": 2
+      },
+      "5d8cdbdc766c88001718896a": {
+        "frames": 50,
+        "used": 34
+      },
+      "5deb576d1dc17d7c5515acf2": {
+        "frames": 16,
+        "used": 9
+      },
+      "66b1c426779f74001867415e": {
+        "frames": 8,
+        "used": 3
+      }
+    },
+    "truth_source": "auto_harvester_count_derived"
+  },
+  "per_camera": {
+    "56de42f611f398ec0c48127d": {
+      "frames": 26,
+      "ground_truth_boxes": 55,
+      "map50": 0.5062913900085662,
+      "map50_95": 0.3516206048241885,
+      "per_class_ap50": {
+        "motorcycle": null,
+        "car": 0.9239146740761036,
+        "bus": 0.37623762376237624,
+        "truck": 0.21872187218721864
+      }
+    },
+    "56de42f611f398ec0c481298": {
+      "frames": 21,
+      "ground_truth_boxes": 192,
+      "map50": 0.6469953597826512,
+      "map50_95": 0.540098045798898,
+      "per_class_ap50": {
+        "motorcycle": 0.7375872631974406,
+        "car": 0.8220113376493352,
+        "bus": 0.43762376237623785,
+        "truck": 0.5907590759075911
+      }
+    },
+    "56de42f611f398ec0c481299": {
+      "frames": 28,
+      "ground_truth_boxes": 232,
+      "map50": 0.6714865416475443,
+      "map50_95": 0.5453478546555325,
+      "per_class_ap50": {
+        "motorcycle": 0.7013624301772584,
+        "car": 0.8629475343311719,
+        "bus": 0.504950495049505,
+        "truck": 0.6166857070322418
+      }
+    },
+    "5822b5ededeb6c0012a2d66a": {
+      "frames": 27,
+      "ground_truth_boxes": 263,
+      "map50": 0.808441479006784,
+      "map50_95": 0.6990093689178887,
+      "per_class_ap50": {
+        "motorcycle": 0.8510281411209324,
+        "car": 0.9008895900877222,
+        "bus": 0.6633663366336634,
+        "truck": 0.8184818481848181
+      }
+    },
+    "586e1d4ef9fab7001111b0a2": {
+      "frames": 38,
+      "ground_truth_boxes": 335,
+      "map50": 0.6630507673666317,
+      "map50_95": 0.4931212889151184,
+      "per_class_ap50": {
+        "motorcycle": 0.5743925883295051,
+        "car": 0.7649246870631093,
+        "bus": 0.7612592028433612,
+        "truck": 0.5516265912305509
+      }
+    },
+    "5874769eb807da0011e33cec": {
+      "frames": 43,
+      "ground_truth_boxes": 313,
+      "map50": 0.622748714861385,
+      "map50_95": 0.49485011091603437,
+      "per_class_ap50": {
+        "motorcycle": 0.6943455445793274,
+        "car": 0.8546869936340903,
+        "bus": 0.33663366336633677,
+        "truck": 0.6053286578657859
+      }
+    },
+    "58af8b69bd82540010390c28": {
+      "frames": 29,
+      "ground_truth_boxes": 129,
+      "map50": 0.6186792400344743,
+      "map50_95": 0.538744160007014,
+      "per_class_ap50": {
+        "motorcycle": 0.652679553669652,
+        "car": 0.8698921919467941,
+        "bus": 0.5544554455445537,
+        "truck": 0.3976897689768972
+      }
+    },
+    "58af8d68bd82540010390c2e": {
+      "frames": 16,
+      "ground_truth_boxes": 189,
+      "map50": 0.702596259515479,
+      "map50_95": 0.5916650248043034,
+      "per_class_ap50": {
+        "motorcycle": 0.8257794852637429,
+        "car": 0.9146385560985032,
+        "bus": 0.524752475247525,
+        "truck": 0.545214521452145
+      }
+    },
+    "58df4e22dc195800111e04bb": {
+      "frames": 14,
+      "ground_truth_boxes": 119,
+      "map50": 0.7197394135560577,
+      "map50_95": 0.5964021676391309,
+      "per_class_ap50": {
+        "motorcycle": 0.5559438296770848,
+        "car": 0.8371553227305796,
+        "bus": 0.7037274315666848,
+        "truck": 0.7821310702498819
+      }
+    },
+    "595f89323dcfc400106f28ee": {
+      "frames": 31,
+      "ground_truth_boxes": 202,
+      "map50": 0.6083669949917258,
+      "map50_95": 0.48453327083396475,
+      "per_class_ap50": {
+        "motorcycle": 0.7299980080899343,
+        "car": 0.7213206751434276,
+        "bus": 0.430309789833719,
+        "truck": 0.551839506899822
+      }
+    },
+    "5a606cd08576340017d06628": {
+      "frames": 5,
+      "ground_truth_boxes": 72,
+      "map50": 0.8004789976575954,
+      "map50_95": 0.6937361020213744,
+      "per_class_ap50": {
+        "motorcycle": 0.6057430400019846,
+        "car": 0.8849518285161847,
+        "bus": 0.7937293729372936,
+        "truck": 0.9174917491749187
+      }
+    },
+    "5d8cdbdc766c88001718896a": {
+      "frames": 50,
+      "ground_truth_boxes": 449,
+      "map50": 0.702341831655358,
+      "map50_95": 0.5793454661468229,
+      "per_class_ap50": {
+        "motorcycle": 0.8716640004350192,
+        "car": 0.8661877130866412,
+        "bus": 0.5623762376237627,
+        "truck": 0.509139375476009
+      }
+    },
+    "5deb576d1dc17d7c5515acf2": {
+      "frames": 16,
+      "ground_truth_boxes": 134,
+      "map50": 0.807980414581997,
+      "map50_95": 0.7002843136343939,
+      "per_class_ap50": {
+        "motorcycle": 0.7825087747724389,
+        "car": 0.8949574380109945,
+        "bus": 1.0,
+        "truck": 0.5544554455445545
+      }
+    },
+    "66b1c426779f74001867415e": {
+      "frames": 8,
+      "ground_truth_boxes": 111,
+      "map50": 0.6060280188333982,
+      "map50_95": 0.5099699627032885,
+      "per_class_ap50": {
+        "motorcycle": 0.6107024988213106,
+        "car": 0.813409576512282,
+        "bus": 0.6633663366336634,
+        "truck": 0.33663366336633666
+      }
+    }
+  },
+  "label_source_summary": {
+    "teacher:coco_yolov8n_640": 352
+  },
+  "gate": {
+    "status": "BLOCKED",
+    "reason": "validation/test labels are not human-verified: teacher:coco_yolov8n_640",
+    "metrics_met": false,
+    "checks": {
+      "motorcycle_map50": {
+        "target": 0.65,
+        "value": 0.7886861913188313,
+        "met": true
+      },
+      "car_map50": {
+        "target": 0.65,
+        "value": 0.8627041448422267,
+        "met": true
+      },
+      "bus_map50": {
+        "target": 0.5,
+        "value": 0.609121410044169,
+        "met": true
+      },
+      "truck_map50": {
+        "target": 0.5,
+        "value": 0.6225175326813411,
+        "met": true
+      },
+      "severity_macro_f1": {
+        "target": 0.6,
+        "value": 0.1820640232566001,
+        "met": false
+      },
+      "congested_recall": {
+        "target": 0.6,
+        "value": null,
+        "met": false
+      },
+      "ece": {
+        "target": 0.1,
+        "value": 0.10137983475274948,
+        "met": false
+      }
+    },
+    "label_source_summary": {
+      "teacher:coco_yolov8n_640": 352
+    }
+  },
+  "per_frame": {
+    "56de42f611f398ec0c48127d_1795064428": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "unknown",
+      "boxes": 1,
+      "mean_score": 0.3616674542427063,
+      "counts": {
+        "motorcycle": 0,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c48127d_1795069239": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "unknown",
+      "boxes": 3,
+      "mean_score": 0.4986114700635274,
+      "counts": {
+        "motorcycle": 0,
+        "car": 2,
+        "bus": 1,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c48127d_1795084228": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "unknown",
+      "boxes": 3,
+      "mean_score": 0.6849478185176849,
+      "counts": {
+        "motorcycle": 0,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c48127d_1795325819": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "unknown",
+      "boxes": 4,
+      "mean_score": 0.7207597494125366,
+      "counts": {
+        "motorcycle": 0,
+        "car": 3,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "56de42f611f398ec0c48127d_1795480225": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "unknown",
+      "boxes": 1,
+      "mean_score": 0.8854761719703674,
+      "counts": {
+        "motorcycle": 0,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c48127d_1795509177": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "unknown",
+      "boxes": 5,
+      "mean_score": 0.5522036910057068,
+      "counts": {
+        "motorcycle": 0,
+        "car": 5,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c48127d_1795516224": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "unknown",
+      "boxes": 4,
+      "mean_score": 0.5702295452356339,
+      "counts": {
+        "motorcycle": 0,
+        "car": 3,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "56de42f611f398ec0c48127d_1795522740": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "unknown",
+      "boxes": 1,
+      "mean_score": 0.7391856908798218,
+      "counts": {
+        "motorcycle": 0,
+        "car": 0,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "56de42f611f398ec0c48127d_1795772210": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "CLEAR",
+      "boxes": 7,
+      "mean_score": 0.6828335097857884,
+      "counts": {
+        "motorcycle": 0,
+        "car": 4,
+        "bus": 0,
+        "truck": 3
+      }
+    },
+    "56de42f611f398ec0c48127d_1795775410": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "CLEAR",
+      "boxes": 6,
+      "mean_score": 0.7115001281102499,
+      "counts": {
+        "motorcycle": 0,
+        "car": 5,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "56de42f611f398ec0c48127d_1795776246": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "CLEAR",
+      "boxes": 1,
+      "mean_score": 0.4468744397163391,
+      "counts": {
+        "motorcycle": 0,
+        "car": 0,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "56de42f611f398ec0c48127d_1795776376": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "CLEAR",
+      "boxes": 5,
+      "mean_score": 0.7194470942020417,
+      "counts": {
+        "motorcycle": 0,
+        "car": 4,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "56de42f611f398ec0c48127d_1795776458": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "CLEAR",
+      "boxes": 0,
+      "mean_score": 0.0,
+      "counts": {
+        "motorcycle": 0,
+        "car": 0,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c48127d_1795800166": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "CLEAR",
+      "boxes": 3,
+      "mean_score": 0.5386144816875458,
+      "counts": {
+        "motorcycle": 0,
+        "car": 1,
+        "bus": 0,
+        "truck": 2
+      }
+    },
+    "56de42f611f398ec0c48127d_1795804063": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "CLEAR",
+      "boxes": 0,
+      "mean_score": 0.0,
+      "counts": {
+        "motorcycle": 0,
+        "car": 0,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c48127d_1795858365": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "CLEAR",
+      "boxes": 1,
+      "mean_score": 0.25586172938346863,
+      "counts": {
+        "motorcycle": 0,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c48127d_1795862288": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "CLEAR",
+      "boxes": 4,
+      "mean_score": 0.4343390315771103,
+      "counts": {
+        "motorcycle": 0,
+        "car": 4,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c48127d_1795866165": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "CLEAR",
+      "boxes": 3,
+      "mean_score": 0.7219548026720682,
+      "counts": {
+        "motorcycle": 0,
+        "car": 2,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "56de42f611f398ec0c48127d_1795870064": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "CLEAR",
+      "boxes": 2,
+      "mean_score": 0.3108041435480118,
+      "counts": {
+        "motorcycle": 0,
+        "car": 2,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c48127d_1795873964": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "CLEAR",
+      "boxes": 2,
+      "mean_score": 0.43679940700531006,
+      "counts": {
+        "motorcycle": 0,
+        "car": 2,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c48127d_1795877567": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "CLEAR",
+      "boxes": 0,
+      "mean_score": 0.0,
+      "counts": {
+        "motorcycle": 0,
+        "car": 0,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c48127d_1795881464": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "CLEAR",
+      "boxes": 1,
+      "mean_score": 0.8035085797309875,
+      "counts": {
+        "motorcycle": 0,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c48127d_1795998632": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "CLEAR",
+      "boxes": 1,
+      "mean_score": 0.7204893231391907,
+      "counts": {
+        "motorcycle": 0,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c48127d_1796016599": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "CLEAR",
+      "boxes": 2,
+      "mean_score": 0.6870580613613129,
+      "counts": {
+        "motorcycle": 0,
+        "car": 1,
+        "bus": 1,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c48127d_1796034612": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "CLEAR",
+      "boxes": 6,
+      "mean_score": 0.7314318120479584,
+      "counts": {
+        "motorcycle": 0,
+        "car": 4,
+        "bus": 2,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c48127d_1796038191": {
+      "camera_id": "56de42f611f398ec0c48127d",
+      "harvester_traffic": "CLEAR",
+      "boxes": 1,
+      "mean_score": 0.7639375329017639,
+      "counts": {
+        "motorcycle": 0,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481298_1794286820": {
+      "camera_id": "56de42f611f398ec0c481298",
+      "harvester_traffic": "unknown",
+      "boxes": 10,
+      "mean_score": 0.7739885210990906,
+      "counts": {
+        "motorcycle": 4,
+        "car": 5,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "56de42f611f398ec0c481298_1794291859": {
+      "camera_id": "56de42f611f398ec0c481298",
+      "harvester_traffic": "unknown",
+      "boxes": 5,
+      "mean_score": 0.7823211193084717,
+      "counts": {
+        "motorcycle": 0,
+        "car": 5,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481298_1794306640": {
+      "camera_id": "56de42f611f398ec0c481298",
+      "harvester_traffic": "unknown",
+      "boxes": 21,
+      "mean_score": 0.6155690167631421,
+      "counts": {
+        "motorcycle": 14,
+        "car": 6,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "56de42f611f398ec0c481298_1794912725": {
+      "camera_id": "56de42f611f398ec0c481298",
+      "harvester_traffic": "unknown",
+      "boxes": 7,
+      "mean_score": 0.6034295516354697,
+      "counts": {
+        "motorcycle": 0,
+        "car": 7,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481298_1794961811": {
+      "camera_id": "56de42f611f398ec0c481298",
+      "harvester_traffic": "unknown",
+      "boxes": 3,
+      "mean_score": 0.6718727747599283,
+      "counts": {
+        "motorcycle": 0,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481298_1794990125": {
+      "camera_id": "56de42f611f398ec0c481298",
+      "harvester_traffic": "unknown",
+      "boxes": 10,
+      "mean_score": 0.6275078028440475,
+      "counts": {
+        "motorcycle": 0,
+        "car": 5,
+        "bus": 1,
+        "truck": 4
+      }
+    },
+    "56de42f611f398ec0c481298_1794997816": {
+      "camera_id": "56de42f611f398ec0c481298",
+      "harvester_traffic": "unknown",
+      "boxes": 29,
+      "mean_score": 0.683141696042028,
+      "counts": {
+        "motorcycle": 22,
+        "car": 7,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481298_1795259511": {
+      "camera_id": "56de42f611f398ec0c481298",
+      "harvester_traffic": "unknown",
+      "boxes": 13,
+      "mean_score": 0.6344985021994665,
+      "counts": {
+        "motorcycle": 10,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481298_1795261190": {
+      "camera_id": "56de42f611f398ec0c481298",
+      "harvester_traffic": "unknown",
+      "boxes": 7,
+      "mean_score": 0.5870906497750964,
+      "counts": {
+        "motorcycle": 4,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481298_1795885356": {
+      "camera_id": "56de42f611f398ec0c481298",
+      "harvester_traffic": "CLEAR",
+      "boxes": 7,
+      "mean_score": 0.6848360342638833,
+      "counts": {
+        "motorcycle": 0,
+        "car": 5,
+        "bus": 1,
+        "truck": 1
+      }
+    },
+    "56de42f611f398ec0c481298_1795889256": {
+      "camera_id": "56de42f611f398ec0c481298",
+      "harvester_traffic": "CLEAR",
+      "boxes": 0,
+      "mean_score": 0.0,
+      "counts": {
+        "motorcycle": 0,
+        "car": 0,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481298_1795893156": {
+      "camera_id": "56de42f611f398ec0c481298",
+      "harvester_traffic": "CLEAR",
+      "boxes": 3,
+      "mean_score": 0.7331279516220093,
+      "counts": {
+        "motorcycle": 0,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481298_1795897056": {
+      "camera_id": "56de42f611f398ec0c481298",
+      "harvester_traffic": "CLEAR",
+      "boxes": 1,
+      "mean_score": 0.6871939301490784,
+      "counts": {
+        "motorcycle": 0,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481298_1795900656": {
+      "camera_id": "56de42f611f398ec0c481298",
+      "harvester_traffic": "CLEAR",
+      "boxes": 1,
+      "mean_score": 0.2908032238483429,
+      "counts": {
+        "motorcycle": 0,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481298_1795904256": {
+      "camera_id": "56de42f611f398ec0c481298",
+      "harvester_traffic": "CLEAR",
+      "boxes": 4,
+      "mean_score": 0.6976912021636963,
+      "counts": {
+        "motorcycle": 1,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481298_1795908158": {
+      "camera_id": "56de42f611f398ec0c481298",
+      "harvester_traffic": "MODERATE",
+      "boxes": 16,
+      "mean_score": 0.717288576066494,
+      "counts": {
+        "motorcycle": 1,
+        "car": 13,
+        "bus": 2,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481298_1795928425": {
+      "camera_id": "56de42f611f398ec0c481298",
+      "harvester_traffic": "CLEAR",
+      "boxes": 16,
+      "mean_score": 0.8055791184306145,
+      "counts": {
+        "motorcycle": 0,
+        "car": 12,
+        "bus": 1,
+        "truck": 3
+      }
+    },
+    "56de42f611f398ec0c481298_1795930167": {
+      "camera_id": "56de42f611f398ec0c481298",
+      "harvester_traffic": "CLEAR",
+      "boxes": 15,
+      "mean_score": 0.7897121608257294,
+      "counts": {
+        "motorcycle": 11,
+        "car": 4,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481298_1795933516": {
+      "camera_id": "56de42f611f398ec0c481298",
+      "harvester_traffic": "CLEAR",
+      "boxes": 16,
+      "mean_score": 0.7731515597552061,
+      "counts": {
+        "motorcycle": 8,
+        "car": 7,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "56de42f611f398ec0c481298_1795937417": {
+      "camera_id": "56de42f611f398ec0c481298",
+      "harvester_traffic": "CLEAR",
+      "boxes": 18,
+      "mean_score": 0.7154621200429069,
+      "counts": {
+        "motorcycle": 1,
+        "car": 14,
+        "bus": 0,
+        "truck": 3
+      }
+    },
+    "56de42f611f398ec0c481298_1795948228": {
+      "camera_id": "56de42f611f398ec0c481298",
+      "harvester_traffic": "CLEAR",
+      "boxes": 9,
+      "mean_score": 0.6744596560796102,
+      "counts": {
+        "motorcycle": 0,
+        "car": 9,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481299_1794286818": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "unknown",
+      "boxes": 13,
+      "mean_score": 0.7043320742937235,
+      "counts": {
+        "motorcycle": 9,
+        "car": 4,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481299_1794291823": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "unknown",
+      "boxes": 5,
+      "mean_score": 0.7348998785018921,
+      "counts": {
+        "motorcycle": 0,
+        "car": 4,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "56de42f611f398ec0c481299_1794306629": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "unknown",
+      "boxes": 17,
+      "mean_score": 0.6642318858819849,
+      "counts": {
+        "motorcycle": 11,
+        "car": 4,
+        "bus": 1,
+        "truck": 1
+      }
+    },
+    "56de42f611f398ec0c481299_1794694923": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "unknown",
+      "boxes": 0,
+      "mean_score": 0.0,
+      "counts": {
+        "motorcycle": 0,
+        "car": 0,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481299_1794698823": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "unknown",
+      "boxes": 6,
+      "mean_score": 0.8638266225655874,
+      "counts": {
+        "motorcycle": 3,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481299_1794702603": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "unknown",
+      "boxes": 20,
+      "mean_score": 0.6776052206754685,
+      "counts": {
+        "motorcycle": 16,
+        "car": 4,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481299_1794738112": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "unknown",
+      "boxes": 7,
+      "mean_score": 0.6301889078957694,
+      "counts": {
+        "motorcycle": 3,
+        "car": 4,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481299_1794738621": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "unknown",
+      "boxes": 16,
+      "mean_score": 0.7168141547590494,
+      "counts": {
+        "motorcycle": 7,
+        "car": 8,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "56de42f611f398ec0c481299_1794739019": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "unknown",
+      "boxes": 4,
+      "mean_score": 0.4986310601234436,
+      "counts": {
+        "motorcycle": 2,
+        "car": 2,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481299_1794739319": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "unknown",
+      "boxes": 10,
+      "mean_score": 0.81489799618721,
+      "counts": {
+        "motorcycle": 0,
+        "car": 8,
+        "bus": 1,
+        "truck": 1
+      }
+    },
+    "56de42f611f398ec0c481299_1794745618": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "unknown",
+      "boxes": 7,
+      "mean_score": 0.6332306691578456,
+      "counts": {
+        "motorcycle": 2,
+        "car": 5,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481299_1794875420": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "unknown",
+      "boxes": 17,
+      "mean_score": 0.8304123948602116,
+      "counts": {
+        "motorcycle": 1,
+        "car": 15,
+        "bus": 1,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481299_1794900799": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "unknown",
+      "boxes": 16,
+      "mean_score": 0.57438731379807,
+      "counts": {
+        "motorcycle": 10,
+        "car": 3,
+        "bus": 0,
+        "truck": 3
+      }
+    },
+    "56de42f611f398ec0c481299_1794911419": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "unknown",
+      "boxes": 24,
+      "mean_score": 0.6978100538253784,
+      "counts": {
+        "motorcycle": 22,
+        "car": 2,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481299_1794912722": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "unknown",
+      "boxes": 4,
+      "mean_score": 0.6259800642728806,
+      "counts": {
+        "motorcycle": 0,
+        "car": 4,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481299_1795885352": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "CLEAR",
+      "boxes": 7,
+      "mean_score": 0.7985958158969879,
+      "counts": {
+        "motorcycle": 0,
+        "car": 6,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "56de42f611f398ec0c481299_1795889252": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "CLEAR",
+      "boxes": 0,
+      "mean_score": 0.0,
+      "counts": {
+        "motorcycle": 0,
+        "car": 0,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481299_1795893152": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "CLEAR",
+      "boxes": 0,
+      "mean_score": 0.0,
+      "counts": {
+        "motorcycle": 0,
+        "car": 0,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481299_1795897053": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "CLEAR",
+      "boxes": 0,
+      "mean_score": 0.0,
+      "counts": {
+        "motorcycle": 0,
+        "car": 0,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481299_1795900653": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "CLEAR",
+      "boxes": 1,
+      "mean_score": 0.2841435968875885,
+      "counts": {
+        "motorcycle": 0,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481299_1795904252": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "CLEAR",
+      "boxes": 2,
+      "mean_score": 0.7888686060905457,
+      "counts": {
+        "motorcycle": 0,
+        "car": 2,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481299_1795908153": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "CLEAR",
+      "boxes": 17,
+      "mean_score": 0.6545232587000903,
+      "counts": {
+        "motorcycle": 5,
+        "car": 8,
+        "bus": 1,
+        "truck": 3
+      }
+    },
+    "56de42f611f398ec0c481299_1795912210": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "CLEAR",
+      "boxes": 6,
+      "mean_score": 0.7246441791454951,
+      "counts": {
+        "motorcycle": 2,
+        "car": 4,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481299_1795928427": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "MODERATE",
+      "boxes": 22,
+      "mean_score": 0.761960276148536,
+      "counts": {
+        "motorcycle": 1,
+        "car": 19,
+        "bus": 0,
+        "truck": 2
+      }
+    },
+    "56de42f611f398ec0c481299_1795933330": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "CLEAR",
+      "boxes": 16,
+      "mean_score": 0.6851448658853769,
+      "counts": {
+        "motorcycle": 1,
+        "car": 12,
+        "bus": 0,
+        "truck": 3
+      }
+    },
+    "56de42f611f398ec0c481299_1795933447": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "CLEAR",
+      "boxes": 12,
+      "mean_score": 0.77388134598732,
+      "counts": {
+        "motorcycle": 1,
+        "car": 10,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "56de42f611f398ec0c481299_1795941310": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "CLEAR",
+      "boxes": 8,
+      "mean_score": 0.6856810003519058,
+      "counts": {
+        "motorcycle": 0,
+        "car": 8,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "56de42f611f398ec0c481299_1795948226": {
+      "camera_id": "56de42f611f398ec0c481299",
+      "harvester_traffic": "CLEAR",
+      "boxes": 8,
+      "mean_score": 0.6032186523079872,
+      "counts": {
+        "motorcycle": 0,
+        "car": 7,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1794529810": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "unknown",
+      "boxes": 6,
+      "mean_score": 0.7036220083634058,
+      "counts": {
+        "motorcycle": 0,
+        "car": 6,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1794532408": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "unknown",
+      "boxes": 4,
+      "mean_score": 0.5529386475682259,
+      "counts": {
+        "motorcycle": 0,
+        "car": 4,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1794535483": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "unknown",
+      "boxes": 6,
+      "mean_score": 0.7069559295972189,
+      "counts": {
+        "motorcycle": 0,
+        "car": 6,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1794552477": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "unknown",
+      "boxes": 10,
+      "mean_score": 0.8401098310947418,
+      "counts": {
+        "motorcycle": 4,
+        "car": 5,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1794552779": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "unknown",
+      "boxes": 20,
+      "mean_score": 0.7133099973201752,
+      "counts": {
+        "motorcycle": 5,
+        "car": 14,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1794556382": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "unknown",
+      "boxes": 25,
+      "mean_score": 0.7386028647422791,
+      "counts": {
+        "motorcycle": 7,
+        "car": 17,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1794564184": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "unknown",
+      "boxes": 11,
+      "mean_score": 0.792932087724859,
+      "counts": {
+        "motorcycle": 2,
+        "car": 7,
+        "bus": 1,
+        "truck": 1
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1794912724": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "unknown",
+      "boxes": 0,
+      "mean_score": 0.0,
+      "counts": {
+        "motorcycle": 0,
+        "car": 0,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1795069229": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "unknown",
+      "boxes": 13,
+      "mean_score": 0.6770630134985998,
+      "counts": {
+        "motorcycle": 3,
+        "car": 8,
+        "bus": 0,
+        "truck": 2
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1795084225": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "unknown",
+      "boxes": 6,
+      "mean_score": 0.8854700028896332,
+      "counts": {
+        "motorcycle": 0,
+        "car": 6,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1795755606": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 9,
+      "mean_score": 0.7880938980314467,
+      "counts": {
+        "motorcycle": 0,
+        "car": 9,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1795768298": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 18,
+      "mean_score": 0.6719783710108863,
+      "counts": {
+        "motorcycle": 3,
+        "car": 15,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1795775407": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 29,
+      "mean_score": 0.7286802643331988,
+      "counts": {
+        "motorcycle": 11,
+        "car": 16,
+        "bus": 0,
+        "truck": 2
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1795776453": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 13,
+      "mean_score": 0.709967145553002,
+      "counts": {
+        "motorcycle": 4,
+        "car": 9,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1796195993": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 7,
+      "mean_score": 0.6387641217027392,
+      "counts": {
+        "motorcycle": 0,
+        "car": 7,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1796207429": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 7,
+      "mean_score": 0.7711729322160993,
+      "counts": {
+        "motorcycle": 1,
+        "car": 6,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1796586218": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 1,
+      "mean_score": 0.8947716951370239,
+      "counts": {
+        "motorcycle": 0,
+        "car": 0,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1796590117": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 2,
+      "mean_score": 0.8516004681587219,
+      "counts": {
+        "motorcycle": 0,
+        "car": 0,
+        "bus": 0,
+        "truck": 2
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1796593717": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 1,
+      "mean_score": 0.9321863651275635,
+      "counts": {
+        "motorcycle": 0,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1796597617": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 3,
+      "mean_score": 0.5958739519119263,
+      "counts": {
+        "motorcycle": 0,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1796602718": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "HEAVY",
+      "boxes": 24,
+      "mean_score": 0.8105077805618445,
+      "counts": {
+        "motorcycle": 11,
+        "car": 13,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1796603405": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "HEAVY",
+      "boxes": 32,
+      "mean_score": 0.8120186841115355,
+      "counts": {
+        "motorcycle": 19,
+        "car": 12,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1796610518": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "MODERATE",
+      "boxes": 11,
+      "mean_score": 0.7171799486333673,
+      "counts": {
+        "motorcycle": 2,
+        "car": 8,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1796629117": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 5,
+      "mean_score": 0.7550907135009766,
+      "counts": {
+        "motorcycle": 1,
+        "car": 4,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1796632717": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "MODERATE",
+      "boxes": 13,
+      "mean_score": 0.6805013005550091,
+      "counts": {
+        "motorcycle": 1,
+        "car": 12,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1796639405": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "MODERATE",
+      "boxes": 17,
+      "mean_score": 0.7756203746094423,
+      "counts": {
+        "motorcycle": 3,
+        "car": 13,
+        "bus": 1,
+        "truck": 0
+      }
+    },
+    "5822b5ededeb6c0012a2d66a_1796640445": {
+      "camera_id": "5822b5ededeb6c0012a2d66a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 7,
+      "mean_score": 0.8300773756844657,
+      "counts": {
+        "motorcycle": 0,
+        "car": 7,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1794428727": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 0,
+      "mean_score": 0.0,
+      "counts": {
+        "motorcycle": 0,
+        "car": 0,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1794432623": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 2,
+      "mean_score": 0.7055037617683411,
+      "counts": {
+        "motorcycle": 0,
+        "car": 2,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1794436522": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 7,
+      "mean_score": 0.684374498469489,
+      "counts": {
+        "motorcycle": 0,
+        "car": 6,
+        "bus": 1,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1794465989": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 12,
+      "mean_score": 0.5570340131719907,
+      "counts": {
+        "motorcycle": 2,
+        "car": 6,
+        "bus": 1,
+        "truck": 3
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1794466036": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 17,
+      "mean_score": 0.7206350003971773,
+      "counts": {
+        "motorcycle": 4,
+        "car": 11,
+        "bus": 0,
+        "truck": 2
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1794471061": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 19,
+      "mean_score": 0.648371453347959,
+      "counts": {
+        "motorcycle": 9,
+        "car": 10,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1794474652": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 11,
+      "mean_score": 0.6114117990840565,
+      "counts": {
+        "motorcycle": 2,
+        "car": 9,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1794479440": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 13,
+      "mean_score": 0.587885164297544,
+      "counts": {
+        "motorcycle": 4,
+        "car": 8,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1794694930": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 1,
+      "mean_score": 0.26708173751831055,
+      "counts": {
+        "motorcycle": 0,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1794698831": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 3,
+      "mean_score": 0.6944966117540995,
+      "counts": {
+        "motorcycle": 0,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1794702605": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 10,
+      "mean_score": 0.5476645529270172,
+      "counts": {
+        "motorcycle": 4,
+        "car": 5,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1794738125": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 10,
+      "mean_score": 0.7106488227844239,
+      "counts": {
+        "motorcycle": 0,
+        "car": 10,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1794738624": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 6,
+      "mean_score": 0.5202489942312241,
+      "counts": {
+        "motorcycle": 0,
+        "car": 6,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1794739022": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 2,
+      "mean_score": 0.5460867434740067,
+      "counts": {
+        "motorcycle": 0,
+        "car": 2,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1794745629": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 6,
+      "mean_score": 0.7325802346070608,
+      "counts": {
+        "motorcycle": 0,
+        "car": 6,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1795049684": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 4,
+      "mean_score": 0.46910643577575684,
+      "counts": {
+        "motorcycle": 0,
+        "car": 4,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1795064428": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 12,
+      "mean_score": 0.6141489297151566,
+      "counts": {
+        "motorcycle": 1,
+        "car": 10,
+        "bus": 1,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1795069237": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 10,
+      "mean_score": 0.6111691027879715,
+      "counts": {
+        "motorcycle": 1,
+        "car": 8,
+        "bus": 1,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1795084228": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 17,
+      "mean_score": 0.7422843102146598,
+      "counts": {
+        "motorcycle": 3,
+        "car": 10,
+        "bus": 3,
+        "truck": 1
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1795134627": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 1,
+      "mean_score": 0.40892156958580017,
+      "counts": {
+        "motorcycle": 0,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1795152886": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 14,
+      "mean_score": 0.565937244466373,
+      "counts": {
+        "motorcycle": 2,
+        "car": 8,
+        "bus": 3,
+        "truck": 1
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1795157776": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 15,
+      "mean_score": 0.6714210053284962,
+      "counts": {
+        "motorcycle": 3,
+        "car": 9,
+        "bus": 2,
+        "truck": 1
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1795393803": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 4,
+      "mean_score": 0.8409730643033981,
+      "counts": {
+        "motorcycle": 0,
+        "car": 4,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1795393822": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 3,
+      "mean_score": 0.7582941552003225,
+      "counts": {
+        "motorcycle": 0,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1795429828": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "unknown",
+      "boxes": 8,
+      "mean_score": 0.5754987634718418,
+      "counts": {
+        "motorcycle": 3,
+        "car": 5,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1795681423": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "CLEAR",
+      "boxes": 15,
+      "mean_score": 0.6861528992652893,
+      "counts": {
+        "motorcycle": 4,
+        "car": 8,
+        "bus": 2,
+        "truck": 1
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1795689028": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "CLEAR",
+      "boxes": 12,
+      "mean_score": 0.7216307520866394,
+      "counts": {
+        "motorcycle": 4,
+        "car": 8,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1796257831": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "CLEAR",
+      "boxes": 7,
+      "mean_score": 0.7415972096579415,
+      "counts": {
+        "motorcycle": 0,
+        "car": 7,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1796263349": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "CLEAR",
+      "boxes": 7,
+      "mean_score": 0.8445704238755363,
+      "counts": {
+        "motorcycle": 0,
+        "car": 6,
+        "bus": 1,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1796263394": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "CLEAR",
+      "boxes": 11,
+      "mean_score": 0.6141285516998984,
+      "counts": {
+        "motorcycle": 0,
+        "car": 10,
+        "bus": 1,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1796279137": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "MODERATE",
+      "boxes": 19,
+      "mean_score": 0.6910947357353411,
+      "counts": {
+        "motorcycle": 3,
+        "car": 11,
+        "bus": 3,
+        "truck": 2
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1796286638": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "CLEAR",
+      "boxes": 3,
+      "mean_score": 0.5612031718095144,
+      "counts": {
+        "motorcycle": 0,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1796527349": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "MODERATE",
+      "boxes": 7,
+      "mean_score": 0.7473075943333762,
+      "counts": {
+        "motorcycle": 0,
+        "car": 6,
+        "bus": 1,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1796534549": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "MODERATE",
+      "boxes": 14,
+      "mean_score": 0.7423613135303769,
+      "counts": {
+        "motorcycle": 1,
+        "car": 12,
+        "bus": 1,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1796542349": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "MODERATE",
+      "boxes": 14,
+      "mean_score": 0.6664330278124128,
+      "counts": {
+        "motorcycle": 5,
+        "car": 9,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1796553008": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "MODERATE",
+      "boxes": 5,
+      "mean_score": 0.8485469937324523,
+      "counts": {
+        "motorcycle": 0,
+        "car": 5,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1796554726": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "CLEAR",
+      "boxes": 7,
+      "mean_score": 0.4858922192028591,
+      "counts": {
+        "motorcycle": 0,
+        "car": 7,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "586e1d4ef9fab7001111b0a2_1796559524": {
+      "camera_id": "586e1d4ef9fab7001111b0a2",
+      "harvester_traffic": "CLEAR",
+      "boxes": 9,
+      "mean_score": 0.5668947994709015,
+      "counts": {
+        "motorcycle": 1,
+        "car": 7,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "5874769eb807da0011e33cec_1794216050": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 13,
+      "mean_score": 0.626477871949856,
+      "counts": {
+        "motorcycle": 7,
+        "car": 6,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5874769eb807da0011e33cec_1794220219": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 10,
+      "mean_score": 0.7109643936157226,
+      "counts": {
+        "motorcycle": 4,
+        "car": 4,
+        "bus": 1,
+        "truck": 1
+      }
+    },
+    "5874769eb807da0011e33cec_1794428634": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 1,
+      "mean_score": 0.4323042333126068,
+      "counts": {
+        "motorcycle": 0,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5874769eb807da0011e33cec_1794432534": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 2,
+      "mean_score": 0.6236193776130676,
+      "counts": {
+        "motorcycle": 0,
+        "car": 2,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5874769eb807da0011e33cec_1794436434": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 1,
+      "mean_score": 0.3755575120449066,
+      "counts": {
+        "motorcycle": 0,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5874769eb807da0011e33cec_1794462483": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 6,
+      "mean_score": 0.6804392685492834,
+      "counts": {
+        "motorcycle": 1,
+        "car": 3,
+        "bus": 1,
+        "truck": 1
+      }
+    },
+    "5874769eb807da0011e33cec_1794465962": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 18,
+      "mean_score": 0.7316690186659495,
+      "counts": {
+        "motorcycle": 6,
+        "car": 12,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5874769eb807da0011e33cec_1794468723": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 9,
+      "mean_score": 0.6675467358695136,
+      "counts": {
+        "motorcycle": 2,
+        "car": 5,
+        "bus": 1,
+        "truck": 1
+      }
+    },
+    "5874769eb807da0011e33cec_1794479411": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 9,
+      "mean_score": 0.7951426307360331,
+      "counts": {
+        "motorcycle": 3,
+        "car": 5,
+        "bus": 1,
+        "truck": 0
+      }
+    },
+    "5874769eb807da0011e33cec_1794529810": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 20,
+      "mean_score": 0.6093519523739814,
+      "counts": {
+        "motorcycle": 9,
+        "car": 8,
+        "bus": 1,
+        "truck": 2
+      }
+    },
+    "5874769eb807da0011e33cec_1794548132": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 11,
+      "mean_score": 0.767726407809691,
+      "counts": {
+        "motorcycle": 1,
+        "car": 8,
+        "bus": 0,
+        "truck": 2
+      }
+    },
+    "5874769eb807da0011e33cec_1794552778": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 10,
+      "mean_score": 0.7480665296316147,
+      "counts": {
+        "motorcycle": 1,
+        "car": 7,
+        "bus": 0,
+        "truck": 2
+      }
+    },
+    "5874769eb807da0011e33cec_1794567777": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 16,
+      "mean_score": 0.6700976192951202,
+      "counts": {
+        "motorcycle": 0,
+        "car": 13,
+        "bus": 1,
+        "truck": 2
+      }
+    },
+    "5874769eb807da0011e33cec_1794694929": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 2,
+      "mean_score": 0.6783046126365662,
+      "counts": {
+        "motorcycle": 1,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5874769eb807da0011e33cec_1794698824": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 5,
+      "mean_score": 0.7288406133651734,
+      "counts": {
+        "motorcycle": 0,
+        "car": 4,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "5874769eb807da0011e33cec_1794702603": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 5,
+      "mean_score": 0.5805731177330017,
+      "counts": {
+        "motorcycle": 0,
+        "car": 3,
+        "bus": 1,
+        "truck": 1
+      }
+    },
+    "5874769eb807da0011e33cec_1794727624": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 4,
+      "mean_score": 0.8330904394388199,
+      "counts": {
+        "motorcycle": 0,
+        "car": 4,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5874769eb807da0011e33cec_1794738113": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 9,
+      "mean_score": 0.7298968268765343,
+      "counts": {
+        "motorcycle": 3,
+        "car": 4,
+        "bus": 0,
+        "truck": 2
+      }
+    },
+    "5874769eb807da0011e33cec_1794738621": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 9,
+      "mean_score": 0.7546289960543314,
+      "counts": {
+        "motorcycle": 3,
+        "car": 6,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5874769eb807da0011e33cec_1794739019": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 7,
+      "mean_score": 0.8405222041266305,
+      "counts": {
+        "motorcycle": 3,
+        "car": 4,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5874769eb807da0011e33cec_1794745620": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 6,
+      "mean_score": 0.5104192992051443,
+      "counts": {
+        "motorcycle": 4,
+        "car": 2,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5874769eb807da0011e33cec_1794961810": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 12,
+      "mean_score": 0.6391058837374052,
+      "counts": {
+        "motorcycle": 4,
+        "car": 8,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5874769eb807da0011e33cec_1794990123": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 8,
+      "mean_score": 0.7713902145624161,
+      "counts": {
+        "motorcycle": 1,
+        "car": 3,
+        "bus": 2,
+        "truck": 2
+      }
+    },
+    "5874769eb807da0011e33cec_1795048203": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 10,
+      "mean_score": 0.761680406332016,
+      "counts": {
+        "motorcycle": 2,
+        "car": 8,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5874769eb807da0011e33cec_1795064425": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 13,
+      "mean_score": 0.6816855669021606,
+      "counts": {
+        "motorcycle": 5,
+        "car": 7,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "5874769eb807da0011e33cec_1795084225": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 10,
+      "mean_score": 0.7859642207622528,
+      "counts": {
+        "motorcycle": 0,
+        "car": 10,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5874769eb807da0011e33cec_1795150813": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 9,
+      "mean_score": 0.7374118434058295,
+      "counts": {
+        "motorcycle": 2,
+        "car": 5,
+        "bus": 0,
+        "truck": 2
+      }
+    },
+    "5874769eb807da0011e33cec_1795159273": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 14,
+      "mean_score": 0.7238593867846898,
+      "counts": {
+        "motorcycle": 0,
+        "car": 10,
+        "bus": 1,
+        "truck": 3
+      }
+    },
+    "5874769eb807da0011e33cec_1795170603": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 8,
+      "mean_score": 0.6735542751848698,
+      "counts": {
+        "motorcycle": 1,
+        "car": 7,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5874769eb807da0011e33cec_1795518848": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 3,
+      "mean_score": 0.6474730968475342,
+      "counts": {
+        "motorcycle": 1,
+        "car": 2,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5874769eb807da0011e33cec_1795522735": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "unknown",
+      "boxes": 2,
+      "mean_score": 0.6437467038631439,
+      "counts": {
+        "motorcycle": 0,
+        "car": 2,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5874769eb807da0011e33cec_1796582316": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "CLEAR",
+      "boxes": 2,
+      "mean_score": 0.4699554741382599,
+      "counts": {
+        "motorcycle": 0,
+        "car": 2,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5874769eb807da0011e33cec_1796590116": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "CLEAR",
+      "boxes": 3,
+      "mean_score": 0.44474920630455017,
+      "counts": {
+        "motorcycle": 0,
+        "car": 2,
+        "bus": 1,
+        "truck": 0
+      }
+    },
+    "5874769eb807da0011e33cec_1796593716": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "CLEAR",
+      "boxes": 2,
+      "mean_score": 0.6137652099132538,
+      "counts": {
+        "motorcycle": 0,
+        "car": 2,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5874769eb807da0011e33cec_1796597616": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "CLEAR",
+      "boxes": 6,
+      "mean_score": 0.5846663862466812,
+      "counts": {
+        "motorcycle": 1,
+        "car": 4,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "5874769eb807da0011e33cec_1796603405": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "MODERATE",
+      "boxes": 12,
+      "mean_score": 0.7299095491568247,
+      "counts": {
+        "motorcycle": 8,
+        "car": 4,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5874769eb807da0011e33cec_1796640445": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "CLEAR",
+      "boxes": 8,
+      "mean_score": 0.5769154317677021,
+      "counts": {
+        "motorcycle": 0,
+        "car": 7,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "5874769eb807da0011e33cec_1796688660": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "MODERATE",
+      "boxes": 10,
+      "mean_score": 0.81158846616745,
+      "counts": {
+        "motorcycle": 6,
+        "car": 4,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5874769eb807da0011e33cec_1796703541": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "MODERATE",
+      "boxes": 9,
+      "mean_score": 0.7199492255846659,
+      "counts": {
+        "motorcycle": 0,
+        "car": 4,
+        "bus": 0,
+        "truck": 5
+      }
+    },
+    "5874769eb807da0011e33cec_1796707439": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "MODERATE",
+      "boxes": 16,
+      "mean_score": 0.7502443417906761,
+      "counts": {
+        "motorcycle": 2,
+        "car": 14,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5874769eb807da0011e33cec_1796715677": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "MODERATE",
+      "boxes": 15,
+      "mean_score": 0.6921745896339416,
+      "counts": {
+        "motorcycle": 5,
+        "car": 6,
+        "bus": 1,
+        "truck": 3
+      }
+    },
+    "5874769eb807da0011e33cec_1796723179": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "MODERATE",
+      "boxes": 15,
+      "mean_score": 0.7045400857925415,
+      "counts": {
+        "motorcycle": 5,
+        "car": 10,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5874769eb807da0011e33cec_1796725830": {
+      "camera_id": "5874769eb807da0011e33cec",
+      "harvester_traffic": "CLEAR",
+      "boxes": 6,
+      "mean_score": 0.6641131242116293,
+      "counts": {
+        "motorcycle": 0,
+        "car": 5,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "58af8b69bd82540010390c28_1794694929": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "unknown",
+      "boxes": 0,
+      "mean_score": 0.0,
+      "counts": {
+        "motorcycle": 0,
+        "car": 0,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58af8b69bd82540010390c28_1794698829": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "unknown",
+      "boxes": 0,
+      "mean_score": 0.0,
+      "counts": {
+        "motorcycle": 0,
+        "car": 0,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58af8b69bd82540010390c28_1794718805": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "unknown",
+      "boxes": 2,
+      "mean_score": 0.7187210321426392,
+      "counts": {
+        "motorcycle": 0,
+        "car": 2,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58af8b69bd82540010390c28_1794738624": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "unknown",
+      "boxes": 7,
+      "mean_score": 0.7101875841617584,
+      "counts": {
+        "motorcycle": 0,
+        "car": 7,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58af8b69bd82540010390c28_1794739022": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "unknown",
+      "boxes": 5,
+      "mean_score": 0.8035630643367767,
+      "counts": {
+        "motorcycle": 0,
+        "car": 5,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58af8b69bd82540010390c28_1794739327": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "unknown",
+      "boxes": 6,
+      "mean_score": 0.891240805387497,
+      "counts": {
+        "motorcycle": 0,
+        "car": 6,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58af8b69bd82540010390c28_1794745628": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "unknown",
+      "boxes": 5,
+      "mean_score": 0.6945319235324859,
+      "counts": {
+        "motorcycle": 0,
+        "car": 3,
+        "bus": 0,
+        "truck": 2
+      }
+    },
+    "58af8b69bd82540010390c28_1794896901": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "unknown",
+      "boxes": 0,
+      "mean_score": 0.0,
+      "counts": {
+        "motorcycle": 0,
+        "car": 0,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58af8b69bd82540010390c28_1794900802": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "unknown",
+      "boxes": 5,
+      "mean_score": 0.6638170003890991,
+      "counts": {
+        "motorcycle": 1,
+        "car": 4,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58af8b69bd82540010390c28_1794911419": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "unknown",
+      "boxes": 12,
+      "mean_score": 0.701446515818437,
+      "counts": {
+        "motorcycle": 3,
+        "car": 8,
+        "bus": 1,
+        "truck": 0
+      }
+    },
+    "58af8b69bd82540010390c28_1794912726": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "unknown",
+      "boxes": 11,
+      "mean_score": 0.741888699206439,
+      "counts": {
+        "motorcycle": 0,
+        "car": 10,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "58af8b69bd82540010390c28_1795410007": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "unknown",
+      "boxes": 12,
+      "mean_score": 0.6942308271924654,
+      "counts": {
+        "motorcycle": 1,
+        "car": 8,
+        "bus": 2,
+        "truck": 1
+      }
+    },
+    "58af8b69bd82540010390c28_1795800162": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "CLEAR",
+      "boxes": 2,
+      "mean_score": 0.9222004115581512,
+      "counts": {
+        "motorcycle": 0,
+        "car": 2,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58af8b69bd82540010390c28_1795804060": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "CLEAR",
+      "boxes": 2,
+      "mean_score": 0.6068517416715622,
+      "counts": {
+        "motorcycle": 0,
+        "car": 2,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58af8b69bd82540010390c28_1795843362": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "CLEAR",
+      "boxes": 8,
+      "mean_score": 0.7964396849274635,
+      "counts": {
+        "motorcycle": 3,
+        "car": 5,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58af8b69bd82540010390c28_1795847261": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "CLEAR",
+      "boxes": 3,
+      "mean_score": 0.6989672879378,
+      "counts": {
+        "motorcycle": 0,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58af8b69bd82540010390c28_1795861813": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "CLEAR",
+      "boxes": 0,
+      "mean_score": 0.0,
+      "counts": {
+        "motorcycle": 0,
+        "car": 0,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58af8b69bd82540010390c28_1795870061": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "CLEAR",
+      "boxes": 3,
+      "mean_score": 0.8491204778353373,
+      "counts": {
+        "motorcycle": 0,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58af8b69bd82540010390c28_1795873961": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "CLEAR",
+      "boxes": 4,
+      "mean_score": 0.8288359344005585,
+      "counts": {
+        "motorcycle": 0,
+        "car": 3,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "58af8b69bd82540010390c28_1795877564": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "CLEAR",
+      "boxes": 2,
+      "mean_score": 0.7641598582267761,
+      "counts": {
+        "motorcycle": 0,
+        "car": 2,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58af8b69bd82540010390c28_1795881462": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "CLEAR",
+      "boxes": 4,
+      "mean_score": 0.6436922028660774,
+      "counts": {
+        "motorcycle": 0,
+        "car": 2,
+        "bus": 1,
+        "truck": 1
+      }
+    },
+    "58af8b69bd82540010390c28_1796101207": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "CLEAR",
+      "boxes": 10,
+      "mean_score": 0.8051885455846787,
+      "counts": {
+        "motorcycle": 0,
+        "car": 10,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58af8b69bd82540010390c28_1796113577": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "MODERATE",
+      "boxes": 13,
+      "mean_score": 0.7037169818694775,
+      "counts": {
+        "motorcycle": 4,
+        "car": 7,
+        "bus": 1,
+        "truck": 1
+      }
+    },
+    "58af8b69bd82540010390c28_1796117478": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "CLEAR",
+      "boxes": 9,
+      "mean_score": 0.7047057946523031,
+      "counts": {
+        "motorcycle": 0,
+        "car": 8,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "58af8b69bd82540010390c28_1796121376": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "CLEAR",
+      "boxes": 0,
+      "mean_score": 0.0,
+      "counts": {
+        "motorcycle": 0,
+        "car": 0,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58af8b69bd82540010390c28_1796534548": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "CLEAR",
+      "boxes": 6,
+      "mean_score": 0.7969536284605662,
+      "counts": {
+        "motorcycle": 0,
+        "car": 5,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "58af8b69bd82540010390c28_1796553008": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "CLEAR",
+      "boxes": 6,
+      "mean_score": 0.7727625419696172,
+      "counts": {
+        "motorcycle": 0,
+        "car": 5,
+        "bus": 1,
+        "truck": 0
+      }
+    },
+    "58af8b69bd82540010390c28_1796554725": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "CLEAR",
+      "boxes": 3,
+      "mean_score": 0.7602770328521729,
+      "counts": {
+        "motorcycle": 0,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58af8b69bd82540010390c28_1796559523": {
+      "camera_id": "58af8b69bd82540010390c28",
+      "harvester_traffic": "CLEAR",
+      "boxes": 6,
+      "mean_score": 0.8379008869330088,
+      "counts": {
+        "motorcycle": 0,
+        "car": 6,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58af8d68bd82540010390c2e_1794286820": {
+      "camera_id": "58af8d68bd82540010390c2e",
+      "harvester_traffic": "unknown",
+      "boxes": 14,
+      "mean_score": 0.8861828786986214,
+      "counts": {
+        "motorcycle": 1,
+        "car": 11,
+        "bus": 0,
+        "truck": 2
+      }
+    },
+    "58af8d68bd82540010390c2e_1794291878": {
+      "camera_id": "58af8d68bd82540010390c2e",
+      "harvester_traffic": "unknown",
+      "boxes": 17,
+      "mean_score": 0.7848186948720146,
+      "counts": {
+        "motorcycle": 4,
+        "car": 11,
+        "bus": 0,
+        "truck": 2
+      }
+    },
+    "58af8d68bd82540010390c2e_1794306640": {
+      "camera_id": "58af8d68bd82540010390c2e",
+      "harvester_traffic": "unknown",
+      "boxes": 13,
+      "mean_score": 0.5935718623491434,
+      "counts": {
+        "motorcycle": 4,
+        "car": 7,
+        "bus": 2,
+        "truck": 0
+      }
+    },
+    "58af8d68bd82540010390c2e_1795221016": {
+      "camera_id": "58af8d68bd82540010390c2e",
+      "harvester_traffic": "unknown",
+      "boxes": 10,
+      "mean_score": 0.8289589047431946,
+      "counts": {
+        "motorcycle": 6,
+        "car": 4,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58af8d68bd82540010390c2e_1795261190": {
+      "camera_id": "58af8d68bd82540010390c2e",
+      "harvester_traffic": "unknown",
+      "boxes": 10,
+      "mean_score": 0.6846697390079498,
+      "counts": {
+        "motorcycle": 0,
+        "car": 10,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58af8d68bd82540010390c2e_1796085005": {
+      "camera_id": "58af8d68bd82540010390c2e",
+      "harvester_traffic": "CLEAR",
+      "boxes": 15,
+      "mean_score": 0.7834691941738129,
+      "counts": {
+        "motorcycle": 6,
+        "car": 8,
+        "bus": 1,
+        "truck": 0
+      }
+    },
+    "58af8d68bd82540010390c2e_1796109974": {
+      "camera_id": "58af8d68bd82540010390c2e",
+      "harvester_traffic": "MODERATE",
+      "boxes": 26,
+      "mean_score": 0.7312377725656216,
+      "counts": {
+        "motorcycle": 7,
+        "car": 16,
+        "bus": 1,
+        "truck": 2
+      }
+    },
+    "58af8d68bd82540010390c2e_1796121015": {
+      "camera_id": "58af8d68bd82540010390c2e",
+      "harvester_traffic": "CLEAR",
+      "boxes": 12,
+      "mean_score": 0.7284479762117068,
+      "counts": {
+        "motorcycle": 1,
+        "car": 10,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "58af8d68bd82540010390c2e_1796121372": {
+      "camera_id": "58af8d68bd82540010390c2e",
+      "harvester_traffic": "CLEAR",
+      "boxes": 6,
+      "mean_score": 0.461622233192126,
+      "counts": {
+        "motorcycle": 3,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58af8d68bd82540010390c2e_1796174380": {
+      "camera_id": "58af8d68bd82540010390c2e",
+      "harvester_traffic": "CLEAR",
+      "boxes": 20,
+      "mean_score": 0.6117061167955399,
+      "counts": {
+        "motorcycle": 12,
+        "car": 7,
+        "bus": 1,
+        "truck": 0
+      }
+    },
+    "58af8d68bd82540010390c2e_1796175291": {
+      "camera_id": "58af8d68bd82540010390c2e",
+      "harvester_traffic": "CLEAR",
+      "boxes": 18,
+      "mean_score": 0.8193719453281827,
+      "counts": {
+        "motorcycle": 7,
+        "car": 10,
+        "bus": 1,
+        "truck": 0
+      }
+    },
+    "58af8d68bd82540010390c2e_1796207430": {
+      "camera_id": "58af8d68bd82540010390c2e",
+      "harvester_traffic": "CLEAR",
+      "boxes": 10,
+      "mean_score": 0.5320478081703186,
+      "counts": {
+        "motorcycle": 7,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58af8d68bd82540010390c2e_1796688664": {
+      "camera_id": "58af8d68bd82540010390c2e",
+      "harvester_traffic": "MODERATE",
+      "boxes": 14,
+      "mean_score": 0.8063920906611851,
+      "counts": {
+        "motorcycle": 3,
+        "car": 10,
+        "bus": 1,
+        "truck": 0
+      }
+    },
+    "58af8d68bd82540010390c2e_1796706030": {
+      "camera_id": "58af8d68bd82540010390c2e",
+      "harvester_traffic": "CLEAR",
+      "boxes": 11,
+      "mean_score": 0.761103250763633,
+      "counts": {
+        "motorcycle": 1,
+        "car": 9,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "58af8d68bd82540010390c2e_1796707444": {
+      "camera_id": "58af8d68bd82540010390c2e",
+      "harvester_traffic": "MODERATE",
+      "boxes": 15,
+      "mean_score": 0.7498472054799398,
+      "counts": {
+        "motorcycle": 7,
+        "car": 8,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58af8d68bd82540010390c2e_1796719283": {
+      "camera_id": "58af8d68bd82540010390c2e",
+      "harvester_traffic": "MODERATE",
+      "boxes": 19,
+      "mean_score": 0.7636937561788057,
+      "counts": {
+        "motorcycle": 6,
+        "car": 12,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "58df4e22dc195800111e04bb_1794990124": {
+      "camera_id": "58df4e22dc195800111e04bb",
+      "harvester_traffic": "unknown",
+      "boxes": 18,
+      "mean_score": 0.7423256519767973,
+      "counts": {
+        "motorcycle": 4,
+        "car": 12,
+        "bus": 1,
+        "truck": 1
+      }
+    },
+    "58df4e22dc195800111e04bb_1794990438": {
+      "camera_id": "58df4e22dc195800111e04bb",
+      "harvester_traffic": "unknown",
+      "boxes": 13,
+      "mean_score": 0.659114773456867,
+      "counts": {
+        "motorcycle": 0,
+        "car": 12,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "58df4e22dc195800111e04bb_1795159275": {
+      "camera_id": "58df4e22dc195800111e04bb",
+      "harvester_traffic": "unknown",
+      "boxes": 14,
+      "mean_score": 0.6796996146440506,
+      "counts": {
+        "motorcycle": 2,
+        "car": 8,
+        "bus": 1,
+        "truck": 3
+      }
+    },
+    "58df4e22dc195800111e04bb_1795162875": {
+      "camera_id": "58df4e22dc195800111e04bb",
+      "harvester_traffic": "unknown",
+      "boxes": 15,
+      "mean_score": 0.6355188290278116,
+      "counts": {
+        "motorcycle": 0,
+        "car": 8,
+        "bus": 5,
+        "truck": 2
+      }
+    },
+    "58df4e22dc195800111e04bb_1796523441": {
+      "camera_id": "58df4e22dc195800111e04bb",
+      "harvester_traffic": "MODERATE",
+      "boxes": 10,
+      "mean_score": 0.7144993633031845,
+      "counts": {
+        "motorcycle": 1,
+        "car": 6,
+        "bus": 1,
+        "truck": 2
+      }
+    },
+    "58df4e22dc195800111e04bb_1796527342": {
+      "camera_id": "58df4e22dc195800111e04bb",
+      "harvester_traffic": "CLEAR",
+      "boxes": 8,
+      "mean_score": 0.6581339575350285,
+      "counts": {
+        "motorcycle": 0,
+        "car": 6,
+        "bus": 1,
+        "truck": 1
+      }
+    },
+    "58df4e22dc195800111e04bb_1796534542": {
+      "camera_id": "58df4e22dc195800111e04bb",
+      "harvester_traffic": "MODERATE",
+      "boxes": 14,
+      "mean_score": 0.6757491912160601,
+      "counts": {
+        "motorcycle": 4,
+        "car": 8,
+        "bus": 2,
+        "truck": 0
+      }
+    },
+    "58df4e22dc195800111e04bb_1796538459": {
+      "camera_id": "58df4e22dc195800111e04bb",
+      "harvester_traffic": "MODERATE",
+      "boxes": 12,
+      "mean_score": 0.681977758804957,
+      "counts": {
+        "motorcycle": 1,
+        "car": 8,
+        "bus": 2,
+        "truck": 1
+      }
+    },
+    "58df4e22dc195800111e04bb_1796542342": {
+      "camera_id": "58df4e22dc195800111e04bb",
+      "harvester_traffic": "CLEAR",
+      "boxes": 8,
+      "mean_score": 0.5804511867463589,
+      "counts": {
+        "motorcycle": 3,
+        "car": 4,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "58df4e22dc195800111e04bb_1796546242": {
+      "camera_id": "58df4e22dc195800111e04bb",
+      "harvester_traffic": "MODERATE",
+      "boxes": 18,
+      "mean_score": 0.5433992760048972,
+      "counts": {
+        "motorcycle": 6,
+        "car": 5,
+        "bus": 4,
+        "truck": 3
+      }
+    },
+    "58df4e22dc195800111e04bb_1796550141": {
+      "camera_id": "58df4e22dc195800111e04bb",
+      "harvester_traffic": "CLEAR",
+      "boxes": 6,
+      "mean_score": 0.6435985118150711,
+      "counts": {
+        "motorcycle": 0,
+        "car": 4,
+        "bus": 0,
+        "truck": 2
+      }
+    },
+    "58df4e22dc195800111e04bb_1796551119": {
+      "camera_id": "58df4e22dc195800111e04bb",
+      "harvester_traffic": "CLEAR",
+      "boxes": 5,
+      "mean_score": 0.783221697807312,
+      "counts": {
+        "motorcycle": 0,
+        "car": 4,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "58df4e22dc195800111e04bb_1796554720": {
+      "camera_id": "58df4e22dc195800111e04bb",
+      "harvester_traffic": "CLEAR",
+      "boxes": 4,
+      "mean_score": 0.5849938839673996,
+      "counts": {
+        "motorcycle": 0,
+        "car": 4,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "58df4e22dc195800111e04bb_1796559518": {
+      "camera_id": "58df4e22dc195800111e04bb",
+      "harvester_traffic": "CLEAR",
+      "boxes": 1,
+      "mean_score": 0.4953728914260864,
+      "counts": {
+        "motorcycle": 0,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "595f89323dcfc400106f28ee_1794428646": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "unknown",
+      "boxes": 0,
+      "mean_score": 0.0,
+      "counts": {
+        "motorcycle": 0,
+        "car": 0,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "595f89323dcfc400106f28ee_1794432545": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "unknown",
+      "boxes": 0,
+      "mean_score": 0.0,
+      "counts": {
+        "motorcycle": 0,
+        "car": 0,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "595f89323dcfc400106f28ee_1794436444": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "unknown",
+      "boxes": 4,
+      "mean_score": 0.6816029697656631,
+      "counts": {
+        "motorcycle": 0,
+        "car": 2,
+        "bus": 0,
+        "truck": 2
+      }
+    },
+    "595f89323dcfc400106f28ee_1794468724": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "unknown",
+      "boxes": 9,
+      "mean_score": 0.6426438987255096,
+      "counts": {
+        "motorcycle": 4,
+        "car": 0,
+        "bus": 3,
+        "truck": 2
+      }
+    },
+    "595f89323dcfc400106f28ee_1794470977": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "unknown",
+      "boxes": 9,
+      "mean_score": 0.6923145651817322,
+      "counts": {
+        "motorcycle": 1,
+        "car": 5,
+        "bus": 0,
+        "truck": 3
+      }
+    },
+    "595f89323dcfc400106f28ee_1794474564": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "unknown",
+      "boxes": 9,
+      "mean_score": 0.4195992118782467,
+      "counts": {
+        "motorcycle": 3,
+        "car": 1,
+        "bus": 2,
+        "truck": 3
+      }
+    },
+    "595f89323dcfc400106f28ee_1794694924": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "unknown",
+      "boxes": 0,
+      "mean_score": 0.0,
+      "counts": {
+        "motorcycle": 0,
+        "car": 0,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "595f89323dcfc400106f28ee_1794698824": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "unknown",
+      "boxes": 2,
+      "mean_score": 0.6658142954111099,
+      "counts": {
+        "motorcycle": 0,
+        "car": 2,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "595f89323dcfc400106f28ee_1794727625": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "unknown",
+      "boxes": 10,
+      "mean_score": 0.6541965276002883,
+      "counts": {
+        "motorcycle": 1,
+        "car": 7,
+        "bus": 2,
+        "truck": 0
+      }
+    },
+    "595f89323dcfc400106f28ee_1794738114": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "unknown",
+      "boxes": 6,
+      "mean_score": 0.7034501781066259,
+      "counts": {
+        "motorcycle": 3,
+        "car": 2,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "595f89323dcfc400106f28ee_1794739320": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "unknown",
+      "boxes": 6,
+      "mean_score": 0.7258569151163101,
+      "counts": {
+        "motorcycle": 0,
+        "car": 6,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "595f89323dcfc400106f28ee_1794745620": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "unknown",
+      "boxes": 1,
+      "mean_score": 0.688582181930542,
+      "counts": {
+        "motorcycle": 0,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "595f89323dcfc400106f28ee_1795677514": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "CLEAR",
+      "boxes": 17,
+      "mean_score": 0.7000331528046552,
+      "counts": {
+        "motorcycle": 2,
+        "car": 9,
+        "bus": 6,
+        "truck": 0
+      }
+    },
+    "595f89323dcfc400106f28ee_1795681413": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "CLEAR",
+      "boxes": 8,
+      "mean_score": 0.6228097975254059,
+      "counts": {
+        "motorcycle": 0,
+        "car": 5,
+        "bus": 1,
+        "truck": 2
+      }
+    },
+    "595f89323dcfc400106f28ee_1796174374": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "CLEAR",
+      "boxes": 5,
+      "mean_score": 0.4759089171886444,
+      "counts": {
+        "motorcycle": 2,
+        "car": 0,
+        "bus": 0,
+        "truck": 3
+      }
+    },
+    "595f89323dcfc400106f28ee_1796175592": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "CLEAR",
+      "boxes": 9,
+      "mean_score": 0.6773832307921516,
+      "counts": {
+        "motorcycle": 0,
+        "car": 6,
+        "bus": 1,
+        "truck": 2
+      }
+    },
+    "595f89323dcfc400106f28ee_1796185490": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "CLEAR",
+      "boxes": 5,
+      "mean_score": 0.794254732131958,
+      "counts": {
+        "motorcycle": 2,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "595f89323dcfc400106f28ee_1796192390": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "CLEAR",
+      "boxes": 9,
+      "mean_score": 0.7034003105428484,
+      "counts": {
+        "motorcycle": 1,
+        "car": 4,
+        "bus": 1,
+        "truck": 3
+      }
+    },
+    "595f89323dcfc400106f28ee_1796195991": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "CLEAR",
+      "boxes": 13,
+      "mean_score": 0.7763762680383829,
+      "counts": {
+        "motorcycle": 2,
+        "car": 8,
+        "bus": 1,
+        "truck": 2
+      }
+    },
+    "595f89323dcfc400106f28ee_1796582317": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "CLEAR",
+      "boxes": 0,
+      "mean_score": 0.0,
+      "counts": {
+        "motorcycle": 0,
+        "car": 0,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "595f89323dcfc400106f28ee_1796586217": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "CLEAR",
+      "boxes": 5,
+      "mean_score": 0.5600272953510285,
+      "counts": {
+        "motorcycle": 0,
+        "car": 3,
+        "bus": 0,
+        "truck": 2
+      }
+    },
+    "595f89323dcfc400106f28ee_1796593717": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "CLEAR",
+      "boxes": 1,
+      "mean_score": 0.8074458241462708,
+      "counts": {
+        "motorcycle": 0,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "595f89323dcfc400106f28ee_1796597617": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "CLEAR",
+      "boxes": 5,
+      "mean_score": 0.613798588514328,
+      "counts": {
+        "motorcycle": 1,
+        "car": 3,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "595f89323dcfc400106f28ee_1796602717": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "CLEAR",
+      "boxes": 8,
+      "mean_score": 0.6231369450688362,
+      "counts": {
+        "motorcycle": 7,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "595f89323dcfc400106f28ee_1796610517": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "MODERATE",
+      "boxes": 9,
+      "mean_score": 0.629303107659022,
+      "counts": {
+        "motorcycle": 3,
+        "car": 3,
+        "bus": 2,
+        "truck": 1
+      }
+    },
+    "595f89323dcfc400106f28ee_1796617718": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "MODERATE",
+      "boxes": 16,
+      "mean_score": 0.5644732527434826,
+      "counts": {
+        "motorcycle": 4,
+        "car": 3,
+        "bus": 4,
+        "truck": 5
+      }
+    },
+    "595f89323dcfc400106f28ee_1796621617": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "CLEAR",
+      "boxes": 9,
+      "mean_score": 0.7236899303065406,
+      "counts": {
+        "motorcycle": 1,
+        "car": 3,
+        "bus": 4,
+        "truck": 1
+      }
+    },
+    "595f89323dcfc400106f28ee_1796625217": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "MODERATE",
+      "boxes": 9,
+      "mean_score": 0.7689730789926317,
+      "counts": {
+        "motorcycle": 1,
+        "car": 6,
+        "bus": 0,
+        "truck": 2
+      }
+    },
+    "595f89323dcfc400106f28ee_1796629117": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "MODERATE",
+      "boxes": 13,
+      "mean_score": 0.6645166782232431,
+      "counts": {
+        "motorcycle": 3,
+        "car": 6,
+        "bus": 1,
+        "truck": 3
+      }
+    },
+    "595f89323dcfc400106f28ee_1796632717": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "MODERATE",
+      "boxes": 9,
+      "mean_score": 0.7611353000005087,
+      "counts": {
+        "motorcycle": 2,
+        "car": 1,
+        "bus": 2,
+        "truck": 4
+      }
+    },
+    "595f89323dcfc400106f28ee_1796636617": {
+      "camera_id": "595f89323dcfc400106f28ee",
+      "harvester_traffic": "MODERATE",
+      "boxes": 12,
+      "mean_score": 0.679459348320961,
+      "counts": {
+        "motorcycle": 1,
+        "car": 3,
+        "bus": 6,
+        "truck": 2
+      }
+    },
+    "5a606cd08576340017d06628_1794216051": {
+      "camera_id": "5a606cd08576340017d06628",
+      "harvester_traffic": "unknown",
+      "boxes": 17,
+      "mean_score": 0.6565850377082825,
+      "counts": {
+        "motorcycle": 11,
+        "car": 5,
+        "bus": 1,
+        "truck": 0
+      }
+    },
+    "5a606cd08576340017d06628_1794990125": {
+      "camera_id": "5a606cd08576340017d06628",
+      "harvester_traffic": "unknown",
+      "boxes": 15,
+      "mean_score": 0.5926192502180735,
+      "counts": {
+        "motorcycle": 9,
+        "car": 4,
+        "bus": 1,
+        "truck": 1
+      }
+    },
+    "5a606cd08576340017d06628_1794990438": {
+      "camera_id": "5a606cd08576340017d06628",
+      "harvester_traffic": "unknown",
+      "boxes": 12,
+      "mean_score": 0.6208619549870491,
+      "counts": {
+        "motorcycle": 3,
+        "car": 5,
+        "bus": 3,
+        "truck": 1
+      }
+    },
+    "5a606cd08576340017d06628_1795677514": {
+      "camera_id": "5a606cd08576340017d06628",
+      "harvester_traffic": "MODERATE",
+      "boxes": 21,
+      "mean_score": 0.6766956604662395,
+      "counts": {
+        "motorcycle": 6,
+        "car": 9,
+        "bus": 3,
+        "truck": 3
+      }
+    },
+    "5a606cd08576340017d06628_1795681415": {
+      "camera_id": "5a606cd08576340017d06628",
+      "harvester_traffic": "MODERATE",
+      "boxes": 23,
+      "mean_score": 0.7028266917104307,
+      "counts": {
+        "motorcycle": 7,
+        "car": 11,
+        "bus": 2,
+        "truck": 3
+      }
+    },
+    "5d8cdbdc766c88001718896a_1794216056": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "unknown",
+      "boxes": 20,
+      "mean_score": 0.7199692904949189,
+      "counts": {
+        "motorcycle": 6,
+        "car": 14,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1794220221": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "unknown",
+      "boxes": 18,
+      "mean_score": 0.6962689558664957,
+      "counts": {
+        "motorcycle": 7,
+        "car": 10,
+        "bus": 1,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1794532855": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "unknown",
+      "boxes": 12,
+      "mean_score": 0.7698794826865196,
+      "counts": {
+        "motorcycle": 4,
+        "car": 8,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1794547747": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "unknown",
+      "boxes": 20,
+      "mean_score": 0.7186600416898727,
+      "counts": {
+        "motorcycle": 9,
+        "car": 9,
+        "bus": 0,
+        "truck": 2
+      }
+    },
+    "5d8cdbdc766c88001718896a_1794552783": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "unknown",
+      "boxes": 19,
+      "mean_score": 0.7282133055360693,
+      "counts": {
+        "motorcycle": 5,
+        "car": 12,
+        "bus": 0,
+        "truck": 2
+      }
+    },
+    "5d8cdbdc766c88001718896a_1794560283": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "unknown",
+      "boxes": 19,
+      "mean_score": 0.69052633486296,
+      "counts": {
+        "motorcycle": 7,
+        "car": 10,
+        "bus": 1,
+        "truck": 1
+      }
+    },
+    "5d8cdbdc766c88001718896a_1794565804": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "unknown",
+      "boxes": 16,
+      "mean_score": 0.7764649987220764,
+      "counts": {
+        "motorcycle": 1,
+        "car": 14,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "5d8cdbdc766c88001718896a_1794567783": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "unknown",
+      "boxes": 14,
+      "mean_score": 0.74159046794687,
+      "counts": {
+        "motorcycle": 0,
+        "car": 14,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1794694927": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "unknown",
+      "boxes": 2,
+      "mean_score": 0.6328276991844177,
+      "counts": {
+        "motorcycle": 0,
+        "car": 1,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "5d8cdbdc766c88001718896a_1794698827": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "unknown",
+      "boxes": 8,
+      "mean_score": 0.7485554814338684,
+      "counts": {
+        "motorcycle": 2,
+        "car": 5,
+        "bus": 1,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1794727627": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "unknown",
+      "boxes": 10,
+      "mean_score": 0.7213048070669175,
+      "counts": {
+        "motorcycle": 3,
+        "car": 6,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "5d8cdbdc766c88001718896a_1794738121": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "unknown",
+      "boxes": 7,
+      "mean_score": 0.8391866343361991,
+      "counts": {
+        "motorcycle": 2,
+        "car": 5,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1794738623": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "unknown",
+      "boxes": 9,
+      "mean_score": 0.6946808463997312,
+      "counts": {
+        "motorcycle": 4,
+        "car": 4,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "5d8cdbdc766c88001718896a_1794739324": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "unknown",
+      "boxes": 6,
+      "mean_score": 0.8407525519529978,
+      "counts": {
+        "motorcycle": 3,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1794745626": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "unknown",
+      "boxes": 11,
+      "mean_score": 0.7386592626571655,
+      "counts": {
+        "motorcycle": 3,
+        "car": 8,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1794912725": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "unknown",
+      "boxes": 7,
+      "mean_score": 0.654706209897995,
+      "counts": {
+        "motorcycle": 5,
+        "car": 2,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1795800158": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 2,
+      "mean_score": 0.5383097678422928,
+      "counts": {
+        "motorcycle": 0,
+        "car": 2,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1795804057": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 5,
+      "mean_score": 0.5955942153930665,
+      "counts": {
+        "motorcycle": 0,
+        "car": 4,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "5d8cdbdc766c88001718896a_1795843358": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "MODERATE",
+      "boxes": 20,
+      "mean_score": 0.6464324563741684,
+      "counts": {
+        "motorcycle": 7,
+        "car": 11,
+        "bus": 2,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1795850868": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 11,
+      "mean_score": 0.6489890136502006,
+      "counts": {
+        "motorcycle": 5,
+        "car": 4,
+        "bus": 0,
+        "truck": 2
+      }
+    },
+    "5d8cdbdc766c88001718896a_1795862268": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 3,
+      "mean_score": 0.5944491525491079,
+      "counts": {
+        "motorcycle": 0,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1795870058": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 5,
+      "mean_score": 0.5972060024738312,
+      "counts": {
+        "motorcycle": 0,
+        "car": 5,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1795873958": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 6,
+      "mean_score": 0.5896454453468323,
+      "counts": {
+        "motorcycle": 1,
+        "car": 3,
+        "bus": 0,
+        "truck": 2
+      }
+    },
+    "5d8cdbdc766c88001718896a_1795877560": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 10,
+      "mean_score": 0.5795890092849731,
+      "counts": {
+        "motorcycle": 0,
+        "car": 8,
+        "bus": 1,
+        "truck": 1
+      }
+    },
+    "5d8cdbdc766c88001718896a_1795881458": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 2,
+      "mean_score": 0.8985349535942078,
+      "counts": {
+        "motorcycle": 0,
+        "car": 2,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1795885359": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 6,
+      "mean_score": 0.6605015248060226,
+      "counts": {
+        "motorcycle": 2,
+        "car": 4,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1795889258": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 5,
+      "mean_score": 0.7051791429519654,
+      "counts": {
+        "motorcycle": 2,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1795893160": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 3,
+      "mean_score": 0.7311965028444926,
+      "counts": {
+        "motorcycle": 1,
+        "car": 2,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1795897059": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 3,
+      "mean_score": 0.764410157998403,
+      "counts": {
+        "motorcycle": 2,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1795900658": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 4,
+      "mean_score": 0.7526058256626129,
+      "counts": {
+        "motorcycle": 1,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1795904258": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 4,
+      "mean_score": 0.7826012074947357,
+      "counts": {
+        "motorcycle": 1,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1795908163": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 17,
+      "mean_score": 0.6411226672284743,
+      "counts": {
+        "motorcycle": 9,
+        "car": 7,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "5d8cdbdc766c88001718896a_1795912212": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 17,
+      "mean_score": 0.6855342879014856,
+      "counts": {
+        "motorcycle": 12,
+        "car": 5,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1795933450": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 31,
+      "mean_score": 0.7675535111658035,
+      "counts": {
+        "motorcycle": 9,
+        "car": 22,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1795933822": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 10,
+      "mean_score": 0.7759351909160614,
+      "counts": {
+        "motorcycle": 2,
+        "car": 8,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1796517020": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "HEAVY",
+      "boxes": 28,
+      "mean_score": 0.7883513186659131,
+      "counts": {
+        "motorcycle": 13,
+        "car": 13,
+        "bus": 1,
+        "truck": 1
+      }
+    },
+    "5d8cdbdc766c88001718896a_1796551123": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "MODERATE",
+      "boxes": 13,
+      "mean_score": 0.720065868817843,
+      "counts": {
+        "motorcycle": 4,
+        "car": 8,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "5d8cdbdc766c88001718896a_1796553007": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "MODERATE",
+      "boxes": 12,
+      "mean_score": 0.5171148727337519,
+      "counts": {
+        "motorcycle": 8,
+        "car": 4,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1796554723": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 5,
+      "mean_score": 0.5004198849201202,
+      "counts": {
+        "motorcycle": 4,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1796559521": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 2,
+      "mean_score": 0.617283895611763,
+      "counts": {
+        "motorcycle": 0,
+        "car": 2,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1796582320": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 1,
+      "mean_score": 0.8634629249572754,
+      "counts": {
+        "motorcycle": 0,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1796586220": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 5,
+      "mean_score": 0.4868837118148804,
+      "counts": {
+        "motorcycle": 0,
+        "car": 3,
+        "bus": 0,
+        "truck": 2
+      }
+    },
+    "5d8cdbdc766c88001718896a_1796590120": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 2,
+      "mean_score": 0.46488238871097565,
+      "counts": {
+        "motorcycle": 1,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1796593720": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "CLEAR",
+      "boxes": 3,
+      "mean_score": 0.4831497371196747,
+      "counts": {
+        "motorcycle": 0,
+        "car": 1,
+        "bus": 0,
+        "truck": 2
+      }
+    },
+    "5d8cdbdc766c88001718896a_1796597621": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "MODERATE",
+      "boxes": 10,
+      "mean_score": 0.8039802581071853,
+      "counts": {
+        "motorcycle": 3,
+        "car": 6,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "5d8cdbdc766c88001718896a_1796602722": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "MODERATE",
+      "boxes": 14,
+      "mean_score": 0.7546146043709346,
+      "counts": {
+        "motorcycle": 10,
+        "car": 4,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5d8cdbdc766c88001718896a_1796603407": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "MODERATE",
+      "boxes": 28,
+      "mean_score": 0.6710819942610604,
+      "counts": {
+        "motorcycle": 13,
+        "car": 14,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "5d8cdbdc766c88001718896a_1796625222": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "HEAVY",
+      "boxes": 33,
+      "mean_score": 0.6658971363847906,
+      "counts": {
+        "motorcycle": 18,
+        "car": 10,
+        "bus": 0,
+        "truck": 5
+      }
+    },
+    "5d8cdbdc766c88001718896a_1796632722": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "MODERATE",
+      "boxes": 13,
+      "mean_score": 0.7743455790556394,
+      "counts": {
+        "motorcycle": 4,
+        "car": 7,
+        "bus": 1,
+        "truck": 1
+      }
+    },
+    "5d8cdbdc766c88001718896a_1796639407": {
+      "camera_id": "5d8cdbdc766c88001718896a",
+      "harvester_traffic": "MODERATE",
+      "boxes": 18,
+      "mean_score": 0.7260787884394327,
+      "counts": {
+        "motorcycle": 0,
+        "car": 16,
+        "bus": 2,
+        "truck": 0
+      }
+    },
+    "5deb576d1dc17d7c5515acf2_1794766848": {
+      "camera_id": "5deb576d1dc17d7c5515acf2",
+      "harvester_traffic": "unknown",
+      "boxes": 0,
+      "mean_score": 0.0,
+      "counts": {
+        "motorcycle": 0,
+        "car": 0,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5deb576d1dc17d7c5515acf2_1794789013": {
+      "camera_id": "5deb576d1dc17d7c5515acf2",
+      "harvester_traffic": "unknown",
+      "boxes": 16,
+      "mean_score": 0.7814941648393869,
+      "counts": {
+        "motorcycle": 15,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5deb576d1dc17d7c5515acf2_1794828712": {
+      "camera_id": "5deb576d1dc17d7c5515acf2",
+      "harvester_traffic": "unknown",
+      "boxes": 4,
+      "mean_score": 0.733979269862175,
+      "counts": {
+        "motorcycle": 3,
+        "car": 1,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5deb576d1dc17d7c5515acf2_1795048204": {
+      "camera_id": "5deb576d1dc17d7c5515acf2",
+      "harvester_traffic": "unknown",
+      "boxes": 2,
+      "mean_score": 0.3181220293045044,
+      "counts": {
+        "motorcycle": 2,
+        "car": 0,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5deb576d1dc17d7c5515acf2_1795051268": {
+      "camera_id": "5deb576d1dc17d7c5515acf2",
+      "harvester_traffic": "unknown",
+      "boxes": 9,
+      "mean_score": 0.4799037476380666,
+      "counts": {
+        "motorcycle": 2,
+        "car": 5,
+        "bus": 1,
+        "truck": 1
+      }
+    },
+    "5deb576d1dc17d7c5515acf2_1795084227": {
+      "camera_id": "5deb576d1dc17d7c5515acf2",
+      "harvester_traffic": "unknown",
+      "boxes": 20,
+      "mean_score": 0.657686673104763,
+      "counts": {
+        "motorcycle": 15,
+        "car": 5,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5deb576d1dc17d7c5515acf2_1795566624": {
+      "camera_id": "5deb576d1dc17d7c5515acf2",
+      "harvester_traffic": "unknown",
+      "boxes": 12,
+      "mean_score": 0.685692752401034,
+      "counts": {
+        "motorcycle": 10,
+        "car": 2,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5deb576d1dc17d7c5515acf2_1795739408": {
+      "camera_id": "5deb576d1dc17d7c5515acf2",
+      "harvester_traffic": "CLEAR",
+      "boxes": 8,
+      "mean_score": 0.7076914310455322,
+      "counts": {
+        "motorcycle": 4,
+        "car": 3,
+        "bus": 1,
+        "truck": 0
+      }
+    },
+    "5deb576d1dc17d7c5515acf2_1795755608": {
+      "camera_id": "5deb576d1dc17d7c5515acf2",
+      "harvester_traffic": "CLEAR",
+      "boxes": 12,
+      "mean_score": 0.8176447997490565,
+      "counts": {
+        "motorcycle": 7,
+        "car": 4,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "5deb576d1dc17d7c5515acf2_1795764404": {
+      "camera_id": "5deb576d1dc17d7c5515acf2",
+      "harvester_traffic": "CLEAR",
+      "boxes": 7,
+      "mean_score": 0.6219011289732796,
+      "counts": {
+        "motorcycle": 1,
+        "car": 5,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "5deb576d1dc17d7c5515acf2_1795768302": {
+      "camera_id": "5deb576d1dc17d7c5515acf2",
+      "harvester_traffic": "CLEAR",
+      "boxes": 18,
+      "mean_score": 0.6857321146461699,
+      "counts": {
+        "motorcycle": 9,
+        "car": 7,
+        "bus": 0,
+        "truck": 2
+      }
+    },
+    "5deb576d1dc17d7c5515acf2_1795776374": {
+      "camera_id": "5deb576d1dc17d7c5515acf2",
+      "harvester_traffic": "CLEAR",
+      "boxes": 7,
+      "mean_score": 0.6579833541597638,
+      "counts": {
+        "motorcycle": 3,
+        "car": 4,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5deb576d1dc17d7c5515acf2_1795776456": {
+      "camera_id": "5deb576d1dc17d7c5515acf2",
+      "harvester_traffic": "CLEAR",
+      "boxes": 5,
+      "mean_score": 0.7142948865890503,
+      "counts": {
+        "motorcycle": 2,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5deb576d1dc17d7c5515acf2_1796171406": {
+      "camera_id": "5deb576d1dc17d7c5515acf2",
+      "harvester_traffic": "CLEAR",
+      "boxes": 10,
+      "mean_score": 0.6314405679702759,
+      "counts": {
+        "motorcycle": 7,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5deb576d1dc17d7c5515acf2_1796174385": {
+      "camera_id": "5deb576d1dc17d7c5515acf2",
+      "harvester_traffic": "CLEAR",
+      "boxes": 13,
+      "mean_score": 0.6652467525922335,
+      "counts": {
+        "motorcycle": 8,
+        "car": 5,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "5deb576d1dc17d7c5515acf2_1796175293": {
+      "camera_id": "5deb576d1dc17d7c5515acf2",
+      "harvester_traffic": "CLEAR",
+      "boxes": 16,
+      "mean_score": 0.5739743169397116,
+      "counts": {
+        "motorcycle": 11,
+        "car": 5,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "66b1c426779f74001867415e_1795429826": {
+      "camera_id": "66b1c426779f74001867415e",
+      "harvester_traffic": "unknown",
+      "boxes": 22,
+      "mean_score": 0.6640140956098383,
+      "counts": {
+        "motorcycle": 6,
+        "car": 13,
+        "bus": 2,
+        "truck": 1
+      }
+    },
+    "66b1c426779f74001867415e_1795501666": {
+      "camera_id": "66b1c426779f74001867415e",
+      "harvester_traffic": "unknown",
+      "boxes": 10,
+      "mean_score": 0.755603700876236,
+      "counts": {
+        "motorcycle": 1,
+        "car": 8,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "66b1c426779f74001867415e_1795505266": {
+      "camera_id": "66b1c426779f74001867415e",
+      "harvester_traffic": "unknown",
+      "boxes": 12,
+      "mean_score": 0.7406806101401647,
+      "counts": {
+        "motorcycle": 2,
+        "car": 10,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "66b1c426779f74001867415e_1795509166": {
+      "camera_id": "66b1c426779f74001867415e",
+      "harvester_traffic": "unknown",
+      "boxes": 20,
+      "mean_score": 0.7542084574699401,
+      "counts": {
+        "motorcycle": 6,
+        "car": 14,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "66b1c426779f74001867415e_1795522735": {
+      "camera_id": "66b1c426779f74001867415e",
+      "harvester_traffic": "unknown",
+      "boxes": 4,
+      "mean_score": 0.6732015311717987,
+      "counts": {
+        "motorcycle": 1,
+        "car": 3,
+        "bus": 0,
+        "truck": 0
+      }
+    },
+    "66b1c426779f74001867415e_1796175289": {
+      "camera_id": "66b1c426779f74001867415e",
+      "harvester_traffic": "CLEAR",
+      "boxes": 11,
+      "mean_score": 0.5583471737124703,
+      "counts": {
+        "motorcycle": 0,
+        "car": 10,
+        "bus": 0,
+        "truck": 1
+      }
+    },
+    "66b1c426779f74001867415e_1796192388": {
+      "camera_id": "66b1c426779f74001867415e",
+      "harvester_traffic": "MODERATE",
+      "boxes": 21,
+      "mean_score": 0.7486705113024938,
+      "counts": {
+        "motorcycle": 4,
+        "car": 15,
+        "bus": 1,
+        "truck": 1
+      }
+    },
+    "66b1c426779f74001867415e_1796207429": {
+      "camera_id": "66b1c426779f74001867415e",
+      "harvester_traffic": "CLEAR",
+      "boxes": 18,
+      "mean_score": 0.6905745930141873,
+      "counts": {
+        "motorcycle": 7,
+        "car": 10,
+        "bus": 1,
+        "truck": 0
+      }
+    }
+  }
+}

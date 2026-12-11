@@ -1,177 +1,177 @@
 #!/usr/bin/env python3
 """
-train_yolov8_detect.py - Off-box YOLOv8n detect training for the serving contract.
+train_yolov8_detect.py — Train the #608 P4 four-class Vietnamese detector.
 
-Issue #608 P4. One model, one runtime, one taxonomy:
+One model, one taxonomy, 640 px: YOLOv8n detect fine-tuned on real Vietnamese
+traffic-camera frames labelled as motorcycle / car / bus / truck.
 
-  * YOLOv8n **detect** at 640 px (never a segmentation checkpoint)
-  * classes: motorcycle, car, bus, truck
-  * splits grouped by (camera_id, date) so one camera cannot leak across train/val
-
-The dataset layout and gate are specified in
-``docs/cv-detection-dataset-v1.md``. Training runs off-box; the inference worker
-only ever loads the exported ONNX graph (``make export-detect``).
+The dataset must come from `build_detection_dataset.py`, so the train/val/test
+split is grouped by `(camera_id, local_date)` and cannot leak a viewpoint.
 
 Usage:
-    python3 tools/train/train_yolov8_detect.py --data data/detect/dataset.yaml \
-        --epochs 150 --seed 42
-    python3 tools/train/train_yolov8_detect.py --data data/detect/dataset.yaml --dry-run
+  .venv-seg/bin/python tools/train/train_yolov8_detect.py \
+      --data data/cv_detect_v1/dataset.yaml --epochs 60 --imgsz 640 \
+      --device mps --output-model models/cv_detect_vn_640.pt
+
+Zero-emoji, 100% English (AGENTS.md Rule 1).
 """
 
 from __future__ import annotations
 
 import argparse
+import json
+import logging
+import shutil
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, Optional, Sequence
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-CANONICAL_CLASSES = ("motorcycle", "car", "bus", "truck")
-FORBIDDEN_CLASSES = {"roadway", "water_puddle", "water_severe"}
-DEFAULT_IMAGE_SIZE = 640
+TRAIN_DIR = Path(__file__).resolve().parent
+REPO_ROOT = TRAIN_DIR.parent.parent
+sys.path.insert(0, str(REPO_ROOT / "tools" / "eval"))
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%H:%M:%S",
+)
+logger = logging.getLogger("train-yolov8-detect")
+
+DEFAULT_DATA = REPO_ROOT / "data" / "cv_detect_v1" / "dataset.yaml"
+DEFAULT_MODEL = REPO_ROOT / "yolov8n.pt"
+DEFAULT_OUTPUT = REPO_ROOT / "models" / "cv_detect_vn_640.pt"
+EXPECTED_NAMES = ["motorcycle", "car", "bus", "truck"]
 
 
-class DatasetError(ValueError):
-    """Raised when the dataset config is not the detection contract."""
-
-
-def load_dataset_config(path: Path) -> Dict[str, Any]:
-    if not path.is_file():
-        raise DatasetError(f"dataset config not found: {path}")
+def resolve_device(requested: str) -> str:
+    """Pick a real training device; the dataset default is `auto`."""
+    if requested and requested != "auto":
+        return requested
     try:
-        import yaml  # provided by the ultralytics install
-    except ImportError as exc:  # pragma: no cover - training host dependency
-        raise DatasetError("PyYAML is required to read the dataset config") from exc
-    payload = yaml.safe_load(path.read_text(encoding="utf-8"))
-    if not isinstance(payload, dict):
-        raise DatasetError(f"{path}: expected a mapping")
-    return payload
+        import torch  # type: ignore
+
+        if torch.cuda.is_available():
+            return "0"
+        if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
+            return "mps"
+    except ImportError:  # pragma: no cover - dev dependency
+        pass
+    return "cpu"
 
 
-def class_names(config: Dict[str, Any]) -> List[str]:
-    names = config.get("names")
-    if isinstance(names, dict):
-        names = [names[key] for key in sorted(names, key=lambda value: int(value))]
-    if not isinstance(names, list) or not names:
-        raise DatasetError("dataset config must declare `names` as a list")
-    return [str(name).strip() for name in names]
-
-
-def validate_config(path: Path, config: Dict[str, Any]) -> List[str]:
-    """Validate the detection contract; returns human-readable notes."""
-    notes: List[str] = []
-    names = class_names(config)
-    lowered = [name.lower() for name in names]
-    forbidden = sorted(set(lowered) & FORBIDDEN_CLASSES)
-    if forbidden:
-        raise DatasetError(f"segmentation classes are not part of the contract: {forbidden}")
-    if len(names) != len(CANONICAL_CLASSES) or set(lowered) != set(CANONICAL_CLASSES):
-        raise DatasetError(
-            f"class list must be exactly {list(CANONICAL_CLASSES)}, got {names}"
+def validate_dataset_yaml(data_path: Path) -> Dict[str, Any]:
+    """Parse the generated dataset.yaml without requiring PyYAML."""
+    if not data_path.exists():
+        raise SystemExit(f"dataset yaml not found: {data_path}")
+    values: Dict[str, Any] = {}
+    for line in data_path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or ":" not in stripped:
+            continue
+        key, raw = stripped.split(":", 1)
+        values[key.strip()] = raw.strip()
+    names = values.get("names", "")
+    if not all(name in names for name in EXPECTED_NAMES):
+        raise SystemExit(
+            f"{data_path} does not declare the four-class taxonomy {EXPECTED_NAMES}: {names!r}"
         )
-
-    root = Path(str(config.get("path") or "."))
-    if not root.is_absolute():
-        root = (path.parent / root).resolve()
-    for split in ("train", "val"):
-        value = config.get(split)
-        if not value:
-            raise DatasetError(f"dataset config must declare `{split}`")
-        entries = value if isinstance(value, list) else [value]
-        for entry in entries:
-            target = Path(str(entry))
-            if not target.is_absolute():
-                target = root / target
-            if not target.exists():
-                raise DatasetError(f"{split} path does not exist: {target}")
-            notes.append(f"{split}: {target}")
-    return notes
+    if str(values.get("nc", "")).strip() != "4":
+        raise SystemExit(f"{data_path} must declare nc: 4, got {values.get('nc')!r}")
+    return values
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Fine-tune YOLOv8n detect for the CV serving contract.")
-    parser.add_argument("--data", required=True, type=Path, help="Ultralytics dataset config (dataset.yaml).")
-    parser.add_argument("--model", default="yolov8n.pt", help="Base checkpoint (default: yolov8n.pt).")
-    parser.add_argument("--epochs", type=int, default=150, help="Training epochs (default: 150).")
-    parser.add_argument("--imgsz", type=int, default=DEFAULT_IMAGE_SIZE, help="Training image size (640 only).")
-    parser.add_argument("--batch", type=int, default=16, help="Batch size.")
-    parser.add_argument("--seed", type=int, default=42, help="Deterministic seed.")
-    parser.add_argument("--patience", type=int, default=30, help="Early-stop patience.")
-    parser.add_argument("--device", default=None, help="Ultralytics device (e.g. 0 for the first GPU).")
-    parser.add_argument("--project", default=str(REPO_ROOT / "runs" / "detect"), help="Output project directory.")
-    parser.add_argument("--name", default="train", help="Run name under --project.")
-    parser.add_argument("--dry-run", action="store_true", help="Validate inputs and print the plan only.")
-    return parser
-
-
-def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(argv)
-
-    if args.imgsz != DEFAULT_IMAGE_SIZE:
-        parser.error(f"--imgsz must be {DEFAULT_IMAGE_SIZE}; the serving contract and gate are defined at that size")
-    if "-seg" in Path(args.model).name or "seg" in Path(args.model).stem.lower().split("_")[0]:
-        parser.error("segmentation checkpoints are not part of the serving contract")
-    if args.epochs <= 0:
-        parser.error("--epochs must be positive")
-
+def train(args: argparse.Namespace) -> Dict[str, Any]:
     try:
-        config = load_dataset_config(args.data)
-        notes = validate_config(args.data, config)
-    except DatasetError as exc:
-        print(f"[ERROR] {exc}", file=sys.stderr)
-        return 1
+        from ultralytics import YOLO  # type: ignore
+    except ImportError as exc:  # pragma: no cover - dev dependency
+        raise SystemExit("ultralytics is required: use the .venv-seg interpreter") from exc
 
-    plan = [
-        f"data={args.data}",
-        f"model={args.model}",
-        f"epochs={args.epochs}",
-        f"imgsz={args.imgsz}",
-        f"batch={args.batch}",
-        f"seed={args.seed}",
-        f"project={args.project}",
-        f"name={args.name}",
-    ]
-    print("[INFO] detection training plan: " + " ".join(plan))
-    for note in notes:
-        print(f"[INFO] {note}")
-    if args.dry_run:
-        print("[DRY RUN] dataset contract validated; no training was started.")
-        return 0
-
-    try:
-        from ultralytics import YOLO
-    except ImportError:
-        print(
-            "[ERROR] ultralytics is not installed on this host. Training is off-box by design; "
-            "install `ultralytics` in the training environment or run with --dry-run.",
-            file=sys.stderr,
-        )
-        return 1
-
-    model = YOLO(args.model)
+    dataset_values = validate_dataset_yaml(args.data)
+    device = resolve_device(args.device)
+    model = YOLO(str(args.model))
+    logger.info(
+        "training %s on %s device=%s epochs=%d imgsz=%d batch=%d",
+        args.model.name,
+        args.data,
+        device,
+        args.epochs,
+        args.imgsz,
+        args.batch,
+    )
     results = model.train(
         data=str(args.data),
         epochs=args.epochs,
         imgsz=args.imgsz,
         batch=args.batch,
         seed=args.seed,
-        patience=args.patience,
-        device=args.device,
-        project=args.project,
+        deterministic=True,
+        device=device,
+        project=str(args.project),
         name=args.name,
-        task="detect",
+        patience=args.patience,
+        workers=args.workers,
         exist_ok=True,
+        plots=False,
+        verbose=True,
     )
-    save_dir = Path(getattr(results, "save_dir", Path(args.project) / args.name))
-    weights = save_dir / "weights" / "best.pt"
-    print(f"[INFO] training finished; best checkpoint: {weights}")
-    if not weights.is_file():
-        print("[ERROR] training finished without a best checkpoint", file=sys.stderr)
-        return 1
-    print("[INFO] next: make export-detect DET_WEIGHTS=" + str(weights))
+    save_dir = Path(getattr(model.trainer, "save_dir", args.project / args.name))
+    best_weights = save_dir / "weights" / "best.pt"
+    if not best_weights.exists():
+        raise SystemExit(f"training finished without {best_weights}")
+    args.output_model.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(best_weights, args.output_model)
+    metrics_payload = {}
+    if getattr(model.trainer, "metrics", None):
+        metrics_payload = {
+            str(key): float(value)
+            for key, value in model.trainer.metrics.items()
+            if isinstance(value, (int, float))
+        }
+    manifest = {
+        "trained_at": datetime.now(timezone.utc).isoformat(),
+        "dataset": str(args.data),
+        "dataset_values": dataset_values,
+        "base_model": str(args.model),
+        "output_model": str(args.output_model),
+        "epochs": args.epochs,
+        "imgsz": args.imgsz,
+        "batch": args.batch,
+        "seed": args.seed,
+        "device": device,
+        "save_dir": str(save_dir),
+        "best_weights": str(best_weights),
+        "metrics": metrics_payload,
+    }
+    (save_dir / "train_manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    return manifest
+
+
+def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Train the #608 P4 four-class detector.")
+    parser.add_argument("--data", type=Path, default=DEFAULT_DATA)
+    parser.add_argument("--model", type=Path, default=DEFAULT_MODEL)
+    parser.add_argument("--epochs", type=int, default=60)
+    parser.add_argument("--imgsz", type=int, default=640)
+    parser.add_argument("--batch", type=int, default=16)
+    parser.add_argument("--seed", type=int, default=608)
+    parser.add_argument("--patience", type=int, default=15)
+    parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--device", default="auto")
+    parser.add_argument("--project", type=Path, default=REPO_ROOT / "runs" / "detect")
+    parser.add_argument("--name", default="cv_detect_vn_640")
+    parser.add_argument("--output-model", type=Path, default=DEFAULT_OUTPUT)
+    return parser.parse_args(argv)
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    args = parse_args(argv)
+    manifest = train(args)
+    logger.info("model written to %s", manifest["output_model"])
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

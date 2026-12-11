@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for train_yolov8_detect.py: the dataset contract is enforced before training."""
-
-from __future__ import annotations
+"""train_yolov8_detect_test.py — Dataset contract and device selection tests."""
 
 import sys
 import tempfile
@@ -13,63 +11,51 @@ sys.path.insert(0, str(TRAIN_DIR))
 
 import train_yolov8_detect as trainer  # noqa: E402
 
-try:
-    import yaml  # noqa: F401
 
-    HAS_YAML = True
-except ImportError:  # pragma: no cover - host without the training stack
-    HAS_YAML = False
-
-
-@unittest.skipUnless(HAS_YAML, "PyYAML ships with the off-box training stack")
 class TestDatasetContract(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
-        (self.root / "images" / "train").mkdir(parents=True)
-        (self.root / "images" / "val").mkdir(parents=True)
-        self.config = self.root / "dataset.yaml"
+        self.path = Path(self.tmp.name) / "dataset.yaml"
 
     def tearDown(self):
         self.tmp.cleanup()
 
-    def _write(self, names):
-        lines = ["path: .", "train: images/train", "val: images/val", "names:"]
-        lines += [f"  {index}: {name}" for index, name in enumerate(names)]
-        self.config.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        return trainer.load_dataset_config(self.config)
+    def write(self, content: str) -> None:
+        self.path.write_text(content, encoding="utf-8")
 
-    def test_canonical_class_list_is_accepted_in_dry_run(self):
-        self._write(["motorcycle", "car", "bus", "truck"])
-        code = trainer.main(["--data", str(self.config), "--dry-run"])
-        self.assertEqual(code, 0)
+    def test_four_class_dataset_is_accepted(self):
+        self.write(
+            "path: /tmp/ds\ntrain: images/train\nval: images/val\nnc: 4\n"
+            "names: ['motorcycle', 'car', 'bus', 'truck']\n"
+        )
+        values = trainer.validate_dataset_yaml(self.path)
+        self.assertEqual(values["nc"], "4")
 
-    def test_segmentation_classes_are_refused(self):
-        self._write(["roadway", "water_puddle", "motorcycle", "car"])
-        with self.assertRaises(trainer.DatasetError) as ctx:
-            trainer.validate_config(self.config, trainer.load_dataset_config(self.config))
-        self.assertIn("segmentation", str(ctx.exception))
-
-    def test_wrong_taxonomy_is_refused(self):
-        self._write(["motorcycle", "car", "bus"])
-        with self.assertRaises(trainer.DatasetError):
-            trainer.validate_config(self.config, trainer.load_dataset_config(self.config))
-
-    def test_missing_split_path_is_refused(self):
-        (self.root / "images" / "val").rmdir()
-        self._write(["motorcycle", "car", "bus", "truck"])
-        with self.assertRaises(trainer.DatasetError):
-            trainer.validate_config(self.config, trainer.load_dataset_config(self.config))
-
-    def test_segmentation_checkpoint_is_refused(self):
-        self._write(["motorcycle", "car", "bus", "truck"])
+    def test_missing_taxonomy_is_refused(self):
+        self.write(
+            "path: /tmp/ds\ntrain: images/train\nval: images/val\nnc: 80\n"
+            "names: ['person', 'bicycle', 'car']\n"
+        )
         with self.assertRaises(SystemExit):
-            trainer.main(["--data", str(self.config), "--model", "yolov8n-seg.pt", "--dry-run"])
+            trainer.validate_dataset_yaml(self.path)
 
-    def test_non_640_size_is_refused(self):
-        self._write(["motorcycle", "car", "bus", "truck"])
+    def test_wrong_class_count_is_refused(self):
+        self.write(
+            "nc: 5\nnames: ['motorcycle', 'car', 'bus', 'truck']\n"
+        )
         with self.assertRaises(SystemExit):
-            trainer.main(["--data", str(self.config), "--imgsz", "416", "--dry-run"])
+            trainer.validate_dataset_yaml(self.path)
+
+    def test_missing_file_fails_fast(self):
+        with self.assertRaises(SystemExit):
+            trainer.validate_dataset_yaml(self.path)
+
+    def test_explicit_device_is_preserved(self):
+        self.assertEqual(trainer.resolve_device("cpu"), "cpu")
+        self.assertEqual(trainer.resolve_device("mps"), "mps")
+
+    def test_auto_device_returns_a_known_target(self):
+        self.assertIn(trainer.resolve_device("auto"), {"0", "mps", "cpu"})
 
 
 if __name__ == "__main__":

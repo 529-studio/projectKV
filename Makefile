@@ -1,22 +1,31 @@
 -include .env
 export
 
-.PHONY: all dev-all dev-node dev-web crawl help install setup-hooks dev-go dev-cv dev-model dev-api build-go test-go test-model lint-go swagger geo-enrich test-enrich normalize-roads curate-hotset hex-polygons docs-lint test-docs evidence-lint lint-deploy test-ci test-eval test-harvester benchmark-mock benchmark-real smoke-eval collect-frames dataset-progress r2-setup r2-ls r2-size auto-harvest batch-auto-label ingest-proofs sprint-close test-deploy restore-drill cull-dead-cameras test-cull-cameras train-detect export-detect eval-detect calibrate-cameras test-detect
+.PHONY: all dev-all dev-node dev-web crawl help install setup-hooks dev-go dev-cv dev-model dev-api build-go test-go test-model lint-go swagger geo-enrich test-enrich normalize-roads curate-hotset hex-polygons docs-lint test-docs evidence-lint lint-deploy test-ci test-eval test-harvester benchmark-mock benchmark-real smoke-eval collect-frames dataset-progress r2-setup r2-ls r2-size auto-harvest batch-auto-label ingest-proofs sprint-close test-deploy restore-drill cull-dead-cameras test-cull-cameras test-train collect-detect-frames build-detect-dataset prelabel-detect import-detect-labels train-detect export-detect eval-detect calibrate-detect-thresholds test-detect
 
-# Detection training defaults (Issue #608 P4). One model, one runtime:
-#   make train-detect EPOCHS=150 DET_DATA=data/detect/dataset.yaml
-EPOCHS ?= 150
+# #608 P4 Vietnamese detector defaults (real frames -> four-class YOLOv8n).
 SEED ?= 42
-DET_DIR ?= data/detect
-DET_SPLIT ?= val
-DET_DATA ?= $(DET_DIR)/dataset.yaml
-DET_CHECKPOINT ?= yolov8n.pt
-DET_WEIGHTS ?= runs/detect/train/weights/best.pt
-DET_ONNX ?= models/yolov8n.onnx
-DET_PYTHON ?= $(shell if [ -f .venv-detect/bin/python3 ]; then echo .venv-detect/bin/python3; else echo python3; fi)
-CAMERA_POLICY ?= configs/cv_camera_policy.yaml
-CV_EVAL_REPORT ?= docs/reports/cv_detection_eval.md
-CV_EVAL_JSON ?= docs/reports/cv_detection_eval.json
+DETECT_SOURCE ?= r2-archive
+DETECT_PER_CAMERA ?= 120
+DETECT_CAMERAS ?= 14
+DETECT_DATA_DIR ?= data/detection_frames
+DETECT_DATASET ?= data/cv_detect_v1
+DETECT_TEACHER ?= yolov8n.pt
+DETECT_WEIGHTS ?= models/cv_detect_vn_640.pt
+DETECT_ONNX ?= models/cv_detect_vn_640.onnx
+DETECT_DEVICE ?= mps
+DETECT_EPOCHS ?= 60
+DETECT_SPLIT ?= val
+DETECT_PYTHON ?= $(shell if [ -f .venv-seg/bin/python3 ]; then echo .venv-seg/bin/python3; elif [ -f .venv-detect/bin/python3 ]; then echo .venv-detect/bin/python3; else echo python3; fi)
+# The serving policy in configs/ stays empty until the gate passes, so calibration
+# writes next to the dataset it was measured on and evaluation reads that file. Point
+# DETECT_POLICY at configs/cv_camera_policy.yaml only once you intend to serve it.
+DETECT_CANDIDATE_POLICY ?= $(DETECT_DATASET)/candidate_policy.yaml
+DETECT_POLICY ?= $(DETECT_CANDIDATE_POLICY)
+DETECT_POLICY_VERSION ?= cv_vn_640_candidate_1
+DETECT_PREDICTIONS ?= docs/reports/cv_p4_train.json
+DETECT_REVIEW_DIR ?=
+DETECT_REVIEWER ?=
 
 # SQLite daily-backup restore drill (Issue #442, retargeted at the .backup
 # archives in the Phase 3 migration). `auto` restores the newest
@@ -46,11 +55,15 @@ help:
 	@echo "  make swagger         - Regenerate Swagger API documentation"
 	@echo "  make install         - Install dependencies & activate git hooks"
 	@echo "  make setup-hooks     - Activate git pre-push hook (blocks direct push to main/dev)"
-	@echo "  make train-detect    - Fine-tune YOLOv8n detect on data/detect (Issue #608 P4)"
-	@echo "  make export-detect   - Export+verify a 640 px detect checkpoint to ONNX (DET_WEIGHTS)"
-	@echo "  make eval-detect     - Score the engine against labeled frames and write the gate report"
-	@echo "  make calibrate-cameras - Fit severity thresholds and the per-camera allowlist (CAMERA_POLICY)"
-	@echo "  make test-detect     - Run unit tests for the detect training/eval toolchain"
+	@echo "  make collect-detect-frames - Fetch real traffic-camera frames from the R2 proof archive"
+	@echo "  make build-detect-dataset  - Grouped (camera, local date) train/val/test splits"
+	@echo "  make prelabel-detect  - COCO-640 teacher boxes with recorded provenance"
+	@echo "  make import-detect-labels  - Import human-reviewed boxes (DETECT_REVIEW_DIR, DETECT_REVIEWER)"
+	@echo "  make train-detect    - Fine-tune the four-class YOLOv8n detect model (DETECT_EPOCHS)"
+	@echo "  make export-detect   - Export+verify a static 640 px ONNX (DETECT_WEIGHTS)"
+	@echo "  make eval-detect     - Score the held-out split and write the gate report"
+	@echo "  make calibrate-detect-thresholds - Fit per-camera severity thresholds (evidence only)"
+	@echo "  make test-detect     - Run unit tests for the detect pipeline toolchain"
 	@echo "  make auto-harvest    - Run automated frame harvester CLI (S7-T7c)"
 	@echo "  make batch-auto-label - Auto-label raw archiver snapshots via the cv-engine"
 	@echo "  make crawl           - Update camera dataset from traffic portal"
@@ -159,35 +172,76 @@ test-eval:
 test-harvester:
 	python3 -m unittest discover -s tools/harvester -p "*_test.py"
 
-train-detect:
-	$(DET_PYTHON) tools/train/train_yolov8_detect.py --data $(DET_DATA) --epochs $(EPOCHS) --seed $(SEED)
-
-export-detect:
-	$(DET_PYTHON) tools/eval/export_yolo_detect.py --model $(DET_WEIGHTS) --output $(DET_ONNX) --imgsz 640 --verify
-
-eval-detect:
-	python3 tools/eval/eval_detection.py \
-		--images-dir $(DET_DIR)/images/$(DET_SPLIT) \
-		--labels-dir $(DET_DIR)/labels/$(DET_SPLIT) \
-		--meta-dir $(DET_DIR)/meta/$(DET_SPLIT) \
-		--engine-url $${CV_ENGINE_URL:-http://localhost:8000} \
-		--out $(CV_EVAL_REPORT) \
-		--json-out $(CV_EVAL_JSON) \
-		--strict
-
-calibrate-cameras:
-	python3 tools/eval/calibrate_camera_thresholds.py \
-		--labels-dir $(DET_DIR)/labels/$(DET_SPLIT) \
-		--meta-dir $(DET_DIR)/meta/$(DET_SPLIT) \
-		--eval-json $(CV_EVAL_JSON) \
-		--out $(CAMERA_POLICY)
-
-test-detect:
-	python3 -m unittest discover -s tools/train -p "*_test.py"
-	python3 -m unittest tools/eval/eval_detection_test.py tools/eval/calibrate_camera_thresholds_test.py
-
 ingest-proofs:
 	python3 tools/eval/ingest_proof_archive.py --archive-dir services/go-server/data/proofs/2026-11-03 --manifest-out docs/proofs/sprint11/proof_archive_manifest.json
+
+test-train:
+	python3 -m unittest discover -s tools/train -p "*_test.py"
+
+# ---------------------------------------------------------------------------
+# #608 P4 Vietnamese detector (real traffic-camera frames -> four-class YOLOv8n)
+#
+#   make collect-detect-frames            real frames from the R2 proof archive
+#   make build-detect-dataset             grouped (camera, local date) splits
+#   make prelabel-detect                  COCO-640 teacher boxes, provenance kept
+#   make import-detect-labels DETECT_REVIEW_DIR=... DETECT_REVIEWER=...
+#   make train-detect                     fine-tune on the four classes
+#   make export-detect                    static 640 ONNX + verification
+#   make eval-detect                      gate report against the held-out split
+#   make calibrate-detect-thresholds      per-camera severity thresholds
+collect-detect-frames:
+	$(DETECT_PYTHON) tools/eval/collect_detection_frames.py --source $(DETECT_SOURCE) \
+		--out $(DETECT_DATA_DIR) --auto-select $(DETECT_CAMERAS) \
+		--per-camera $(DETECT_PER_CAMERA)
+
+build-detect-dataset:
+	$(DETECT_PYTHON) tools/eval/build_detection_dataset.py --frames $(DETECT_DATA_DIR) \
+		--out $(DETECT_DATASET) --val-ratio 0.2 --test-ratio 0.2 --seed 608
+
+prelabel-detect:
+	$(DETECT_PYTHON) tools/eval/prelabel_detection.py --dataset $(DETECT_DATASET) \
+		--weights $(DETECT_TEACHER) --imgsz 640 --device $(DETECT_DEVICE) \
+		--summary-out docs/reports/cv_p4_prelabel_summary.json
+
+# Importing reviewed boxes is a human action: it requires the review directory
+# and the reviewer name, and the tool refuses to run without --confirm-reviewed.
+import-detect-labels:
+	@test -n "$(DETECT_REVIEW_DIR)" || { echo "DETECT_REVIEW_DIR is required"; exit 1; }
+	@test -n "$(DETECT_REVIEWER)" || { echo "DETECT_REVIEWER is required"; exit 1; }
+	$(DETECT_PYTHON) tools/eval/import_detection_labels.py --dataset $(DETECT_DATASET) \
+		--labels-dir $(DETECT_REVIEW_DIR) --reviewed-by "$(DETECT_REVIEWER)" \
+		--confirm-reviewed
+
+train-detect:
+	$(DETECT_PYTHON) tools/train/train_yolov8_detect.py --data $(DETECT_DATASET)/dataset.yaml \
+		--epochs $(DETECT_EPOCHS) --imgsz 640 --device $(DETECT_DEVICE) \
+		--output-model $(DETECT_WEIGHTS)
+
+export-detect:
+	$(DETECT_PYTHON) tools/eval/export_yolo_detect.py --weights $(DETECT_WEIGHTS) \
+		--out $(DETECT_ONNX) --imgsz 640 --verify \
+		--manifest-out $(DETECT_DATASET)/onnx_manifest.json
+
+eval-detect:
+	$(DETECT_PYTHON) tools/eval/eval_detection.py --dataset $(DETECT_DATASET) \
+		--weights $(DETECT_WEIGHTS) --split $(DETECT_SPLIT) --device $(DETECT_DEVICE) \
+		--policy $(DETECT_POLICY) --report-out docs/reports/cv_p4_gate.md \
+		--json-out docs/reports/cv_p4_gate.json
+
+calibrate-detect-thresholds:
+	@echo "calibrating into $(DETECT_CANDIDATE_POLICY): evidence only, not a serving policy"
+	$(DETECT_PYTHON) tools/eval/calibrate_camera_thresholds.py \
+		--predictions $(DETECT_PREDICTIONS) --policy-out $(DETECT_CANDIDATE_POLICY) \
+		--summary-out docs/reports/cv_p4_threshold_calibration.json \
+		--policy-version $(DETECT_POLICY_VERSION)
+
+test-detect:
+	$(DETECT_PYTHON) -m unittest tools/train/train_yolov8_detect_test.py \
+		tools/eval/detection_dataset_test.py \
+		tools/eval/build_detection_dataset_test.py \
+		tools/eval/collect_detection_frames_test.py \
+		tools/eval/import_detection_labels_test.py \
+		tools/eval/calibrate_camera_thresholds_test.py
 
 lint-deploy:
 	python3 tools/ci/check_deploy_manifests.py

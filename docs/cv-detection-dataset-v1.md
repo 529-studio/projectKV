@@ -1,160 +1,139 @@
-# Detection Dataset v1 (Issue #608 P4)
+# CV Detection Dataset v1 (Issue #608 P4)
 
-The serving contract is one ONNX Runtime CPU runtime, one YOLOv8n **detect** graph
-at 640 px, and one taxonomy: `motorcycle`, `car`, `bus`, `truck`. The engine
-returns traffic severity, per-class counts, confidence and quality flags, or
-`UNKNOWN` when the frame cannot be measured. Segmentation, monocular depth,
-hazard levels, directional capacity/PCU and forecast are retired by Issue #608.
+The dataset behind the four-class Vietnamese traffic detector `cv_detect_vn_640`.
+It replaces the stock COCO YOLOv8n, which cannot separate a Vietnamese motorcycle
+stream from a car lane, with a model trained on frames captured from the cameras
+the product actually serves.
 
-This document is the executable specification for the P4 dataset, training,
-gate and deployment allowlist. `tools/eval/eval_detection.py` and
-`tools/eval/calibrate_camera_thresholds.py` implement the gate described here.
+## 1. Composition
 
-## 1. Layout
-
-```
-data/detect/
-├── dataset.yaml                # path/train/val/names for ultralytics
-├── images/
-│   ├── train/<stem>.jpg
-│   └── val/<stem>.jpg
-├── labels/
-│   ├── train/<stem>.txt        # "<cls> <cx> <cy> <w> <h>" normalised to [0, 1]
-│   └── val/<stem>.txt
-└── meta/
-    ├── train/<stem>.json       # {"camera_id": "...", "traffic": "CLEAR", "captured_at": "..."}
-    └── val/<stem>.json
-```
-
-`<stem>` is globally unique (`<camera_id>_<unix_ts>`). `dataset.yaml` declares
-exactly the four canonical class names in that order. A file with no boxes is
-legal and means "no vehicle in frame"; a frame that is blind, blacked out or
-blurred is **not** part of the dataset — it is rejected by the engine at
-inference time and would poison the confusion matrix.
-
-`meta/*.json` is the severity ground truth. `traffic` must be one of `CLEAR`,
-`MODERATE`, `HEAVY`, `CONGESTED`. There is no `UNKNOWN` ground truth: an
-unlabelled frame is simply absent.
-
-## 2. Collection targets
-
-| Dimension | Target |
+| Property | Value |
 |---|---|
-| Frames | 1,500–2,000 labelled frames |
-| Cameras | 12–15 Hot Set cameras, spread across the priority corridors |
-| Stratification | day, night, rain; peak and off-peak |
-| Severity | every camera must hold all four bands before it can be admitted |
+| Frames | 1,680 real JPEG snapshots |
+| Source | R2 `warded-proofs` archive, `proofs/<date>/<camera>/<epoch>_sample.jpg` |
+| Cameras | 14, each capped at 120 frames |
+| Local dates (ICT) | 31, `2026-11-09` to `2026-12-09` |
+| Splits | train 1,005 / val 323 / test 352 frames |
+| Duplicate content | SHA-256 de-duplicated across the whole set |
+| Boxes (train) | motorcycle 2,323 / car 5,636 / bus 510 / truck 624 |
+| Boxes (val) | motorcycle 566 / car 1,707 / bus 131 / truck 144 |
+| Boxes (test) | motorcycle 680 / car 1,806 / bus 137 / truck 172 |
 
-Frames come from the proof archive and the harvester
-(`make auto-harvest`, `make collect-frames`). Frames produced by a model
-checkpoint that has not been evaluated are pre-labels only and are excluded from
-the gate split until a human confirms them.
+Hour-of-day coverage is stratified, not sampled uniformly by clock time:
 
-## 3. Labelling rules
+| ICT bucket | Hours | Frames |
+|---|---|---|
+| night | 22-04 | 145 |
+| dawn | 05-06 | 81 |
+| day | 07-16 | 929 |
+| dusk | 17-18 | 368 |
+| evening | 19-21 | 81 |
 
-* Draw one box per vehicle; the four classes are `motorcycle`, `car`, `bus`,
-  `truck`. A van is `car`; a container lorry is `truck`.
-* Boxes must enclose visible vehicle bodywork, not just the windshield.
-* Partially occluded vehicles are labelled when a driver could identify them;
-  otherwise they are skipped.
-* Rain droplets, glare and motion blur do not change a label — if the frame is
-  unreadable, discard the frame.
-* Severity is the scene-wide worst queue state, judged from the queue a driver
-  would meet, not from the count of labelled boxes.
+Weather as recorded by the harvester sidecar: `dry` 239, `rain` 577, `heavy_rain`
+180, `unknown` 684. The 684 unknown rows are proof objects written without a
+matching `labels/<date>/cam_<camera>_<epoch>.json` sidecar; the image is kept and
+the condition fields stay `unknown` rather than being inferred.
 
-## 4. Splits
+## 2. Split rule
 
-Split by `(camera_id, date)`, never per frame:
+A split unit is the `(camera_id, local_date)` group, never an individual frame. All
+frames from one camera on one local date land in the same split, so a held-out frame
+can never be explained by its neighbour from the same ten-minute window. Validation
+and test therefore hold out unseen dates of cameras whose geometry the training split
+also contains, which is the honest question for a fixed-camera deployment: the
+weather and traffic state are new, the viewpoint is not.
 
-* one camera's frames never appear in both `train` and `val` for the same day,
-* every camera in `val` must also be present in `train` on another day,
-* a camera that appears only in `val` is reported as unseen, not scored as a
-  regression.
+`build_detection_dataset.py` writes `frames_index.json` with the group and split of
+every frame, and refuses to write a dataset if a group appears in two splits.
 
-Per-camera scores are what the allowlist consumes, so a split that cannot report
-per-camera support fails `eval_detection.py` as `INCOMPLETE`.
+## 3. Label provenance
 
-## 5. Training
+`labels_provenance.json` records one row per frame:
+
+| `label_source` | Meaning | Gate-eligible |
+|---|---|---|
+| `teacher:coco_yolov8n_640` | COCO YOLOv8n at 640 px, mapped to the four classes | no |
+| `human:<reviewer>` | Reviewed through `import_detection_labels.py --confirm-reviewed` | yes |
+
+This release ships teacher pre-labels only. They exist to exercise collection,
+training and evaluation end to end; they are not ground truth, and
+`eval_detection.py` reports `BLOCKED` while they are what validation measures.
+
+## 4. Known limits
+
+- **No `CONGESTED` support.** The harvester's scene label (`labels.traffic` in the
+  sidecar) reaches `HEAVY` on 21 of the 996 labelled frames and never reaches
+  `CONGESTED`. Severity calibration therefore cannot demonstrate CONGESTED recall on
+  this set, and the gate's CONGESTED target is reported as unmet, not as zero.
+- **Scene labels are not human either.** `labels.traffic` is derived by the stock
+  detector's count thresholds, so comparing against it measures agreement with that
+  heuristic.
+- **Buses and trucks are rare.** 510 + 624 training boxes against 5,636 cars means
+  the two large-vehicle classes will sit close to their 0.50 mAP50 target.
+- **One viewpoint per camera.** Frames are fixed-mount; the model was never asked to
+  recognise a road it has not trained on, and the serving policy keeps that true by
+  answering `UNKNOWN` for cameras outside the calibrated allowlist.
+
+## 5. Reproduce
 
 ```bash
-make train-detect                 # EPOCHS=150, imgsz=640, seed=42 by default
-make export-detect DET_WEIGHTS=runs/detect/train/weights/best.pt
+make collect-detect-frames             # 14 cameras x 120 frames from the R2 archive
+make build-detect-dataset              # grouped splits + dataset.yaml + frames_index.json
+make prelabel-detect                   # COCO-640 teacher boxes with provenance
+make train-detect                      # fine-tune yolov8n at 640 on the four classes
+make export-detect                     # static [1,3,640,640] ONNX, verified
+make eval-detect                       # gate report on the held-out split
+make calibrate-detect-thresholds       # per-camera thresholds + isotonic confidence map
 ```
 
-* `tools/train/train_yolov8_detect.py` refuses a segmentation class list, a
-  non-640 image size and a `-seg` checkpoint.
-* `tools/eval/export_yolo_detect.py` refuses a non-detect task, a graph whose
-  input is not `[1, 3, 640, 640]`, an output that is not `[1, 84, N]`, an opset
-  below 12, or a file under 1 MB.
+`calibrate-detect-thresholds` writes `data/cv_detect_v1/candidate_policy.yaml`, not
+`configs/cv_camera_policy.yaml`: a calibration measured on teacher-labelled training
+frames is evidence about the pipeline, not permission to serve it. `make eval-detect`
+reads the candidate file; override `DETECT_POLICY` to score a different policy.
 
-## 6. Gate
-
-`make eval-detect` scores the live engine (severity and ECE) or a precomputed
-prediction file (severity, ECE and per-class AP50). The gate is strict:
-
-| Metric | Threshold |
-|---|---|
-| `motorcycle` AP50 | >= 0.65 |
-| `car` AP50 | >= 0.65 |
-| `bus` AP50 | >= 0.50 |
-| `truck` AP50 | >= 0.50 |
-| Severity macro F1 | >= 0.60 |
-| CONGESTED recall | >= 0.60 |
-| ECE | <= 0.10 |
-
-The verdict is `FAIL` on any miss, `INCOMPLETE` when a class or severity band has
-no ground-truth support, and `PASS` only when both are empty. `--strict` exits
-non-zero unless the verdict is `PASS`, so CI cannot promote an unsupported model.
-
-Artifacts: `docs/reports/cv_detection_eval.md` and
-`docs/reports/cv_detection_eval.json`. The live engine reports counts but no
-boxes, so AP50 is marked *not measured* rather than estimated.
-
-## 7. Allowlist and thresholds
+Promoting reviewed boxes replaces the teacher provenance in place:
 
 ```bash
-make calibrate-cameras
+make import-detect-labels DETECT_REVIEW_DIR=review/round-1 DETECT_REVIEWER=nv-a
+make eval-detect
 ```
 
-`tools/eval/calibrate_camera_thresholds.py` fills three ascending count cutoffs
-(`moderate`, `heavy`, `congested`) by grid search over the observed counts and
-admits a camera only when:
+## 6. Gate status
 
-* it has at least 40 labelled frames,
-* all four severity bands appear in its labels,
-* its own macro F1 clears 0.60,
-* and the split report (when supplied) is `PASS`.
+**BLOCKED.** See [`docs/reports/cv_p4_gate.md`](reports/cv_p4_gate.md). The allowlist in
+`configs/cv_camera_policy.yaml` is empty until that report reads `PASS`, which keeps
+every camera on `UNKNOWN` rather than lending it thresholds calibrated on a road it
+was never measured on.
 
-The output is `configs/cv_camera_policy.yaml`. The body is **JSON** — valid YAML
-— because the stdlib-only cv-engine image must not gain a YAML dependency. It
-carries `global_thresholds`, `allowlist`, and a per-camera entry with
-`enabled`, `thresholds` and `reasons`.
+What the pipeline can show today, against teacher labels only:
 
-The engine reads it through `CV_CAMERA_POLICY`. When the variable is set:
+| Metric | val (323 frames) | test (352 frames) | Target |
+|---|---|---|---|
+| motorcycle AP50 | 0.773 | 0.789 | >= 0.65 |
+| car AP50 | 0.883 | 0.863 | >= 0.65 |
+| bus AP50 | 0.613 | 0.609 | >= 0.50 |
+| truck AP50 | 0.595 | 0.623 | >= 0.50 |
+| severity macro F1, served slice | 0.138 | 0.182 | >= 0.60 |
+| severity macro F1, permissive slice | 0.381 | 0.554 | >= 0.60 |
+| calibrated ECE | 0.128 | 0.101 | <= 0.10 |
+| CONGESTED recall | n/a | n/a | >= 0.60 |
 
-* a camera outside the allowlist returns `200` with `status="unlisted"`,
-  `traffic_severity="UNKNOWN"` and `X-CV-Reject-Reason: camera_not_in_policy`,
-* an admitted camera uses its calibrated cutoffs,
-* an empty or unreadable policy is logged and ignored rather than silently
-  rejecting every camera.
+Two separate things keep this from being an acceptance result:
 
-Leaving `CV_CAMERA_POLICY` unset keeps the previous behaviour (global cutoffs for
-every camera) so a staging deploy is not blacked out by a missing file. The
-committed `configs/cv_camera_policy.yaml` has an empty allowlist until the P4
-gate passes on real frames.
+1. **The labels are not human.** Every validation and test box came from the COCO
+   teacher, so the detection table measures how well the student imitates the
+   teacher. Only `import_detection_labels.py --confirm-reviewed` changes that.
+2. **Most cameras are refused by the policy.** `candidate_policy.yaml` (built from
+   the training split, not committed as a serving policy) allowlists 5 of 14
+   cameras; the other 9 answer `UNKNOWN`, which the served slice scores as a miss.
+   The permissive slice shows the same detector at 0.381 on val, still short of the
+   0.60 target, so per-camera thresholds alone will not close the gap.
 
-## 8. Honesty rules
+The confidence calibration is real and portable: `calibrate_camera_thresholds.py`
+fits an isotonic map from mean detection score to P(severity correct) on the training
+split, and the engine applies the same map (served ECE falls from 0.161 raw to 0.128
+calibrated on val). It is only admissible once the severity truth itself is human.
 
-* No synthetic frames, mock models or template labels in release evidence.
-* Zero detections, blackout, fog and rejected blur return `UNKNOWN`, never
-  `CLEAR`.
-* No endpoint and no tool may emit `saturation_index`, `pcu_total`, `directions`,
-  `flood_depth_cm`, `flood_hazard_level` or a forecast from this pipeline.
-* `UNKNOWN` is a valid, expected outcome; a camera admitted by a thin dataset is
-  worse than a camera that reports `UNKNOWN`.
-
-## 9. Status
-
-P0–P3 and the P5 tooling retirement are in place. P4 remains open until the
-1,500–2,000 frames are captured and labelled; the gate report is the evidence
-that closes it.
+CONGESTED has zero support in both splits: the harvester never emitted a CONGESTED
+scene label on these 996 labelled frames, so the recall target is undefined, and the
+gate reports it unmet rather than passing it silently.

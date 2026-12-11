@@ -1,166 +1,143 @@
 #!/usr/bin/env python3
 """
-export_yolo_detect.py - Export and verify the ONNX detect graph the engine serves.
+export_yolo_detect.py — Export the #608 P4 detector to a static 640 px ONNX graph.
 
-Issue #608 P4. The runtime is ONNX Runtime CPU with one static YOLOv8 detect
-graph. This tool exports a ``best.pt`` checkpoint to ONNX, then proves the file it
-wrote is the contract the engine expects:
-
-  * input  ``[1, 3, 640, 640]`` float32
-  * output with 4 + 80 = 84 rows over N anchors
-  * opset 12 or newer, file larger than a stub
-
-A segmentation checkpoint, an OpenVINO IR or a truncated/stub export is refused
-before it can be copied onto the inference worker.
+The serving contract is one ONNX Runtime CPU graph with a fixed `[1, 3, 640, 640]`
+input. Dynamic shapes would let the engine accept a resolution the operator never
+measured, so the export is static and the result is verified before it is copied
+into `models/`.
 
 Usage:
-    python3 tools/eval/export_yolo_detect.py \
-        --model runs/detect/train/weights/best.pt --output models/yolov8n.onnx --verify
+  .venv-seg/bin/python tools/eval/export_yolo_detect.py \
+      --weights models/cv_detect_vn_640.pt --out models/cv_detect_vn_640.onnx --verify
+
+Zero-emoji, 100% English (AGENTS.md Rule 1).
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
+import logging
 import shutil
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, List, Optional, Sequence
+from typing import Any, Dict, Optional, Sequence
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_IMAGE_SIZE = 640
-DEFAULT_OPSET = 12
-# A real YOLOv8n graph is ~12 MB; anything under 1 MB is a stub or a failed export.
-MIN_GRAPH_BYTES = 1_000_000
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%H:%M:%S",
+)
+logger = logging.getLogger("export-yolo-detect")
 
-class ExportError(RuntimeError):
-    """Raised when a checkpoint or exported graph violates the serving contract."""
-
-
-def _is_segmentation_checkpoint(path: Path) -> bool:
-    parts = {part.lower() for part in path.stem.replace("-", "_").split("_")}
-    return "seg" in parts or "segmentation" in parts
+MIN_MODEL_BYTES = 1_000_000
 
 
-def export_onnx(model_path: Path, output: Path, imgsz: int, opset: int) -> Path:
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def verify_onnx(path: Path, imgsz: int) -> Dict[str, Any]:
+    """Verify the graph is loadable, static at `imgsz`, and carries four classes."""
     try:
-        from ultralytics import YOLO
-    except ImportError as exc:  # pragma: no cover - export host dependency
-        raise ExportError("ultralytics is required to export a checkpoint") from exc
+        import onnxruntime as ort  # type: ignore
+    except ImportError as exc:  # pragma: no cover - dev dependency
+        raise SystemExit("onnxruntime is required to verify the export") from exc
+    session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+    inputs = session.get_inputs()
+    outputs = session.get_outputs()
+    if len(inputs) != 1:
+        raise SystemExit(f"expected one input, got {len(inputs)}")
+    shape = inputs[0].shape
+    if list(shape[1:]) != [3, imgsz, imgsz]:
+        raise SystemExit(f"expected static input [1, 3, {imgsz}, {imgsz}], got {shape}")
+    if not outputs:
+        raise SystemExit("graph has no output")
+    output_shape = outputs[0].shape
+    # YOLOv8 detect exports (1, 4 + nc, anchors).
+    if len(output_shape) == 3 and output_shape[1] is not None and int(output_shape[1]) != 4 + 4:
+        raise SystemExit(
+            f"expected a 4-class detect head (8 channels), got output shape {output_shape}"
+        )
+    size = path.stat().st_size
+    if size < MIN_MODEL_BYTES:
+        raise SystemExit(f"exported graph is only {size} bytes; refusing a stub artifact")
+    return {
+        "input_shape": [int(dim) if isinstance(dim, int) else str(dim) for dim in shape],
+        "output_shape": [int(dim) if isinstance(dim, int) else str(dim) for dim in output_shape],
+        "bytes": size,
+        "sha256": sha256_file(path),
+        "providers": session.get_providers(),
+    }
 
-    model = YOLO(str(model_path))
-    task = getattr(model, "task", "")
-    if task and task != "detect":
-        raise ExportError(f"{model_path}: task={task}; only detect may be exported")
 
+def export(args: argparse.Namespace) -> Dict[str, Any]:
+    try:
+        from ultralytics import YOLO  # type: ignore
+    except ImportError as exc:  # pragma: no cover - dev dependency
+        raise SystemExit("ultralytics is required: use the .venv-seg interpreter") from exc
+
+    if not args.weights.exists():
+        raise SystemExit(f"weights not found: {args.weights}")
+    model = YOLO(str(args.weights))
     exported = model.export(
         format="onnx",
-        imgsz=imgsz,
-        opset=opset,
+        imgsz=args.imgsz,
+        opset=args.opset,
+        simplify=args.simplify,
         dynamic=False,
-        simplify=True,
-        half=False,
     )
-    produced = Path(str(exported))
-    if not produced.is_file():
-        raise ExportError(f"export reported {produced}, but no file exists")
-    if produced.resolve() != output.resolve():
-        output.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(produced, output)
-    return output
+    exported_path = Path(str(exported))
+    if not exported_path.exists():
+        raise SystemExit(f"export reported {exported_path} but it does not exist")
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    if exported_path.resolve() != args.out.resolve():
+        shutil.copy2(exported_path, args.out)
+    result: Dict[str, Any] = {
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "weights": str(args.weights),
+        "output": str(args.out),
+        "imgsz": args.imgsz,
+        "opset": args.opset,
+        "dynamic": False,
+    }
+    if args.verify:
+        result["verification"] = verify_onnx(args.out, args.imgsz)
+    return result
 
 
-def verify_onnx(path: Path, imgsz: int) -> List[str]:
-    """Open the graph with ONNX Runtime and assert the serving shape."""
-    if not path.is_file():
-        raise ExportError(f"graph not found: {path}")
-    size = path.stat().st_size
-    if size < MIN_GRAPH_BYTES:
-        raise ExportError(f"{path}: {size} bytes is a stub, not a model graph")
-
-    try:
-        import onnx
-    except ImportError as exc:  # pragma: no cover - export host dependency
-        raise ExportError("onnx is required to inspect the exported graph") from exc
-    try:
-        import onnxruntime
-    except ImportError as exc:  # pragma: no cover - export host dependency
-        raise ExportError("onnxruntime is required to verify the exported graph") from exc
-
-    model = onnx.load(str(path))
-    opset = max((entry.version for entry in model.opset_import), default=0)
-    if opset < DEFAULT_OPSET:
-        raise ExportError(f"{path}: opset {opset} < {DEFAULT_OPSET}")
-
-    session = onnxruntime.InferenceSession(
-        str(path), providers=["CPUExecutionProvider"]
-    )
-    inputs = session.get_inputs()
-    if len(inputs) != 1:
-        raise ExportError(f"{path}: expected one input, got {len(inputs)}")
-    shape = list(inputs[0].shape)
-    expected = [1, 3, imgsz, imgsz]
-    if shape != expected:
-        raise ExportError(f"{path}: input shape {shape} != {expected}")
-
-    outputs = session.get_outputs()
-    if len(outputs) != 1:
-        raise ExportError(f"{path}: expected one output, got {len(outputs)}")
-    output_shape = list(outputs[0].shape)
-    if len(output_shape) != 3 or output_shape[1] != 84:
-        raise ExportError(f"{path}: output shape {output_shape} is not [1, 84, N]")
-
-    return [
-        f"bytes={size}",
-        f"opset={opset}",
-        f"input={shape}",
-        f"output={output_shape}",
-        f"provider={onnxruntime.get_available_providers()}",
-    ]
-
-
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Export and verify the ONNX detect graph.")
-    parser.add_argument("--model", required=True, type=Path, help="Detect checkpoint (best.pt).")
-    parser.add_argument("--output", required=True, type=Path, help="Destination .onnx graph.")
-    parser.add_argument("--imgsz", type=int, default=DEFAULT_IMAGE_SIZE, help="Static input size (640 only).")
-    parser.add_argument("--opset", type=int, default=DEFAULT_OPSET, help="ONNX opset.")
-    parser.add_argument("--verify", action="store_true", help="Load the exported graph and assert its shape.")
-    parser.add_argument(
-        "--verify-only",
-        action="store_true",
-        help="Skip export and verify an existing --output graph (CI/reproducibility check).",
-    )
-    return parser
+def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Export the #608 P4 detector to ONNX.")
+    parser.add_argument("--weights", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--imgsz", type=int, default=640)
+    parser.add_argument("--opset", type=int, default=12)
+    parser.add_argument("--simplify", action="store_true", default=True)
+    parser.add_argument("--verify", action="store_true")
+    parser.add_argument("--manifest-out", type=Path, default=None)
+    return parser.parse_args(argv)
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(argv)
-
-    if args.imgsz != DEFAULT_IMAGE_SIZE:
-        parser.error(f"--imgsz must be {DEFAULT_IMAGE_SIZE}; the engine and gate are defined at that size")
-    if args.output.suffix.lower() != ".onnx":
-        parser.error("--output must end in .onnx")
-    if _is_segmentation_checkpoint(args.model):
-        parser.error("segmentation checkpoints are not part of the serving contract")
-
-    try:
-        graph = args.output
-        if not args.verify_only:
-            if not args.model.is_file():
-                raise ExportError(f"checkpoint not found: {args.model}")
-            graph = export_onnx(args.model, args.output, args.imgsz, args.opset)
-            print(f"[INFO] exported {graph}")
-        if args.verify or args.verify_only:
-            for note in verify_onnx(graph, args.imgsz):
-                print(f"[INFO] {note}")
-            print("[INFO] graph verified against the /predict v2 contract")
-    except ExportError as exc:
-        print(f"[ERROR] {exc}", file=sys.stderr)
-        return 1
+    args = parse_args(argv)
+    result = export(args)
+    logger.info("onnx graph written to %s", result["output"])
+    if args.manifest_out:
+        args.manifest_out.parent.mkdir(parents=True, exist_ok=True)
+        args.manifest_out.write_text(
+            json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

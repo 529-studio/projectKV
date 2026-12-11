@@ -194,30 +194,45 @@ depth, hazard levels, directional capacity/PCU and forecast are retired; a frame
 the detector cannot measure is `UNKNOWN`, never `CLEAR`. Dataset spec:
 [`docs/cv-detection-dataset-v1.md`](docs/cv-detection-dataset-v1.md).
 
-#### Step 1: Harvest & Label
-*   **Dual-Trigger Harvesting**: frames arrive from scheduled peak harvests and rain watchers (`internal/harvester`) into Cloudflare R2 (`warded-proofs`); `make auto-harvest` runs the CLI.
-*   **Labeler**: annotate detection boxes for the four classes at `http://localhost:3001/labeler`. Rain or darkness never turns into a `CLEAR` label.
-*   **Splits**: grouped by `(camera_id, date)` so one camera cannot leak across train/val.
+#### Step 1: Harvest, Split & Label
+```bash
+# Real traffic-camera frames from the R2 proof archive
+make collect-detect-frames
+
+# Grouped (camera, local date) train/val/test splits, so one camera cannot leak
+make build-detect-dataset
+
+# COCO-640 teacher pre-labels, with the provenance of every label file recorded
+make prelabel-detect
+
+# Import human-reviewed boxes (a human action: both arguments are required)
+make import-detect-labels DETECT_REVIEW_DIR=... DETECT_REVIEWER=...
+```
+Rain or darkness never turns into a `CLEAR` label. The labeler at
+`http://localhost:3001/labeler` handles review; detail in
+[`docs/cv-detection-dataset-v1.md`](docs/cv-detection-dataset-v1.md).
 
 #### Step 2: Train & Export
 ```bash
-# Fine-tune YOLOv8n at 640 px (off-box; writes runs/detect)
+# Fine-tune YOLOv8n at 640 px on the four classes (off-box)
 make train-detect
 
-# Export + verify the ONNX graph the engine loads
-make export-detect DET_WEIGHTS=runs/detect/train/weights/best.pt
+# Export + verify the static 640 ONNX graph the engine loads
+make export-detect
 ```
 
 #### Step 3: Gate & Deploy
 ```bash
-# Score the live engine and fail the gate below threshold
+# Score the held-out split and fail the gate below threshold
 make eval-detect
 
-# Fit severity thresholds and the per-camera allowlist
-make calibrate-cameras
+# Fit per-camera severity thresholds (evidence only, not a serving policy)
+make calibrate-detect-thresholds
 ```
 Gate: motorcycle/car mAP50 >= 0.65, bus/truck >= 0.50, severity macro F1 >= 0.60,
-CONGESTED recall >= 0.60, ECE <= 0.10. Cameras outside the allowlist keep `UNKNOWN`.
+CONGESTED recall >= 0.60, ECE <= 0.10. Teacher pre-labels produce `BLOCKED`, so the
+gate stays unsigned until validation labels are human-reviewed. Cameras outside the
+allowlist keep `UNKNOWN`.
 
 ### 2.4. Verification & Evidence Integrity Gates
 

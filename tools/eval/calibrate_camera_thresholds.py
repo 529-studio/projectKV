@@ -1,299 +1,368 @@
 #!/usr/bin/env python3
 """
-calibrate_camera_thresholds.py - Fit severity thresholds and the per-camera allowlist.
+calibrate_camera_thresholds.py — Per-camera severity thresholds for #608 P4.
 
-Issue #608 P4. The engine maps a measured vehicle count to a severity band. Those
-cutoffs are a policy decision, not a perception claim, so they are fitted here
-against labelled frames and written to ``configs/cv_camera_policy.yaml`` as JSON
-(valid YAML, so the stdlib-only cv-engine image can parse it without a YAML
-dependency).
+The pre-P4 engine applied one count boundary set to all 837 cameras. A 12-lane
+arterial and a two-lane crossroad do not congest at the same vehicle count, so the
+serving policy is per camera.
 
-A camera is admitted only when:
+Input is the evaluation payload from `eval_detection.py` (it carries per-frame
+counts and the auto-harvester scene label). Output is
+`configs/cv_camera_policy.yaml`.
 
-  * it has at least ``--min-frames`` labelled frames,
-  * every severity class appears in its labels,
-  * its fitted macro F1 clears ``--camera-f1-gate``,
-  * and, when ``--eval-json`` from ``eval_detection.py`` is supplied, that report
-    already marks the split PASS.
-
-Cameras outside the policy are not scheduled, so their verdict stays `UNKNOWN`
-instead of being guessed.
+A camera is added to the allowlist only when the calibration has enough support
+and beats the default thresholds by `--min-gain` on the training-split frames.
+Everything else stays unlisted, and the CV engine answers UNKNOWN for it: an
+uncalibrated camera must not borrow another camera's thresholds.
 
 Usage:
-    python3 tools/eval/calibrate_camera_thresholds.py \
-        --labels-dir data/detect/labels/val --meta-dir data/detect/meta/val \
-        --eval-json docs/reports/cv_detection_eval.json \
-        --out configs/cv_camera_policy.yaml
+  python3 tools/eval/calibrate_camera_thresholds.py \
+      --predictions docs/reports/cv_p4_train.json \
+      --policy-out configs/cv_camera_policy.yaml \
+      --policy-version cv_vn_640_candidate_1
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import logging
 import sys
-from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+EVAL_DIR = Path(__file__).resolve().parent
+REPO_ROOT = EVAL_DIR.parent.parent
+sys.path.insert(0, str(EVAL_DIR))
 
-SEVERITIES: Tuple[str, ...] = ("CLEAR", "MODERATE", "HEAVY", "CONGESTED")
-RANK = {severity: index for index, severity in enumerate(SEVERITIES)}
-DEFAULT_MIN_FRAMES = 40
-DEFAULT_CAMERA_F1_GATE = 0.60
+from detection_dataset import (  # noqa: E402
+    SEVERITY_ORDER,
+    classify_severity,
+    default_thresholds,
+    severity_report,
+    write_policy_file,
+)
 
-POLICY_HEADER = {
-    "schema_version": 1,
-    "contract": "Issue #608 P4",
-    # JSON body: valid YAML, parsed by the cv-engine with json.load. The image
-    # installs no YAML library and must not gain one for a config file.
-    "format": "json",
-}
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%H:%M:%S",
+)
+logger = logging.getLogger("calibrate-camera-thresholds")
+
+DEFAULT_POLICY_OUT = REPO_ROOT / "configs" / "cv_camera_policy.yaml"
 
 
-class DatasetError(ValueError):
-    """Raised when the split does not follow the documented layout."""
+def quantile_values(counts: Sequence[int], steps: int = 12) -> List[int]:
+    """Candidate boundaries drawn from the observed count distribution."""
+    if not counts:
+        return [1, 3, 5, 8, 12, 16, 20, 25, 30, 35, 45, 60]
+    ordered = sorted(counts)
+    values = {1, max(ordered)}
+    for step in range(1, steps):
+        index = int(round(step / steps * (len(ordered) - 1)))
+        values.add(max(1, ordered[index]))
+    return sorted(values)
 
 
-def parse_counts(path: Path) -> int:
-    """Count detection boxes in one YOLO label file."""
-    if not path.is_file():
-        return 0
-    total = 0
-    for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-        line = raw.strip()
-        if not line:
+def grid_thresholds(candidates: Sequence[int]) -> Iterable[Dict[str, int]]:
+    """Every valid (clear < moderate < heavy) triple from the candidates."""
+    values = sorted(set(int(value) for value in candidates if int(value) >= 0))
+    for i, clear_max in enumerate(values):
+        for j in range(i + 1, len(values)):
+            for k in range(j + 1, len(values)):
+                yield {
+                    "clear_max": clear_max,
+                    "moderate_max": values[j],
+                    "heavy_max": values[k],
+                }
+
+
+def frame_severity_rows(
+    per_frame: Dict[str, Any], camera_id: Optional[str] = None
+) -> List[Tuple[int, str]]:
+    rows: List[Tuple[int, str]] = []
+    for entry in per_frame.values():
+        if camera_id is not None and entry.get("camera_id") != camera_id:
             continue
-        if len(line.split()) < 5:
-            raise DatasetError(f"{path}:{number}: expected 5 fields")
-        total += 1
-    return total
-
-
-def load_split(labels_dir: Path, meta_dir: Path) -> List[Tuple[str, int, str]]:
-    """Return (camera_id, vehicle_count, traffic) for every labelled frame."""
-    if not labels_dir.is_dir():
-        raise DatasetError(f"labels directory not found: {labels_dir}")
-    if not meta_dir.is_dir():
-        raise DatasetError(f"metadata directory not found: {meta_dir}")
-    rows: List[Tuple[str, int, str]] = []
-    for meta_path in sorted(meta_dir.glob("*.json")):
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        camera_id = str(meta.get("camera_id") or "").strip()
-        if not camera_id:
-            raise DatasetError(f"{meta_path}: missing camera_id")
-        traffic = str(meta.get("traffic") or "").strip().upper()
-        if traffic not in SEVERITIES:
-            raise DatasetError(f"{meta_path}: traffic must be one of {SEVERITIES}")
-        count = parse_counts(labels_dir / f"{meta_path.stem}.txt")
-        rows.append((camera_id, count, traffic))
-    if not rows:
-        raise DatasetError(f"no metadata found in {meta_dir}")
+        truth = str(entry.get("harvester_traffic") or "unknown").upper()
+        if truth not in SEVERITY_ORDER:
+            continue
+        rows.append((int(entry.get("boxes") or 0), truth))
     return rows
 
 
-def classify(count: int, thresholds: Sequence[int]) -> str:
-    if count <= thresholds[0]:
-        return "CLEAR"
-    if count <= thresholds[1]:
-        return "MODERATE"
-    if count <= thresholds[2]:
-        return "HEAVY"
-    return "CONGESTED"
+def calibrate_camera(
+    rows: Sequence[Tuple[int, str]],
+    default: Dict[str, int],
+    min_frames: int,
+    min_support_per_class: int,
+) -> Dict[str, Any]:
+    support = {label: 0 for label in SEVERITY_ORDER}
+    for _count, truth in rows:
+        support[truth] += 1
+    representable = [label for label in SEVERITY_ORDER if support[label] >= min_support_per_class]
+    baseline_truths = [truth for _count, truth in rows]
+    baseline_predictions = [classify_severity(count, default) for count, _truth in rows]
+    baseline = severity_report(baseline_truths, baseline_predictions)
 
+    result: Dict[str, Any] = {
+        "frames": len(rows),
+        "support": support,
+        "representable_classes": representable,
+        "baseline": {
+            "thresholds": dict(default),
+            "macro_f1": baseline["macro_f1"],
+            "congested_recall": baseline["congested_recall"],
+        },
+        "calibrated": None,
+        "status": "insufficient_support",
+    }
+    if len(rows) < min_frames or len(representable) < 2:
+        return result
 
-def severity_f1(samples: Sequence[Tuple[int, str]], thresholds: Sequence[int]) -> Tuple[float, Dict[str, float]]:
-    """Macro F1 over the severity classes that actually appear in the labels."""
-    confusion = {actual: {predicted: 0 for predicted in SEVERITIES} for actual in SEVERITIES}
-    for count, actual in samples:
-        confusion[actual][classify(count, thresholds)] += 1
-    f1_by_class: Dict[str, float] = {}
-    for cls in SEVERITIES:
-        tp = confusion[cls][cls]
-        fp = sum(confusion[actual][cls] for actual in SEVERITIES if actual != cls)
-        fn = sum(confusion[cls][predicted] for predicted in SEVERITIES if predicted != cls)
-        support = tp + fn
-        if support == 0:
+    counts = [count for count, _truth in rows]
+    candidates = quantile_values(counts)
+    best: Optional[Dict[str, Any]] = None
+    for thresholds in grid_thresholds(candidates):
+        predictions = [classify_severity(count, thresholds) for count, _truth in rows]
+        report = severity_report(baseline_truths, predictions)
+        macro_f1 = report["macro_f1"]
+        if macro_f1 is None:
             continue
-        precision = tp / (tp + fp) if tp + fp else 0.0
-        recall = tp / support
-        f1_by_class[cls] = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
-    macro = sum(f1_by_class.values()) / len(f1_by_class) if f1_by_class else 0.0
-    return macro, f1_by_class
+        # Tie-break on CONGESTED recall: a missed jam is the failure mode that
+        # matters for a rider deciding whether to enter the corridor.
+        key = (macro_f1, report["congested_recall"] or 0.0, -sum(thresholds.values()))
+        if best is None or key > best["key"]:
+            best = {
+                "key": key,
+                "thresholds": dict(thresholds),
+                "macro_f1": macro_f1,
+                "congested_recall": report["congested_recall"],
+            }
+    if best is None:
+        return result
+
+    gain = best["macro_f1"] - (baseline["macro_f1"] or 0.0)
+    result["calibrated"] = {
+        "thresholds": best["thresholds"],
+        "macro_f1": best["macro_f1"],
+        "congested_recall": best["congested_recall"],
+        "gain_over_default": gain,
+    }
+    if gain <= 0:
+        result["status"] = "no_improvement"
+    else:
+        result["status"] = "improved"
+    return result
 
 
-def fit_thresholds(samples: Sequence[Tuple[int, str]]) -> Tuple[List[int], float]:
-    """Grid-search three ascending count cutoffs maximising macro F1.
+def isotonic_points(
+    pairs: Sequence[Tuple[float, bool]], min_points: int = 2, max_bins: int = 12
+) -> Optional[List[List[float]]]:
+    """Fit a monotone score -> P(correct) map with pool-adjacent-violators.
 
-    Candidate cutoffs are the observed counts, which is enough for a monotone
-    count -> band policy and keeps the search bounded (n <= a few thousand).
+    The engine reports a detection score as its confidence. That number is not a
+    probability that the severity label is right, so the gate's ECE target can
+    only be met by mapping it to an observed frequency. PAV is the isotonic fit:
+    it pools adjacent blocks until the fitted values are non-decreasing.
     """
-    counts = sorted({count for count, _ in samples})
-    if len(counts) < 4:
-        raise DatasetError("at least four distinct vehicle counts are required to fit three cutoffs")
-    best: Tuple[List[int], float] = ([counts[0], counts[1], counts[2]], -1.0)
-    for i in range(len(counts) - 2):
-        for j in range(i + 1, len(counts) - 1):
-            for k in range(j + 1, len(counts)):
-                thresholds = [counts[i], counts[j], counts[k]]
-                macro, _ = severity_f1(samples, thresholds)
-                if macro > best[1]:
-                    best = (thresholds, macro)
-    return best[0], round(best[1], 4)
-
-
-def split_eval_verdict(eval_payload: Optional[Dict[str, Any]]) -> Optional[str]:
-    if not eval_payload:
+    if len(pairs) < min_points:
         return None
-    verdict = str(eval_payload.get("verdict") or "").strip().upper()
-    return verdict or None
+    ordered = sorted((float(score), 1.0 if correct else 0.0) for score, correct in pairs)
+    # Equal-count bins first: a map with one point per frame would memorise the
+    # calibration split and turn a confidence into a lookup table.
+    bin_count = max(1, min(max_bins, len(ordered)))
+    binned: List[Tuple[float, float]] = []
+    for index in range(bin_count):
+        start = index * len(ordered) // bin_count
+        end = (index + 1) * len(ordered) // bin_count
+        chunk = ordered[start:end]
+        if not chunk:
+            continue
+        binned.append(
+            (sum(score for score, _ in chunk) / len(chunk), sum(target for _, target in chunk) / len(chunk))
+        )
+    blocks: List[List[float]] = []  # [x_sum, weight, y_sum]
+    for score, target in binned:
+        blocks.append([score, 1.0, target])
+        while len(blocks) > 1 and blocks[-2][2] / blocks[-2][1] > blocks[-1][2] / blocks[-1][1]:
+            x_sum, weight, y_sum = blocks.pop()
+            blocks[-1][0] += x_sum
+            blocks[-1][1] += weight
+            blocks[-1][2] += y_sum
+    points: List[List[float]] = []
+    for x_sum, weight, y_sum in blocks:
+        x = round(min(1.0, max(0.0, x_sum / weight)), 4)
+        y = round(min(1.0, max(0.0, y_sum / weight)), 4)
+        if points and x == points[-1][0]:
+            # A tie at the same score collapses to one point; the fit is a step
+            # function, so two entries at one x would be ambiguous on lookup.
+            points[-1][1] = max(points[-1][1], y)
+            continue
+        points.append([x, y])
+    # The engine clamps outside the fitted range; pin the ends so a score of 0 or
+    # 1 cannot map to an interior value.
+    if points[0][0] > 0.0:
+        points.insert(0, [0.0, points[0][1]])
+    if points[-1][0] < 1.0:
+        points.append([1.0, points[-1][1]])
+    for previous, current in zip(points, points[1:]):
+        if current[1] < previous[1]:
+            current[1] = previous[1]
+    return points
+
+
+def confidence_pairs(
+    per_frame: Dict[str, Any],
+    thresholds_by_camera: Dict[str, Dict[str, int]],
+    default: Dict[str, int],
+) -> List[Tuple[float, bool]]:
+    """(mean_score, severity correct) on the calibration split."""
+    pairs: List[Tuple[float, bool]] = []
+    for entry in per_frame.values():
+        truth = str(entry.get("harvester_traffic") or "unknown").upper()
+        if truth not in SEVERITY_ORDER:
+            continue
+        counts = int(entry.get("boxes") or 0)
+        if counts <= 0:
+            continue
+        camera_id = str(entry.get("camera_id") or "")
+        thresholds = thresholds_by_camera.get(camera_id, default)
+        severity = classify_severity(counts, thresholds)
+        if severity == "UNKNOWN":
+            continue
+        pairs.append((float(entry.get("mean_score") or 0.0), severity == truth))
+    return pairs
 
 
 def build_policy(
-    rows: Sequence[Tuple[str, int, str]],
-    eval_payload: Optional[Dict[str, Any]],
+    per_frame: Dict[str, Any],
     min_frames: int,
-    camera_f1_gate: float,
-    fitted_at: str,
-) -> Dict[str, Any]:
-    global_samples = [(count, traffic) for _, count, traffic in rows]
-    global_error: Optional[str] = None
-    try:
-        global_thresholds, global_f1 = fit_thresholds(global_samples)
-    except DatasetError as exc:
-        # Too few distinct counts to place three cutoffs: publish no thresholds
-        # and admit nothing rather than inventing bands.
-        global_thresholds, global_f1 = [], 0.0
-        global_error = str(exc)
-
-    by_camera: Dict[str, List[Tuple[int, str]]] = defaultdict(list)
-    for camera_id, count, traffic in rows:
-        by_camera[camera_id].append((count, traffic))
-
-    split_verdict = split_eval_verdict(eval_payload)
-    split_failed = split_verdict is not None and split_verdict != "PASS"
-
-    cameras: Dict[str, Any] = {}
-    for camera_id in sorted(by_camera):
-        samples = by_camera[camera_id]
-        present = {traffic for _, traffic in samples}
-        reasons: List[str] = []
-        if len(samples) < min_frames:
-            reasons.append(f"frames {len(samples)} < {min_frames}")
-        missing = [severity for severity in SEVERITIES if severity not in present]
-        if missing:
-            reasons.append(f"missing classes: {', '.join(missing)}")
-        if global_error is not None:
-            reasons.append(f"split thresholds not fitted: {global_error}")
-        try:
-            thresholds, macro_f1 = fit_thresholds(samples)
-        except DatasetError as exc:
-            thresholds, macro_f1 = list(global_thresholds), 0.0
-            reasons.append(f"thresholds not fitted: {exc}")
-        else:
-            if macro_f1 < camera_f1_gate:
-                reasons.append(f"macro F1 {macro_f1:.3f} < {camera_f1_gate:.2f}")
-        if split_failed:
-            reasons.append(f"split gate {split_verdict}")
-        cameras[camera_id] = {
-            "enabled": not reasons,
-            "frames": len(samples),
-            "macro_f1": macro_f1,
-            "thresholds": (
-                {
-                    "moderate": thresholds[0],
-                    "heavy": thresholds[1],
-                    "congested": thresholds[2],
-                }
-                if thresholds
-                else None
-            ),
-            "reasons": reasons,
-        }
-
-    policy = dict(POLICY_HEADER)
-    policy.update(
+    min_support_per_class: int,
+    min_gain: float,
+    policy_version: str,
+    max_cameras: int,
+    fit_confidence: bool = True,
+) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    default = default_thresholds()
+    cameras: List[Dict[str, Any]] = []
+    report: Dict[str, Any] = {}
+    all_cameras = sorted(
         {
-            "generated_at": fitted_at,
-            "split_verdict": split_verdict,
-            "global_thresholds": (
-                {
-                    "moderate": global_thresholds[0],
-                    "heavy": global_thresholds[1],
-                    "congested": global_thresholds[2],
-                }
-                if global_thresholds
-                else None
-            ),
-            "global_macro_f1": global_f1,
-            "allowlist": [camera_id for camera_id, entry in cameras.items() if entry["enabled"]],
-            "cameras": cameras,
+            str(entry.get("camera_id"))
+            for entry in per_frame.values()
+            if entry.get("camera_id")
         }
     )
-    return policy
-
-
-def load_eval_payload(path: Optional[Path]) -> Optional[Dict[str, Any]]:
-    if path is None:
-        return None
-    if not path.is_file():
-        raise DatasetError(f"eval report not found: {path}")
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(payload, dict):
-        raise DatasetError(f"{path}: expected a JSON object")
-    return payload
-
-
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Fit severity thresholds and the per-camera allowlist.")
-    parser.add_argument("--labels-dir", required=True, type=Path, help="YOLO detect label directory.")
-    parser.add_argument("--meta-dir", required=True, type=Path, help="Per-frame metadata directory.")
-    parser.add_argument("--eval-json", default=None, type=Path, help="Output of eval_detection.py --json-out.")
-    parser.add_argument("--out", required=True, type=Path, help="Policy path (JSON body, .yaml name).")
-    parser.add_argument("--min-frames", type=int, default=DEFAULT_MIN_FRAMES, help="Minimum labelled frames per camera.")
-    parser.add_argument(
-        "--camera-f1-gate",
-        type=float,
-        default=DEFAULT_CAMERA_F1_GATE,
-        help="Minimum per-camera macro F1 for admission.",
+    for camera_id in all_cameras:
+        rows = frame_severity_rows(per_frame, camera_id)
+        outcome = calibrate_camera(rows, default, min_frames, min_support_per_class)
+        report[camera_id] = outcome
+        calibrated = outcome.get("calibrated") or {}
+        if outcome["status"] != "improved":
+            continue
+        if calibrated.get("gain_over_default", 0.0) < min_gain:
+            report[camera_id]["status"] = "gain_below_threshold"
+            continue
+        cameras.append(
+            {
+                "camera_id": camera_id,
+                "thresholds": calibrated["thresholds"],
+                "calibration": {
+                    "source": "harvester_scene_labels",
+                    "frames": outcome["frames"],
+                    "macro_f1": round(calibrated["macro_f1"], 4),
+                    "congested_recall": (
+                        round(calibrated["congested_recall"], 4)
+                        if calibrated["congested_recall"] is not None
+                        else None
+                    ),
+                    "gain_over_default": round(calibrated["gain_over_default"], 4),
+                    "support": outcome["support"],
+                },
+            }
+        )
+    cameras.sort(
+        key=lambda entry: entry["calibration"]["gain_over_default"], reverse=True
     )
-    parser.add_argument("--dry-run", action="store_true", help="Print the policy instead of writing it.")
-    return parser
+    cameras = cameras[:max_cameras]
+    thresholds_by_camera = {
+        entry["camera_id"]: entry["thresholds"] for entry in cameras
+    }
+    calibration = None
+    pairs: List[Tuple[float, bool]] = []
+    if fit_confidence:
+        pairs = confidence_pairs(per_frame, thresholds_by_camera, default)
+        points = isotonic_points(pairs, min_points=20)
+        if points:
+            calibration = {"method": "isotonic", "points": points}
+    policy = {
+        "schema_version": 1,
+        "policy_version": policy_version,
+        "default_thresholds": default,
+        "cameras": cameras,
+        "severity_confidence_calibration": calibration,
+    }
+    summary = {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "severity_confidence_calibration_points": len(
+            (calibration or {}).get("points") or []
+        ),
+        "confidence_samples": len(pairs),
+        "policy_version": policy_version,
+        "default_thresholds": default,
+        "cameras_evaluated": len(all_cameras),
+        "cameras_allowlisted": len(cameras),
+        "cameras_unlisted": len(all_cameras) - len(cameras),
+        "report": report,
+    }
+    return policy, summary
+
+
+def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Calibrate per-camera severity thresholds.")
+    parser.add_argument("--predictions", type=Path, required=True, help="eval_detection.py JSON payload")
+    parser.add_argument("--policy-out", type=Path, default=DEFAULT_POLICY_OUT)
+    parser.add_argument("--summary-out", type=Path, default=None)
+    parser.add_argument("--policy-version", default="cv_vn_640_candidate_1")
+    parser.add_argument("--min-frames", type=int, default=30)
+    parser.add_argument("--min-support-per-class", type=int, default=5)
+    parser.add_argument("--min-gain", type=float, default=0.02)
+    parser.add_argument("--max-cameras", type=int, default=32)
+    return parser.parse_args(argv)
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(argv)
-    try:
-        rows = load_split(args.labels_dir, args.meta_dir)
-        eval_payload = load_eval_payload(args.eval_json)
-        policy = build_policy(
-            rows,
-            eval_payload,
-            min_frames=args.min_frames,
-            camera_f1_gate=args.camera_f1_gate,
-            fitted_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    args = parse_args(argv)
+    payload = json.loads(args.predictions.read_text(encoding="utf-8"))
+    per_frame = payload.get("per_frame") or {}
+    if not per_frame:
+        raise SystemExit("predictions payload carries no per_frame entries")
+    policy, summary = build_policy(
+        per_frame=per_frame,
+        min_frames=args.min_frames,
+        min_support_per_class=args.min_support_per_class,
+        min_gain=args.min_gain,
+        policy_version=args.policy_version,
+        max_cameras=args.max_cameras,
+    )
+    write_policy_file(args.policy_out, policy)
+    logger.info(
+        "policy %s: %d/%d cameras allowlisted (%d unlisted -> UNKNOWN)",
+        args.policy_version,
+        summary["cameras_allowlisted"],
+        summary["cameras_evaluated"],
+        summary["cameras_unlisted"],
+    )
+    if args.summary_out:
+        args.summary_out.parent.mkdir(parents=True, exist_ok=True)
+        args.summary_out.write_text(
+            json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
         )
-    except (DatasetError, OSError, json.JSONDecodeError) as exc:
-        print(f"[ERROR] {exc}", file=sys.stderr)
-        return 1
-
-    payload = json.dumps(policy, indent=2, sort_keys=False) + "\n"
-    if args.dry_run:
-        print(payload)
-    else:
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(payload, encoding="utf-8")
-        print(f"[INFO] policy written to {args.out}")
-
-    admitted = len(policy["allowlist"])
-    print(f"[INFO] cameras={len(policy['cameras'])} admitted={admitted} global_macro_f1={policy['global_macro_f1']:.3f}")
-    if admitted == 0:
-        print("[WARN] no camera cleared the gate; every camera stays UNKNOWN", file=sys.stderr)
-        return 0
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

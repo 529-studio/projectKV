@@ -539,10 +539,16 @@ class CVEngineAnalyzer(BaseAnalyzer):
 
         image_bytes = frame.image_path.read_bytes()
         url = f"{self.base_url}/predict"
+        headers = {"Content-Type": "application/octet-stream"}
+        if frame.camera_id:
+            # The engine serves a per-camera allowlist (#608 P4). Without the id a
+            # configured policy answers UNKNOWN before inference, so a latency
+            # sample would describe the short-circuit rather than the model.
+            headers["X-Camera-ID"] = frame.camera_id
         req = urllib.request.Request(
             url,
             data=image_bytes,
-            headers={"Content-Type": "application/octet-stream"},
+            headers=headers,
             method="POST",
         )
 
@@ -564,6 +570,22 @@ class CVEngineAnalyzer(BaseAnalyzer):
 
         model_name = data.get("model", self.model)
         self.model = model_name
+        if str(data.get("status") or "") == "degraded":
+            # A policy rejection is served before inference. Recording it as a
+            # normal prediction would publish the latency of a no-op, so the row
+            # is marked UNKNOWN with the engine's own reason attached.
+            return Prediction(
+                frame_id=frame.frame_id,
+                traffic="UNKNOWN",
+                flood="UNKNOWN",
+                confidence=0.0,
+                description=(
+                    "cv-engine degraded: "
+                    f"{data.get('reason') or 'unknown'} (policy={data.get('policy_version') or 'none'})"
+                ),
+                latency_ms=(time.time() - t0) * 1000.0,
+                raw_response=data,
+            )
         vehicles = int(data.get("vehicles_detected", 0))
         confidence = float(data.get("confidence", 0.0))
 

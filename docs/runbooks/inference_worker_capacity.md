@@ -189,6 +189,30 @@ The two controls are not interchangeable and do not share a rollback path.
   `static`) and `input_shape`, and the startup log states which mode was compiled. A
   response's `input_resolution` always names the tensor actually fed, never the request.
 
+### Per-Camera Serving Policy (`CV_CAMERA_POLICY`, Issue #608 P4)
+
+Severity is a vehicle count compared against boundaries, and one boundary set cannot fit
+both a 12-lane arterial and a two-lane crossroad. `configs/cv_camera_policy.yaml` therefore
+lists the cameras that were calibrated, each with its own `clear_max` / `moderate_max` /
+`heavy_max`.
+
+| State | Behaviour |
+|---|---|
+| `CV_CAMERA_POLICY` unset | Development mode: the process-wide default thresholds are used for every camera. Logged as a warning at startup. |
+| Set, policy valid, camera listed | That camera's calibrated thresholds are applied. |
+| Set, policy valid, camera unlisted or `X-Camera-ID` missing | `200` with `status: degraded`, `traffic_severity: UNKNOWN`, `vehicles_detected: 0` and `X-CV-Reject-Reason`, served **before** inference. An uncalibrated camera never borrows another road's thresholds. |
+| Set, policy unreadable or invalid | Fail closed: every camera answers `UNKNOWN` and the error is logged and exposed on `GET /info`. |
+
+The allowlist ships empty on purpose until `docs/reports/cv_p4_gate.md` reads `PASS`;
+enabling an empty allowlist blacks out every camera. In containers the policy is bind
+mounted read-only at `/app/config`, so the variable points at
+`/app/config/cv_camera_policy.yaml` and the host copy lives under
+`/home/ubuntu/cv-engine/config/`. `GET /info` reports
+`camera_policy_status`, `camera_policy_file`, `policy_version` and `cameras_allowlisted`,
+and every `POST /predict` response carries `policy_version` so a stored verdict can be
+traced to the policy that produced it.
+
+
 ### Rollback Procedure
 
 Use this when a degradation change must be undone or the reported resolution does not match

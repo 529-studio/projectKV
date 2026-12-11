@@ -55,6 +55,14 @@ BLUR_REJECT_THRESHOLD = float(os.environ.get("CV_BLUR_REJECT_THRESHOLD", 0.95))
 CONF_THRESHOLD = 0.25
 IOU_THRESHOLD = 0.45
 
+# Development fallback used only when CV_CAMERA_POLICY is unset. Deployed hosts
+# always mount a policy, where these same boundaries are the document default.
+DEFAULT_SEVERITY_THRESHOLDS: Dict[str, int] = {
+    "clear_max": 8,
+    "moderate_max": 20,
+    "heavy_max": 35,
+}
+
 PIL_AVAILABLE = False
 try:
     from PIL import Image
@@ -71,6 +79,90 @@ resolution_mode = "unknown"
 compiled_input_shape: Optional[List[Optional[int]]] = None
 loaded_model_file: str = ""
 ort_providers: List[str] = []
+
+# Per-camera serving policy (#608 P4). A camera that is not in the allowlist has
+# never been calibrated for this geometry, so the engine answers UNKNOWN instead
+# of lending it another camera's severity thresholds. `unconfigured` is a
+# development-only state: deployed compose files set CV_CAMERA_POLICY.
+camera_policy: Optional[Dict[str, Any]] = None
+camera_policy_status = "unconfigured"
+camera_policy_path = ""
+camera_policy_error = ""
+
+
+def load_camera_policy() -> None:
+    """Load `CV_CAMERA_POLICY`; a configured-but-broken policy fails closed."""
+    global camera_policy, camera_policy_status, camera_policy_path, camera_policy_error
+    raw_path = (os.environ.get("CV_CAMERA_POLICY") or "").strip()
+    camera_policy_path = raw_path
+    if not raw_path:
+        camera_policy = None
+        camera_policy_status = "unconfigured"
+        camera_policy_error = ""
+        logger.warning(
+            "CV_CAMERA_POLICY is not set: serving without a per-camera allowlist (development mode)"
+        )
+        return
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from serving_contract import load_policy_file
+
+        camera_policy = load_policy_file(raw_path)
+        camera_policy_status = "loaded"
+        camera_policy_error = ""
+        logger.info(
+            "camera policy %s loaded: %d allowlisted cameras",
+            camera_policy.get("policy_version"),
+            len(camera_policy.get("cameras") or {}),
+        )
+    except Exception as exc:  # noqa: BLE001 - every failure must fail closed
+        camera_policy = None
+        camera_policy_status = "error"
+        camera_policy_error = str(exc)
+        logger.error(
+            "camera policy failed to load from %s: %s; every camera will answer UNKNOWN",
+            raw_path,
+            exc,
+        )
+
+
+def severity_calibration() -> Optional[Sequence[Sequence[float]]]:
+    calibration = (camera_policy or {}).get("severity_confidence_calibration") or {}
+    return calibration.get("points")
+
+
+def apply_confidence_calibration(
+    score: float, points: Optional[Sequence[Sequence[float]]]
+) -> float:
+    """Apply the policy's isotonic map through the shared serving contract."""
+    if not points:
+        return max(0.0, min(1.0, float(score)))
+    from serving_contract import calibrate_confidence
+
+    return calibrate_confidence(score, points)
+
+
+def evaluate_camera_policy(
+    camera_id: str,
+) -> Tuple[bool, Optional[Dict[str, int]], str]:
+    """Decide whether this camera may be served, and under which thresholds."""
+    if camera_policy_status == "unconfigured":
+        return True, None, "policy_unconfigured"
+    if camera_policy_status == "error":
+        return False, None, "camera_policy_error"
+    if not camera_id:
+        return False, None, "camera_id_required"
+    entry = (camera_policy or {}).get("cameras", {}).get(camera_id.strip().lower())
+    if entry is None:
+        return False, None, "camera_not_in_allowlist"
+    return True, entry.get("thresholds"), "listed"
+
+
+def policy_version() -> str:
+    if not camera_policy:
+        return ""
+    return str(camera_policy.get("policy_version") or "")
+
 
 
 def resolve_input_resolution(
@@ -330,64 +422,6 @@ class ORTModel:
         return ORTInferRequest(self)
 
 
-CV_CAMERA_POLICY = (os.environ.get("CV_CAMERA_POLICY") or "").strip()
-
-# Per-camera policy published by tools/eval/calibrate_camera_thresholds.py.
-# The file is JSON; it carries a .yaml name because YAML is a JSON superset and
-# this image installs no YAML library. `camera_allowlist is None` means no policy
-# was supplied, in which case every camera is analysed with the global cutoffs.
-camera_allowlist: Optional[set] = None
-camera_thresholds: Dict[str, Dict[str, int]] = {}
-
-
-def load_camera_policy(path: str) -> None:
-    """Load the calibrated allowlist and per-camera count cutoffs, if configured."""
-    global camera_allowlist, camera_thresholds
-
-    camera_allowlist = None
-    camera_thresholds = {}
-    if not path:
-        return
-    if not os.path.isfile(path):
-        logger.warning("CV_CAMERA_POLICY=%s does not exist; analysing every camera", path)
-        return
-    try:
-        with open(path, "r", encoding="utf-8") as handle:
-            payload = json.load(handle)
-    except (OSError, json.JSONDecodeError) as exc:
-        logger.error("Cannot read camera policy %s: %s; analysing every camera", path, exc)
-        return
-
-    allowlist = payload.get("allowlist")
-    cameras = payload.get("cameras") or {}
-    if not isinstance(allowlist, list) or not isinstance(cameras, dict):
-        logger.error("Camera policy %s has no allowlist/cameras; ignoring it", path)
-        return
-
-    thresholds: Dict[str, Dict[str, int]] = {}
-    for camera_id, entry in cameras.items():
-        if not isinstance(entry, dict) or not entry.get("enabled"):
-            continue
-        raw = entry.get("thresholds") or {}
-        try:
-            thresholds[str(camera_id)] = {
-                "moderate": int(raw["moderate"]),
-                "heavy": int(raw["heavy"]),
-                "congested": int(raw["congested"]),
-            }
-        except (KeyError, TypeError, ValueError):
-            logger.warning("Camera %s has unusable thresholds; using the global cutoffs", camera_id)
-
-    camera_thresholds = thresholds
-    camera_allowlist = {str(item) for item in allowlist}
-    logger.info(
-        "Camera policy loaded from %s: %d admitted camera(s), %d custom threshold set(s)",
-        path,
-        len(camera_allowlist),
-        len(camera_thresholds),
-    )
-
-
 def load_model() -> None:
     """Load the configured ONNX graph and publish the serving metadata."""
     global compiled_model, resolution_mode, compiled_input_shape, loaded_model_file
@@ -406,8 +440,6 @@ def load_model() -> None:
             "ONNX model %s does not exist; running in standby mode.", model_path
         )
         return
-
-    load_camera_policy(CV_CAMERA_POLICY)
 
     started = time.perf_counter()
     logger.info("Loading ONNX Runtime CPU model from %s...", model_path)
@@ -1014,26 +1046,36 @@ def classify_traffic(
     vehicles: int,
     mean_detection_score: float,
     thresholds: Optional[Dict[str, int]] = None,
+    calibration: Optional[Sequence[Sequence[float]]] = None,
 ) -> Tuple[str, float]:
     """Map a detection count to traffic severity; zero detections is UNKNOWN.
 
-    `thresholds` are the calibrated per-camera cutoffs from the camera policy.
-    Without them the deployment-wide defaults apply.
+    `thresholds` is the per-camera policy entry. Without one the engine falls back
+    to the pre-P4 global boundaries, which is only reachable in the development
+    `unconfigured` policy state.
+
+    `calibration` is the isotonic score -> P(severity correct) map from the policy.
+    A raw detection score is not a probability that the severity label is right, so
+    the reported confidence is the mapped value; without a map it passes through.
     """
     if vehicles == 0:
         return "UNKNOWN", 0.0
-    moderated = int((thresholds or {}).get("moderate", 8))
-    heavy = int((thresholds or {}).get("heavy", 20))
-    congested = int((thresholds or {}).get("congested", 35))
-    if vehicles > congested:
+    limits = dict(DEFAULT_SEVERITY_THRESHOLDS)
+    if thresholds:
+        for key in limits:
+            if thresholds.get(key) is not None:
+                limits[key] = int(thresholds[key])
+    if vehicles > limits["heavy_max"]:
         severity = "CONGESTED"
-    elif vehicles > heavy:
+    elif vehicles > limits["moderate_max"]:
         severity = "HEAVY"
-    elif vehicles > moderated:
+    elif vehicles > limits["clear_max"]:
         severity = "MODERATE"
     else:
         severity = "CLEAR"
-    confidence = max(0.0, min(0.99, mean_detection_score))
+    confidence = apply_confidence_calibration(
+        max(0.0, min(0.99, mean_detection_score)), calibration
+    )
     return severity, round(confidence, 2)
 
 
@@ -1166,6 +1208,11 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                     "resolution_mode": resolution_mode,
                     "input_shape": compiled_input_shape,
                     "queue_stats": queue_manager.stats(),
+                    "camera_policy_file": camera_policy_path or None,
+                    "camera_policy_status": camera_policy_status,
+                    "camera_policy_error": camera_policy_error or None,
+                    "policy_version": policy_version() or None,
+                    "cameras_allowlisted": len((camera_policy or {}).get("cameras") or {}),
                 },
             )
             return
@@ -1203,15 +1250,22 @@ class CVRequestHandler(BaseHTTPRequestHandler):
         camera_id = (self.headers.get("X-Camera-ID") or "").strip()
         is_corridor = is_corridor_request(camera_id, self.headers, CV_CORRIDOR_CAMERAS)
 
-        if camera_allowlist is not None and camera_id not in camera_allowlist:
-            logger.info("Camera %s is outside the calibrated allowlist; returning UNKNOWN", camera_id)
+        allowed, camera_thresholds, policy_reason = evaluate_camera_policy(camera_id)
+        if not allowed:
+            logger.info(
+                "policy: camera %s not served (reason=%s, policy=%s)",
+                camera_id or "-",
+                policy_reason,
+                policy_version() or "none",
+            )
             self._send_json(
                 200,
                 {
                     "schema_version": 2,
-                    "status": "unlisted",
-                    "reason": "camera_not_in_policy",
+                    "status": "degraded",
+                    "reason": policy_reason,
                     "camera_id": camera_id,
+                    "policy_version": policy_version(),
                     "traffic_severity": "UNKNOWN",
                     "confidence": 0.0,
                     "vehicles_detected": 0,
@@ -1223,7 +1277,7 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                         "detector_coverage": 0.0,
                     },
                 },
-                extra_headers={"X-CV-Reject-Reason": "camera_not_in_policy"},
+                extra_headers={"X-CV-Reject-Reason": policy_reason},
             )
             return
 
@@ -1348,6 +1402,7 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                 start_t,
                 image_bytes=image_bytes,
                 regions=parsed_regions,
+                thresholds=camera_thresholds,
             )
         finally:
             queue_manager.release_slot()
@@ -1360,6 +1415,7 @@ class CVRequestHandler(BaseHTTPRequestHandler):
         start_t: float,
         image_bytes: Optional[bytes] = None,
         regions: Optional[List[Dict[str, Any]]] = None,
+        thresholds: Optional[Dict[str, int]] = None,
     ) -> None:
         if image_bytes is None or regions is None:
             parsed_bytes, parsed_regions = _extract_image_and_regions(
@@ -1457,9 +1513,7 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                 vehicles = sum(counts.values())
                 mean_score = float(np.mean(scores)) if scores else 0.0
                 severity, confidence = classify_traffic(
-                    vehicles,
-                    mean_score,
-                    camera_thresholds.get(camera_id) if camera_id else None,
+                    vehicles, mean_score, thresholds, severity_calibration()
                 )
                 quality["detector_coverage"] = compute_detector_coverage(
                     boxes, actual_w, actual_h, pad_x, pad_y
@@ -1468,6 +1522,7 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                 payload = {
                     "schema_version": 2,
                     "status": "ok",
+                    "policy_version": policy_version(),
                     "model": model_tag_for(loaded_model_file, actual_w),
                     "input_resolution": [actual_w, actual_h],
                     "latency_ms": round(latency, 2),
@@ -1522,6 +1577,7 @@ class CVRequestHandler(BaseHTTPRequestHandler):
 
 def run():
     load_model()
+    load_camera_policy()
     server_address = ("", PORT)
     httpd = CVServer(server_address, CVRequestHandler)
     logger.info("ProjectKV CV Engine (ORT CPU) running on port %d...", PORT)
