@@ -20,8 +20,7 @@ type GroundTruthManifest struct {
 }
 
 // ManifestPolygon is an optional segmentation polygon on a harvested label,
-// expressed in normalized image coordinates [0, 1] (ADR-011 D1 contract,
-// consumed by tools/eval/export_yolo_seg.py).
+// expressed in normalized image coordinates [0, 1] (ADR-011 D1 contract).
 type ManifestPolygon struct {
 	Class     string      `json:"class"`               // canonical: roadway, water_puddle, motorcycle, car, bus, truck
 	Polygon   [][]float64 `json:"polygon"`             // [[x, y], ...] normalized to [0, 1]

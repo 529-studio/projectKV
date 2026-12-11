@@ -281,6 +281,38 @@ class TestServingContract(unittest.TestCase):
         self.assertGreater(body["quality"]["detector_coverage"], 0.0)
         self.assertTrue(FORBIDDEN_V2_KEYS.isdisjoint(body))
 
+    def test_camera_outside_the_policy_is_unknown_without_inference(self):
+        self.install_model(detection_output({"car": 5}))
+        saved = (server.camera_allowlist, server.camera_thresholds)
+        self.addCleanup(lambda: setattr(server, "camera_allowlist", saved[0]))
+        self.addCleanup(lambda: setattr(server, "camera_thresholds", saved[1]))
+        server.camera_allowlist = {"cam-admitted"}
+        server.camera_thresholds = {}
+
+        status, headers, body = self.post_predict(noise_image(), headers={"X-Camera-ID": "cam-unlisted"})
+        self.assertEqual(status, 200)
+        self.assertEqual(headers.get("X-CV-Reject-Reason"), "camera_not_in_policy")
+        self.assertEqual(body["status"], "unlisted")
+        self.assertEqual(body["traffic_severity"], "UNKNOWN")
+        self.assertEqual(body["vehicles_detected"], 0)
+        self.assertEqual(body["confidence"], 0.0)
+
+    def test_admitted_camera_is_analysed_with_its_calibrated_thresholds(self):
+        self.install_model(detection_output({"car": 3}))
+        saved = (server.camera_allowlist, server.camera_thresholds)
+        self.addCleanup(lambda: setattr(server, "camera_allowlist", saved[0]))
+        self.addCleanup(lambda: setattr(server, "camera_thresholds", saved[1]))
+        server.camera_allowlist = {"cam-admitted"}
+        server.camera_thresholds = {
+            "cam-admitted": {"moderate": 1, "heavy": 2, "congested": 20}
+        }
+
+        status, _, body = self.post_predict(noise_image(), headers={"X-Camera-ID": "cam-admitted"})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["status"], "ok")
+        self.assertEqual(body["vehicles_detected"], 3)
+        self.assertEqual(body["traffic_severity"], "HEAVY")
+
     def test_nms_suppresses_duplicate_boxes_before_counting(self):
         self.install_model(detection_output({"car": 1}, duplicate_first=True))
         status, _, body = self.post_predict(noise_image())
@@ -475,6 +507,13 @@ class TestQualityAndSeverity(unittest.TestCase):
         self.assertEqual(classify_traffic(21, 0.8)[0], "HEAVY")
         self.assertEqual(classify_traffic(36, 0.8)[0], "CONGESTED")
 
+    def test_calibrated_thresholds_override_the_defaults(self):
+        calibrated = {"moderate": 2, "heavy": 4, "congested": 6}
+        self.assertEqual(classify_traffic(2, 0.8, calibrated)[0], "CLEAR")
+        self.assertEqual(classify_traffic(3, 0.8, calibrated)[0], "MODERATE")
+        self.assertEqual(classify_traffic(5, 0.8, calibrated)[0], "HEAVY")
+        self.assertEqual(classify_traffic(7, 0.8, calibrated)[0], "CONGESTED")
+
 
 class TestResolutionPolicy(unittest.TestCase):
     def setUp(self):
@@ -561,6 +600,62 @@ class TestPreprocessing(unittest.TestCase):
         self.assertFalse(server.is_corridor_request("cam-1", {}))
         self.assertAlmostEqual(server.parse_capture_timestamp({"X-Timestamp": "100.5"}), 100.5)
         self.assertIsNone(server.parse_capture_timestamp({"X-Timestamp": "not-a-time"}))
+
+
+class TestCameraPolicy(unittest.TestCase):
+    """The calibrated allowlist is the only path a camera is analysed through."""
+
+    def setUp(self):
+        self._saved = (server.camera_allowlist, server.camera_thresholds)
+        self.addCleanup(self._restore)
+
+        from tempfile import TemporaryDirectory
+
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        policy = Path(self.tmp.name) / "policy.yaml"
+        policy.write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "allowlist": ["cam-admitted"],
+                    "cameras": {
+                        "cam-admitted": {
+                            "enabled": True,
+                            "thresholds": {"moderate": 2, "heavy": 4, "congested": 6},
+                        },
+                        "cam-refused": {
+                            "enabled": False,
+                            "thresholds": {"moderate": 9, "heavy": 9, "congested": 9},
+                        },
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        self.policy_path = policy
+
+    def _restore(self):
+        server.camera_allowlist, server.camera_thresholds = self._saved
+
+    def test_load_camera_policy_keeps_only_enabled_cameras(self):
+        server.load_camera_policy(str(self.policy_path))
+        self.assertEqual(server.camera_allowlist, {"cam-admitted"})
+        self.assertEqual(
+            server.camera_thresholds,
+            {"cam-admitted": {"moderate": 2, "heavy": 4, "congested": 6}},
+        )
+
+    def test_missing_policy_disables_the_allowlist(self):
+        server.load_camera_policy("")
+        self.assertIsNone(server.camera_allowlist)
+        self.assertEqual(server.camera_thresholds, {})
+
+    def test_malformed_policy_is_ignored(self):
+        broken = Path(self.tmp.name) / "broken.yaml"
+        broken.write_text("{not json", encoding="utf-8")
+        server.load_camera_policy(str(broken))
+        self.assertIsNone(server.camera_allowlist)
 
 
 class TestQueueManager(unittest.TestCase):

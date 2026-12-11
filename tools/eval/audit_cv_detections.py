@@ -266,38 +266,23 @@ def draw_bounding_boxes(
     img.save(output_path, quality=90)
 
 
-def calculate_pcu_and_si(class_counts: Dict[str, int], corridor: str) -> Tuple[float, float, str]:
-    """Calculates PCU, Saturation Index, and Severity following Go backend formula."""
-    # PCU weights: motorcycle=0.2, car=1.0, bus=2.0, truck=2.5
-    pcu = (
-        class_counts.get("motorcycle", 0) * 0.2 +
-        class_counts.get("car", 0) * 1.0 +
-        class_counts.get("bus", 0) * 2.0 +
-        class_counts.get("truck", 0) * 2.5
-    )
+def classify_count_severity(class_counts: Dict[str, int]) -> str:
+    """Apply the serving count cutoffs (8/20/35) to a detection tally.
 
-    # Corridor capacities from internal/analyzer/analyzer.go
-    capacities = {
-        "cong_hoa": 41.0,
-        "mai_chi_tho": 41.2,
-        "vo_van_kiet": 41.0,
-        "dien_bien_phu": 25.0,
-    }
-    cap = capacities.get(corridor, 30.0)
-    si = min(1.0, round(pcu / cap, 4))
-
-    # Severity classification:
-    # CLEAR: SI < 0.35, MODERATE: 0.35 <= SI < 0.70, HEAVY: 0.70 <= SI < 0.90, CONGESTED: SI >= 0.90
-    if si >= 0.90:
-        severity = "CONGESTED"
-    elif si >= 0.70:
-        severity = "HEAVY"
-    elif si >= 0.35:
-        severity = "MODERATE"
-    else:
-        severity = "CLEAR"
-
-    return pcu, si, severity
+    Issue #608 retired PCU and the Saturation Index. The audit compares detection
+    configurations, so it reports the same count-based band the engine would.
+    Zero detections is UNKNOWN, never CLEAR.
+    """
+    total = sum(int(value) for value in class_counts.values())
+    if total <= 0:
+        return "UNKNOWN"
+    if total > 35:
+        return "CONGESTED"
+    if total > 20:
+        return "HEAVY"
+    if total > 8:
+        return "MODERATE"
+    return "CLEAR"
 
 
 def main():
@@ -394,23 +379,23 @@ def main():
 
         # Config 1: Production Baseline (OpenVINO 320 stretch, no NMS, th=0.45)
         c1 = run_openvino_inference(compiled_ov, img_path, preprocess_mode="stretch", conf_thresh=0.45, use_nms=False)
-        pcu1, si1, sev1 = calculate_pcu_and_si(c1["class_counts"], corridor)
+        sev1 = classify_count_severity(c1["class_counts"])
 
         # Config 2: OpenVINO 320 stretch + NMS (th=0.25, iou=0.45)
         c2 = run_openvino_inference(compiled_ov, img_path, preprocess_mode="stretch", conf_thresh=0.25, use_nms=True, iou_thresh=0.45)
-        pcu2, si2, sev2 = calculate_pcu_and_si(c2["class_counts"], corridor)
+        sev2 = classify_count_severity(c2["class_counts"])
 
         # Config 3: OpenVINO 320 letterbox + NMS (th=0.25, iou=0.45)
         c3 = run_openvino_inference(compiled_ov, img_path, preprocess_mode="letterbox", conf_thresh=0.25, use_nms=True, iou_thresh=0.45)
-        pcu3, si3, sev3 = calculate_pcu_and_si(c3["class_counts"], corridor)
+        sev3 = classify_count_severity(c3["class_counts"])
 
         # Config 4: YOLOv8n 416 letterbox + NMS (th=0.25, iou=0.45)
         c4 = run_ultralytics_inference(yolo_pt, img_path, imgsz=416, conf_thresh=0.25, iou_thresh=0.45)
-        pcu4, si4, sev4 = calculate_pcu_and_si(c4["class_counts"], corridor)
+        sev4 = classify_count_severity(c4["class_counts"])
 
         # Config 5: YOLOv8n 640 letterbox + NMS (th=0.25, iou=0.45)
         c5 = run_ultralytics_inference(yolo_pt, img_path, imgsz=640, conf_thresh=0.25, iou_thresh=0.45)
-        pcu5, si5, sev5 = calculate_pcu_and_si(c5["class_counts"], corridor)
+        sev5 = classify_count_severity(c5["class_counts"])
 
         # Save overlays:
         # Overlay 1: Production raw boxes (showing anchor explosion or empty)
@@ -419,7 +404,7 @@ def main():
             img_path,
             str(ov1_path),
             c1["detections"],
-            title=f"PROD 320px Stretch NO NMS (th=0.45): {c1['total_vehicles']} objs | PCU={pcu1:.1f} SI={si1:.2f} ({sev1})",
+            title=f"PROD 320px Stretch NO NMS (th=0.45): {c1['total_vehicles']} objs | vehicles={c1['total_vehicles']} ({sev1})",
         )
 
         # Overlay 2: Proposed 416 letterbox + NMS
@@ -428,7 +413,7 @@ def main():
             img_path,
             str(ov2_path),
             c4["detections"],
-            title=f"PROPOSED 416px Letterbox + NMS (th=0.25): {c4['total_vehicles']} objs | PCU={pcu4:.1f} SI={si4:.2f} ({sev4})",
+            title=f"PROPOSED 416px Letterbox + NMS (th=0.25): {c4['total_vehicles']} objs | vehicles={c4['total_vehicles']} ({sev4})",
         )
 
         dup_ratio = round(c1["total_vehicles"] / max(1, c2["total_vehicles"]), 2)
@@ -440,40 +425,30 @@ def main():
                     "total_vehicles": c1["total_vehicles"],
                     "raw_anchors": c1["raw_anchors_total"],
                     "class_counts": c1["class_counts"],
-                    "pcu": pcu1,
-                    "si": si1,
                     "severity": sev1,
                     "status": "PASS" if sev1 == expected else "FAIL",
                 },
                 "config_2_ov_320_stretch_nms": {
                     "total_vehicles": c2["total_vehicles"],
                     "class_counts": c2["class_counts"],
-                    "pcu": pcu2,
-                    "si": si2,
                     "severity": sev2,
                     "status": "PASS" if sev2 == expected else "FAIL",
                 },
                 "config_3_ov_320_letterbox_nms": {
                     "total_vehicles": c3["total_vehicles"],
                     "class_counts": c3["class_counts"],
-                    "pcu": pcu3,
-                    "si": si3,
                     "severity": sev3,
                     "status": "PASS" if sev3 == expected else "FAIL",
                 },
                 "config_4_yolo_416_letterbox_nms": {
                     "total_vehicles": c4["total_vehicles"],
                     "class_counts": c4["class_counts"],
-                    "pcu": pcu4,
-                    "si": si4,
                     "severity": sev4,
                     "status": "PASS" if sev4 == expected else "FAIL",
                 },
                 "config_5_yolo_640_letterbox_nms": {
                     "total_vehicles": c5["total_vehicles"],
                     "class_counts": c5["class_counts"],
-                    "pcu": pcu5,
-                    "si": si5,
                     "severity": sev5,
                     "status": "PASS" if sev5 == expected else "FAIL",
                 },

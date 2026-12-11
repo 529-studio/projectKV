@@ -49,8 +49,8 @@
       "properties": {
         "traffic": {
           "type": "string",
-          "enum": ["CLEAR", "MODERATE", "HEAVY", "CONGESTED"],
-          "description": "Global scene-level maximum traffic congestion."
+          "enum": ["CLEAR", "MODERATE", "HEAVY", "CONGESTED", "UNKNOWN"],
+          "description": "Global scene-level maximum traffic congestion; UNKNOWN when the detector cannot measure the frame."
         },
         "carriageway_direction": {
           "type": "string",

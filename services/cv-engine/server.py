@@ -330,6 +330,64 @@ class ORTModel:
         return ORTInferRequest(self)
 
 
+CV_CAMERA_POLICY = (os.environ.get("CV_CAMERA_POLICY") or "").strip()
+
+# Per-camera policy published by tools/eval/calibrate_camera_thresholds.py.
+# The file is JSON; it carries a .yaml name because YAML is a JSON superset and
+# this image installs no YAML library. `camera_allowlist is None` means no policy
+# was supplied, in which case every camera is analysed with the global cutoffs.
+camera_allowlist: Optional[set] = None
+camera_thresholds: Dict[str, Dict[str, int]] = {}
+
+
+def load_camera_policy(path: str) -> None:
+    """Load the calibrated allowlist and per-camera count cutoffs, if configured."""
+    global camera_allowlist, camera_thresholds
+
+    camera_allowlist = None
+    camera_thresholds = {}
+    if not path:
+        return
+    if not os.path.isfile(path):
+        logger.warning("CV_CAMERA_POLICY=%s does not exist; analysing every camera", path)
+        return
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            payload = json.load(handle)
+    except (OSError, json.JSONDecodeError) as exc:
+        logger.error("Cannot read camera policy %s: %s; analysing every camera", path, exc)
+        return
+
+    allowlist = payload.get("allowlist")
+    cameras = payload.get("cameras") or {}
+    if not isinstance(allowlist, list) or not isinstance(cameras, dict):
+        logger.error("Camera policy %s has no allowlist/cameras; ignoring it", path)
+        return
+
+    thresholds: Dict[str, Dict[str, int]] = {}
+    for camera_id, entry in cameras.items():
+        if not isinstance(entry, dict) or not entry.get("enabled"):
+            continue
+        raw = entry.get("thresholds") or {}
+        try:
+            thresholds[str(camera_id)] = {
+                "moderate": int(raw["moderate"]),
+                "heavy": int(raw["heavy"]),
+                "congested": int(raw["congested"]),
+            }
+        except (KeyError, TypeError, ValueError):
+            logger.warning("Camera %s has unusable thresholds; using the global cutoffs", camera_id)
+
+    camera_thresholds = thresholds
+    camera_allowlist = {str(item) for item in allowlist}
+    logger.info(
+        "Camera policy loaded from %s: %d admitted camera(s), %d custom threshold set(s)",
+        path,
+        len(camera_allowlist),
+        len(camera_thresholds),
+    )
+
+
 def load_model() -> None:
     """Load the configured ONNX graph and publish the serving metadata."""
     global compiled_model, resolution_mode, compiled_input_shape, loaded_model_file
@@ -348,6 +406,8 @@ def load_model() -> None:
             "ONNX model %s does not exist; running in standby mode.", model_path
         )
         return
+
+    load_camera_policy(CV_CAMERA_POLICY)
 
     started = time.perf_counter()
     logger.info("Loading ONNX Runtime CPU model from %s...", model_path)
@@ -950,15 +1010,26 @@ def compute_detector_coverage(
     return round(min(1.0, covered / float(content_w * content_h)), 3)
 
 
-def classify_traffic(vehicles: int, mean_detection_score: float) -> Tuple[str, float]:
-    """Map a detection count to traffic severity; zero detections is UNKNOWN."""
+def classify_traffic(
+    vehicles: int,
+    mean_detection_score: float,
+    thresholds: Optional[Dict[str, int]] = None,
+) -> Tuple[str, float]:
+    """Map a detection count to traffic severity; zero detections is UNKNOWN.
+
+    `thresholds` are the calibrated per-camera cutoffs from the camera policy.
+    Without them the deployment-wide defaults apply.
+    """
     if vehicles == 0:
         return "UNKNOWN", 0.0
-    if vehicles > 35:
+    moderated = int((thresholds or {}).get("moderate", 8))
+    heavy = int((thresholds or {}).get("heavy", 20))
+    congested = int((thresholds or {}).get("congested", 35))
+    if vehicles > congested:
         severity = "CONGESTED"
-    elif vehicles > 20:
+    elif vehicles > heavy:
         severity = "HEAVY"
-    elif vehicles > 8:
+    elif vehicles > moderated:
         severity = "MODERATE"
     else:
         severity = "CLEAR"
@@ -1131,6 +1202,30 @@ class CVRequestHandler(BaseHTTPRequestHandler):
         start_t = time.perf_counter()
         camera_id = (self.headers.get("X-Camera-ID") or "").strip()
         is_corridor = is_corridor_request(camera_id, self.headers, CV_CORRIDOR_CAMERAS)
+
+        if camera_allowlist is not None and camera_id not in camera_allowlist:
+            logger.info("Camera %s is outside the calibrated allowlist; returning UNKNOWN", camera_id)
+            self._send_json(
+                200,
+                {
+                    "schema_version": 2,
+                    "status": "unlisted",
+                    "reason": "camera_not_in_policy",
+                    "camera_id": camera_id,
+                    "traffic_severity": "UNKNOWN",
+                    "confidence": 0.0,
+                    "vehicles_detected": 0,
+                    "vehicle_counts": {"motorcycle": 0, "car": 0, "bus": 0, "truck": 0},
+                    "quality": {
+                        "night": None,
+                        "rain": None,
+                        "blur": None,
+                        "detector_coverage": 0.0,
+                    },
+                },
+                extra_headers={"X-CV-Reject-Reason": "camera_not_in_policy"},
+            )
+            return
 
         capture_ts = parse_capture_timestamp(self.headers)
         if capture_ts is not None:
@@ -1361,7 +1456,11 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                 counts, scores, boxes = decode_detections(output_data)
                 vehicles = sum(counts.values())
                 mean_score = float(np.mean(scores)) if scores else 0.0
-                severity, confidence = classify_traffic(vehicles, mean_score)
+                severity, confidence = classify_traffic(
+                    vehicles,
+                    mean_score,
+                    camera_thresholds.get(camera_id) if camera_id else None,
+                )
                 quality["detector_coverage"] = compute_detector_coverage(
                     boxes, actual_w, actual_h, pad_x, pad_y
                 )

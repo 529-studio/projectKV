@@ -3,9 +3,14 @@
 auto_harvest.py — Standalone Automated Harvester CLI.
 
 Part of Sprint 7 Issue #263 (S7-T7c) / Kanban [KV-11].
-Executes autonomous camera frame harvesting, local OpenVINO vehicle detection,
-PCU traffic saturation scoring, physical waterline depth mapping,
+Executes autonomous camera frame harvesting, cv-engine vehicle detection,
 Draft-07 label synthesis, schema validation, and Cloudflare R2 archival.
+
+Issue #608 retired PCU/Saturation-Index scoring, directional capacity and
+depth/hazard inference from this pipeline. The harness records what the
+detector reported: `traffic_severity` from `/predict` v2, plus `UNKNOWN` when
+the engine could not measure the frame. It never derives a severity band or a
+flood depth from a count, a weather code or a capacity constant.
 
 Adheres strictly to AGENTS.md Rules:
 - Rule 1: Monochromatic, zero-emoji, 100% English code, docs, and logs.
@@ -91,22 +96,6 @@ FLOOD_PRONE_CORRIDORS = {
     "bach_dang",
     "le_duc_tho",
     "pham_van_dong",
-}
-
-# PCU weights conforming to ADR-005 T6 and services/go-server/internal/cvclient
-PCU_WEIGHTS = {
-    "motorcycle": 0.3,
-    "car": 1.0,
-    "bus": 2.5,
-    "truck": 2.0,
-    "container": 2.0,
-}
-
-# PCU Saturation Index cutoffs conforming to Sprint 4 T5 / Lesson 33
-PCU_THRESHOLDS = {
-    "moderate": 0.30,
-    "heavy": 0.60,
-    "congested": 0.80,
 }
 
 # WMO Weather interpretation codes indicating rain or drizzle
@@ -293,55 +282,30 @@ def detect_vehicles(
         return {
             "vehicles_detected": int(data.get("vehicles_detected", 0)),
             "vehicle_counts": data.get("vehicle_counts", {}),
+            "traffic_severity": str(data.get("traffic_severity") or "UNKNOWN").upper(),
             "confidence": float(data.get("confidence", 0.0)),
         }
     except Exception as e:
         return {
             "vehicles_detected": 0,
             "vehicle_counts": {},
+            "traffic_severity": "UNKNOWN",
             "confidence": 0.0,
             "error": str(e),
         }
 
 
-def calculate_traffic_severity(
-    counts: Dict[str, int],
-    vehicles_detected: int,
-    base_capacity: float,
-) -> Tuple[str, float, float, str]:
+def resolve_traffic_severity(pred_res: Dict[str, Any]) -> str:
+    """Pass through the engine's measured severity; never re-derive it.
+
+    Issue #608: the harvester is not a second classifier. A missing, degraded or
+    zero-detection response is `UNKNOWN`, and the label carries that verbatim so
+    a blind frame cannot enter the dataset as `CLEAR`.
     """
-    Calculates PCU Saturation Index and returns (severity, pcu_total, si, queue_reason).
-    """
-    if counts:
-        pcu_total = (
-            counts.get("motorcycle", 0) * PCU_WEIGHTS["motorcycle"]
-            + counts.get("car", 0) * PCU_WEIGHTS["car"]
-            + counts.get("bus", 0) * PCU_WEIGHTS["bus"]
-            + counts.get("truck", 0) * PCU_WEIGHTS["truck"]
-            + counts.get("container", 0) * PCU_WEIGHTS["container"]
-        )
-    elif vehicles_detected > 0:
-        pcu_total = float(vehicles_detected) * PCU_WEIGHTS["car"]
-    else:
-        return "CLEAR", 0.0, 0.0, "free_flow"
-
-    eff_capacity = max(base_capacity, 15.0)
-    si = pcu_total / eff_capacity
-
-    if si >= PCU_THRESHOLDS["congested"]:
-        severity = "CONGESTED"
-        queue_reason = "bottleneck"
-    elif si >= PCU_THRESHOLDS["heavy"]:
-        severity = "HEAVY"
-        queue_reason = "bottleneck"
-    elif si >= PCU_THRESHOLDS["moderate"]:
-        severity = "MODERATE"
-        queue_reason = "free_flow"
-    else:
-        severity = "CLEAR"
-        queue_reason = "free_flow"
-
-    return severity, pcu_total, si, queue_reason
+    severity = str(pred_res.get("traffic_severity") or "").strip().upper()
+    if severity in {"CLEAR", "MODERATE", "HEAVY", "CONGESTED"}:
+        return severity
+    return "UNKNOWN"
 
 
 def synthesize_label(
@@ -362,20 +326,13 @@ def synthesize_label(
     dt = datetime.fromtimestamp(ts, tz=loc_tz)
     camera_id = camera["id"]
     camera_name = camera.get("displayName") or camera.get("title", "")
-    base_capacity = float(camera.get("base_capacity", 15.0))
 
-    counts = pred_res.get("vehicle_counts", {})
-    vehicles_detected = pred_res.get("vehicles_detected", 0)
-    severity, pcu_total, si, queue_reason = calculate_traffic_severity(
-        counts, vehicles_detected, base_capacity
-    )
+    severity = resolve_traffic_severity(pred_res)
+    vehicles_detected = int(pred_res.get("vehicles_detected", 0))
+    confidence = float(pred_res.get("confidence", 0.0) or 0.0)
 
     flood, waterline_depth, submersion_anchor = determine_waterline_depth(weather, rainfall_mm)
     time_of_day = determine_time_of_day(dt)
-
-    road_keys = camera.get("road_keys", [])
-    carriageway_direction = "bidirectional" if len(road_keys) == 2 else "inbound"
-    traffic_dir_b = severity if carriageway_direction == "bidirectional" else "NOT_APPLICABLE"
 
     quality_tags: List[str] = []
     if weather in ("rain", "heavy_rain"):
@@ -391,14 +348,12 @@ def synthesize_label(
         "image_path": image_rel_path,
         "annotator": "harvester/auto",
         "annotated_at": dt.isoformat(),
-        "notes": f"Auto-harvested via {trigger} trigger; weather={weather}; pcu={pcu_total:.1f}; SI={si:.4f}",
+        "notes": (
+            f"Auto-harvested via {trigger} trigger; weather={weather}; "
+            f"vehicles={vehicles_detected}; engine_confidence={confidence:.2f}"
+        ),
         "labels": {
             "traffic": severity,
-            "carriageway_direction": carriageway_direction,
-            "traffic_dir_a": severity,
-            "traffic_dir_b": traffic_dir_b,
-            "is_waiting_red_light": False,
-            "queue_reason": queue_reason,
             "flood": flood,
             "waterline_depth": waterline_depth,
             "flood_submersion_anchor": submersion_anchor,
@@ -748,8 +703,8 @@ def run_pipeline(args: argparse.Namespace) -> int:
         "total": len(cameras),
         "success": 0,
         "failed": 0,
-        "traffic": {"CLEAR": 0, "MODERATE": 0, "HEAVY": 0, "CONGESTED": 0},
-        "flood": {"NONE": 0, "SHALLOW": 0, "DEEP": 0},
+        "traffic": {"CLEAR": 0, "MODERATE": 0, "HEAVY": 0, "CONGESTED": 0, "UNKNOWN": 0},
+        "flood": {"NONE": 0, "SHALLOW": 0, "DEEP": 0, "UNKNOWN": 0},
     }
 
     t0 = time.time()
