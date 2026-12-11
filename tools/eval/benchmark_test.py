@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -31,7 +32,7 @@ class TestLabelSchemaAndParser(unittest.TestCase):
         self.assertIn("flood", self.schema)
         self.assertIn("time_of_day", self.schema)
         self.assertIn("weather", self.schema)
-        self.assertEqual(self.schema["traffic"], ["CLEAR", "MODERATE", "HEAVY", "CONGESTED"])
+        self.assertEqual(self.schema["traffic"], ["CLEAR", "MODERATE", "HEAVY", "CONGESTED", "UNKNOWN"])
         self.assertEqual(self.schema["flood"], ["NONE", "SHALLOW", "DEEP", "UNKNOWN"])
 
     def test_parse_valid_fixture_labels(self):
@@ -182,31 +183,52 @@ class TestFloodSafetyGate(unittest.TestCase):
 
 
 class TestCVEngineAnalyzer(unittest.TestCase):
-    def test_pcu_calculation_formula(self):
-        analyzer = benchmark.CVEngineAnalyzer(base_url="http://localhost:8000", capacity_floor=25.0)
+    def _frame(self, tmpdir: str) -> benchmark.LabeledFrame:
+        image = Path(tmpdir) / "frame.jpg"
+        image.write_bytes(b"\xff\xd8img")
+        return benchmark.LabeledFrame(
+            frame_id="cam-1_1",
+            camera_id="cam-1",
+            image_path=image,
+            traffic="CLEAR",
+            flood="UNKNOWN",
+            time_of_day="day",
+            weather="dry",
+        )
 
-        # 10 motorcycles (3.0 PCU) + 2 cars (2.0 PCU) + 1 truck (2.0 PCU) = 7.0 PCU
-        # SI = 7.0 / 25.0 = 0.28 < 0.30 => CLEAR
-        counts = {"motorcycle": 10, "car": 2, "bus": 0, "truck": 1, "container": 0}
-        sev, pcu, si = analyzer._calculate_pcu("cam_test", counts, 13)
-        self.assertEqual(sev, "CLEAR")
-        self.assertAlmostEqual(pcu, 7.0)
-        self.assertAlmostEqual(si, 0.28)
+    def _analyze(self, payload: dict) -> benchmark.Prediction:
+        class _Response:
+            def __init__(self, body: bytes):
+                self._body = body
 
-        # 30 cars = 30.0 PCU. Historical capacity updates to 30.0!
-        # SI = 30.0 / 30.0 = 1.00 >= 0.90 => CONGESTED
-        counts2 = {"motorcycle": 0, "car": 30, "bus": 0, "truck": 0, "container": 0}
-        sev2, pcu2, si2 = analyzer._calculate_pcu("cam_test", counts2, 30)
-        self.assertEqual(sev2, "CONGESTED")
-        self.assertAlmostEqual(pcu2, 30.0)
-        self.assertAlmostEqual(si2, 1.0)
+            def read(self) -> bytes:
+                return self._body
 
-    def test_fallback_vehicle_total(self):
-        analyzer = benchmark.CVEngineAnalyzer(base_url="http://localhost:8000", capacity_floor=20.0)
-        sev, pcu, si = analyzer._calculate_pcu("cam_fallback", {}, 10)
-        self.assertEqual(sev, "MODERATE")
-        self.assertAlmostEqual(pcu, 10.0)
-        self.assertAlmostEqual(si, 0.5)
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+        analyzer = benchmark.CVEngineAnalyzer(base_url="http://engine.test")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            frame = self._frame(tmpdir)
+            with mock.patch(
+                "urllib.request.urlopen", return_value=_Response(json.dumps(payload).encode("utf-8"))
+            ):
+                return analyzer.analyze(frame)
+
+    def test_engine_severity_is_passed_through_verbatim(self):
+        pred = self._analyze({"traffic_severity": "CONGESTED", "vehicles_detected": 41, "confidence": 0.62})
+        self.assertEqual(pred.traffic, "CONGESTED")
+        self.assertEqual(pred.flood, "UNKNOWN")
+        self.assertAlmostEqual(pred.confidence, 0.62)
+        self.assertNotIn("saturation_index", pred.raw_response)
+
+    def test_missing_severity_is_unknown_never_clear(self):
+        pred = self._analyze({"vehicles_detected": 0, "confidence": 0.0})
+        self.assertEqual(pred.traffic, "UNKNOWN")
+        self.assertEqual(pred.flood, "UNKNOWN")
 
 
 

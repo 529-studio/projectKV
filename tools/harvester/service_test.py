@@ -63,6 +63,28 @@ def make_jpeg(width: int = 640, height: int = 480) -> bytes:
 VALID_JPEG_BYTES = make_jpeg()
 
 
+class FakeCVClient:
+    """Stand-in for the engine: reports one measured severity per frame."""
+
+    available = True
+
+    def __init__(self, url: str = "http://engine.test", timeout: float = 10.0,
+                 severity: str = "MODERATE", confidence: float = 0.82):
+        self.url = url
+        self.timeout = timeout
+        self.severity = severity
+        self.confidence = confidence
+
+    def predict(self, _image_bytes: bytes):
+        return {
+            "schema_version": 2,
+            "status": "ok",
+            "traffic_severity": self.severity,
+            "confidence": self.confidence,
+            "vehicles_detected": 6,
+        }
+
+
 class TestCameraLoadingAndScheduler(unittest.TestCase):
     """Tests for camera catalog filtering and scheduler configuration."""
 
@@ -360,9 +382,7 @@ class TestVerdictWritingAndSnapshotArchiving(unittest.TestCase):
             summary = harvester_mod.run_cycle(
                 args=args,
                 cameras=[cam],
-                capacities={"cam_cycle_01": 100.0},
-                regions_cache={},
-                cv_client=None,
+                cv_client=FakeCVClient(),
                 db_connection=conn,
             )
 
@@ -549,9 +569,10 @@ class TestHealthCheckAndOnceMode(unittest.TestCase):
                 "--telemetry-out", str(self.telemetry_path),
                 "--db-path", str(self.db_path),
                 "--proof-root", str(self.proof_root),
-                "--cv-engine-url", "",
+                "--cv-engine-url", "http://engine.test",
             ]
-            exit_code = harvester_mod.main(argv)
+            with patch.object(harvester_mod, "CVEngineClient", FakeCVClient):
+                exit_code = harvester_mod.main(argv)
             self.assertEqual(exit_code, 0)
 
             # State and telemetry must be written to disk
@@ -574,9 +595,10 @@ class TestHealthCheckAndOnceMode(unittest.TestCase):
                 "--telemetry-out", str(self.telemetry_path),
                 "--db-path", str(self.db_path),
                 "--proof-root", str(self.proof_root),
-                "--cv-engine-url", "",
+                "--cv-engine-url", "http://engine.test",
             ]
-            exit_code = harvester_mod.main(argv)
+            with patch.object(harvester_mod, "CVEngineClient", FakeCVClient):
+                exit_code = harvester_mod.main(argv)
             self.assertEqual(exit_code, 0)
 
             # In dry-run mode, state and telemetry files should not be created
@@ -696,12 +718,8 @@ class TestFrozenFrameDetection(unittest.TestCase):
             "fetch_snapshot",
             return_value=(VALID_JPEG_BYTES, "https://example.com/snap.jpg", ""),
         ):
-            first = harvester_mod.run_cycle(
-                args, [cam], {"cam_frozen_cycle": 100.0}, {}, None, conn
-            )
-            second = harvester_mod.run_cycle(
-                args, [cam], {"cam_frozen_cycle": 100.0}, {}, None, conn
-            )
+            first = harvester_mod.run_cycle(args, [cam], FakeCVClient(), conn)
+            second = harvester_mod.run_cycle(args, [cam], FakeCVClient(), conn)
 
         self.assertTrue(first["success"])
         self.assertFalse(second["success"])
@@ -739,16 +757,11 @@ class TestDatabasePragmasAndCoverage(unittest.TestCase):
             [
                 ingest_mod.VerdictRecord(
                     camera_id="cam_coverage",
-                    direction="",
-                    region_id="",
-                    pcu_total=10.0,
-                    saturation_index=0.3,
                     severity="CLEAR",
-                    severity_class="CLEAR",
                     confidence=0.9,
                     source="harvester_daemon",
                     observed_at=observed_at,
-                    method="heuristic",
+                    method="cv_engine",
                 )
             ],
         )

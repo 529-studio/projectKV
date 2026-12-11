@@ -516,94 +516,22 @@ Rules:
 
 class CVEngineAnalyzer(BaseAnalyzer):
     """
-    Calls self-hosted OpenVINO cv-engine microservice (POST /predict with raw JPEG bytes).
-    Computes PCU Saturation Index (SI) and maps to traffic severity conforming to
-    ADR-004 §9 D15, ADR-005 T6 (Container folded into Truck = 2.0), and cvclient/pcu.go.
+    Calls the self-hosted ONNX Runtime CPU cv-engine microservice (POST /predict v2).
+
+    Issue #608: the analyzer records exactly what the engine measured. It never
+    recomputes a PCU total, a Saturation Index or a severity band from raw counts,
+    and it reports flood `UNKNOWN` because /predict v2 does not classify flood.
     """
     name: str = "cv-engine"
-    model: str = "yolov8n_openvino_320"
+    model: str = "yolov8n_640"
 
     def __init__(
         self,
         base_url: str = "http://localhost:8000",
-        use_pcu: bool = True,
-        capacity_floor: float = 15.0,
         request_timeout: float = 10.0,
     ):
         self.base_url = base_url.rstrip("/")
-        self.use_pcu = use_pcu
-        self.capacity_floor = capacity_floor
         self.request_timeout = request_timeout
-        self.capacities: Dict[str, float] = {}
-        self.base_capacities: Dict[str, float] = {}
-
-        # Load corridor design capacities from cameras_enriched.json (S6-T2 Issue #222)
-        enriched_path = Path("cameras_enriched.json")
-        if not enriched_path.is_file():
-            enriched_path = Path(__file__).resolve().parent.parent.parent / "cameras_enriched.json"
-        if enriched_path.is_file():
-            try:
-                with open(enriched_path, "r", encoding="utf-8") as f:
-                    cams = json.load(f)
-                    for c in cams:
-                        cid = c.get("_id") or c.get("id")
-                        bcap = c.get("base_capacity")
-                        if cid and bcap is not None:
-                            self.base_capacities[str(cid)] = float(bcap)
-            except Exception:
-                pass
-
-        # PCU weights conforming to cvclient/pcu.go (calibrated per Issue #196) and ADR-005 T6
-        self.pcu_weights = {
-            "motorcycle": 0.3,
-            "car": 1.0,
-            "bus": 2.5,
-            "truck": 2.0,
-            "container": 2.0,
-        }
-        # Thresholds conforming to cvclient/pcu.go (calibrated per Issue #196)
-        self.pcu_thresholds = {
-            "moderate": 0.30,
-            "heavy": 0.60,
-            "congested": 0.80,
-        }
-
-    def _calculate_pcu(self, camera_id: str, counts: Dict[str, int], fallback_total: int) -> Tuple[str, float, float]:
-        total_vehicles = sum(counts.values()) if counts else fallback_total
-        if counts and total_vehicles > 0:
-            pcu_total = (
-                counts.get("motorcycle", 0) * self.pcu_weights["motorcycle"]
-                + counts.get("car", 0) * self.pcu_weights["car"]
-                + counts.get("bus", 0) * self.pcu_weights["bus"]
-                + counts.get("truck", 0) * self.pcu_weights["truck"]
-                + counts.get("container", 0) * self.pcu_weights["container"]
-            )
-        elif fallback_total > 0:
-            pcu_total = float(fallback_total) * self.pcu_weights["car"]
-        else:
-            return "CLEAR", 0.0, 0.0
-
-        hist_max = self.capacities.get(camera_id, 0.0)
-        if pcu_total > hist_max:
-            hist_max = pcu_total
-            self.capacities[camera_id] = hist_max
-
-        base_floor = self.base_capacities.get(camera_id, self.capacity_floor)
-        eff_capacity = max(hist_max, base_floor)
-        if eff_capacity < 1.0:
-            eff_capacity = 1.0
-        saturation_index = pcu_total / eff_capacity
-
-        if saturation_index >= self.pcu_thresholds["congested"]:
-            severity = "CONGESTED"
-        elif saturation_index >= self.pcu_thresholds["heavy"]:
-            severity = "HEAVY"
-        elif saturation_index >= self.pcu_thresholds["moderate"]:
-            severity = "MODERATE"
-        else:
-            severity = "CLEAR"
-
-        return severity, pcu_total, saturation_index
 
     def analyze(self, frame: LabeledFrame) -> Prediction:
         if not frame.image_path.is_file():
@@ -658,21 +586,17 @@ class CVEngineAnalyzer(BaseAnalyzer):
                 latency_ms=(time.time() - t0) * 1000.0,
                 raw_response=data,
             )
-        counts = data.get("vehicle_counts", {})
         vehicles = int(data.get("vehicles_detected", 0))
-        confidence = float(data.get("confidence", 0.88))
+        confidence = float(data.get("confidence", 0.0))
 
-        if self.use_pcu:
-            traffic_sev, pcu_total, si = self._calculate_pcu(frame.camera_id, counts, vehicles)
-            desc = f"PCU={pcu_total:.1f}, SI={si:.2f}, vehicles={vehicles}"
-        else:
-            traffic_sev = str(data.get("traffic_severity", "UNKNOWN")).upper()
-            si = 0.0
-            desc = f"Raw cv-engine severity, vehicles={vehicles}"
+        traffic_sev = str(data.get("traffic_severity") or "UNKNOWN").upper()
+        if traffic_sev not in {"CLEAR", "MODERATE", "HEAVY", "CONGESTED"}:
+            traffic_sev = "UNKNOWN"
+        desc = f"cv-engine v2, vehicles={vehicles}"
 
-        # Per Finding B: cv-engine v1 is an object detector and does not detect flood.
-        # It reports NONE for flood severity.
-        flood_sev = "NONE"
+        # /predict v2 does not classify flood. Reporting NONE would assert a dry
+        # road the engine never measured, so the truth is UNKNOWN.
+        flood_sev = "UNKNOWN"
 
         return Prediction(
             frame_id=frame.frame_id,
@@ -680,7 +604,7 @@ class CVEngineAnalyzer(BaseAnalyzer):
             flood=flood_sev,
             confidence=confidence,
             description=desc,
-            raw_response={**data, "saturation_index": si, "camera_id": frame.camera_id},
+            raw_response={**data, "camera_id": frame.camera_id},
             latency_ms=latency,
         )
 
@@ -910,7 +834,6 @@ def run_benchmark(
     schema: Dict[str, List[str]],
     labels_dir_str: str,
     max_flood_fnr: float = 0.05,
-    latency_evidence: Optional[Dict[str, Any]] = None,
 ) -> BenchmarkResult:
     """Runs analyzer on frames and produces a full BenchmarkResult."""
     predictions: List[Prediction] = []
@@ -921,7 +844,9 @@ def run_benchmark(
 
     y_traffic_true = [f.traffic for f in frames]
     y_traffic_pred = [p.traffic for p in predictions]
-    traffic_classes = schema["traffic"]
+    # UNKNOWN is a measurement state, not a severity band: a frame the detector
+    # could not read must not dilute the macro F1 or the per-class support gate.
+    traffic_classes = [c for c in schema["traffic"] if c != "UNKNOWN"]
     traffic_cm = compute_confusion_matrix(y_traffic_true, y_traffic_pred, traffic_classes)
     traffic_metrics = compute_class_metrics(traffic_cm, traffic_classes)
     traffic_macro_f1, traffic_weighted_f1 = compute_summary_f1(traffic_metrics)
@@ -947,31 +872,11 @@ def run_benchmark(
             "confidence": p.confidence,
             "description": p.description,
             "latency_ms": p.latency_ms,
-            "saturation_index": (
-                p.raw_response.get("saturation_index")
-                if isinstance(p.raw_response, dict)
-                else None
-            ),
         }
         for f, p in zip(frames, predictions)
     ]
 
     latency = compute_latency_summary([p.latency_ms for p in predictions])
-    if latency_evidence:
-        graph = latency_evidence.get("latency") or {}
-        latency["graph_avx2"] = {
-            "source": latency_evidence.get("_source"),
-            "resolution": (latency_evidence.get("gate") or {}).get("resolution", 416),
-            "p50_ms": graph.get("p50_ms"),
-            "p95_ms": graph.get("p95_ms"),
-            "p99_ms": graph.get("p99_ms"),
-            "n": graph.get("n"),
-            "worst_repeat_p95_ms": graph.get("worst_repeat_p95_ms"),
-            "threshold_ms": (latency_evidence.get("gate") or {}).get("threshold_ms"),
-            "verdict": (latency_evidence.get("gate") or {}).get("verdict"),
-            "head_status": latency_evidence.get("head_status"),
-            "host": latency_evidence.get("host"),
-        }
 
     return BenchmarkResult(
         timestamp=datetime.now(timezone.utc).isoformat(),
@@ -1153,7 +1058,7 @@ def generate_markdown_report(res: BenchmarkResult) -> str:
     lines.append("")
     latency = res.latency or {}
     if not latency:
-        lines.append("**Not measured** for this run (pass `--latency-json` for AVX2 graph evidence).")
+        lines.append("**Not measured** for this run.")
         lines.append("")
     else:
         lines.append("| Measurement | p50 | p95 | p99 | n |")
@@ -1162,18 +1067,6 @@ def generate_markdown_report(res: BenchmarkResult) -> str:
             lines.append(
                 f"| Wall (decode + letterbox + analyze) | {latency['p50_ms']} ms | "
                 f"{latency['p95_ms']} ms | {latency['p99_ms']} ms | {latency['n']} |"
-            )
-        graph = latency.get("graph_avx2") or {}
-        if graph.get("n"):
-            lines.append(
-                f"| AVX2 graph @{graph.get('resolution', 416)} px (gate) | {graph.get('p50_ms')} ms | "
-                f"{graph.get('p95_ms')} ms | {graph.get('p99_ms')} ms | {graph.get('n')} |"
-            )
-            lines.append("")
-            lines.append(
-                f"> Graph p95 is the gate number (ceiling {graph.get('threshold_ms')} ms, "
-                f"verdict **{graph.get('verdict')}**, worst repeat p95 "
-                f"{graph.get('worst_repeat_p95_ms')} ms). Wall p95 is context only."
             )
         lines.append("")
 
@@ -1206,19 +1099,16 @@ def main():
     parser.add_argument("--labels-file", default=None, help="Path to aggregated label JSON file")
     parser.add_argument("--fixtures-dir", default=None, help="Optional fixture directory with frames and labels")
     parser.add_argument("--schema", default="tools/eval/label_schema.json", help="Path to label schema JSON")
-    parser.add_argument("--analyzer", choices=["mock", "vlm", "predictions", "cv-engine", "openvino"], default="mock", help="Analyzer backend to benchmark")
+    parser.add_argument("--analyzer", choices=["mock", "vlm", "predictions", "cv-engine"], default="mock", help="Analyzer backend to benchmark")
     parser.add_argument("--model", default="gemini-3.5-flash-lite", help="Gemini VLM model name (for --analyzer vlm)")
     parser.add_argument("--api-key", default=None, help="Gemini API key (or set CLOUD_VISION_API_KEY env var)")
     parser.add_argument("--predictions-file", default=None, help="JSON file with predictions (for --analyzer predictions)")
-    parser.add_argument("--cv-engine-url", default="http://localhost:8000", help="Base URL of cv-engine service (for --analyzer cv-engine / openvino)")
-    parser.add_argument("--no-pcu", dest="use_pcu", action="store_false", help="Disable PCU saturation calculation and use raw cv-engine severity")
-    parser.set_defaults(use_pcu=True)
+    parser.add_argument("--cv-engine-url", default="http://localhost:8000", help="Base URL of cv-engine service (for --analyzer cv-engine)")
     parser.add_argument("--output-report", default=None, help="File path to write markdown report")
     parser.add_argument("--output-json", default=None, help="File path to write JSON metrics")
     parser.add_argument("--gate-max-fnr", type=float, default=0.05, help="Maximum allowed flood false-negative rate (default 0.05 = 5%%)")
     parser.add_argument("--strict", action="store_true", help="Exit with code 1 if accuracy gate fails")
     parser.add_argument("--simulate-flood-miss", action="store_true", help="Simulate flood detection miss in mock mode (for gate testing)")
-    parser.add_argument("--latency-json", default=None, help="AVX2 latency evidence JSON (tools/train/bench_seg_latency.py) to embed in the report")
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parent.parent.parent
@@ -1246,11 +1136,8 @@ def main():
     # Instantiate analyzer
     if args.analyzer == "mock":
         analyzer = MockAnalyzer(simulate_flood_miss=args.simulate_flood_miss)
-    elif args.analyzer in ("cv-engine", "openvino"):
-        analyzer = CVEngineAnalyzer(
-            base_url=args.cv_engine_url,
-            use_pcu=args.use_pcu,
-        )
+    elif args.analyzer == "cv-engine":
+        analyzer = CVEngineAnalyzer(base_url=args.cv_engine_url)
     elif args.analyzer == "predictions":
         if not args.predictions_file:
             print("[ERROR] --predictions-file is required when --analyzer=predictions", file=sys.stderr)
@@ -1268,13 +1155,6 @@ def main():
         sys.exit(1)
 
     print(f"[INFO] Running benchmark using analyzer: {analyzer.name} ({analyzer.model})...")
-    latency_evidence = None
-    if args.latency_json:
-        latency_path = Path(args.latency_json)
-        if not latency_path.is_file():
-            raise SystemExit(f"latency evidence not found: {latency_path}")
-        latency_evidence = json.loads(latency_path.read_text(encoding="utf-8"))
-        latency_evidence["_source"] = str(latency_path)
 
     result = run_benchmark(
         frames=frames,
@@ -1282,7 +1162,6 @@ def main():
         schema=schema,
         labels_dir_str=str(labels_path),
         max_flood_fnr=args.gate_max_fnr,
-        latency_evidence=latency_evidence,
     )
 
     print_cli_summary(result)

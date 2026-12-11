@@ -4,7 +4,8 @@ auto_harvest_test.py — Unit test suite for Standalone Automated Harvester CLI.
 
 Part of Sprint 7 Issue #263 (S7-T7c) / Kanban [KV-11].
 Tests argument parsing, camera scoping, weather resolution, JPEG validation,
-PCU calculation, Draft-07 label schema compliance, and dry-run execution.
+engine severity pass-through, Draft-07 label schema compliance, and dry-run
+execution.
 """
 
 from datetime import datetime, timezone, timedelta
@@ -22,7 +23,7 @@ from tools.eval.auto_harvest import (
     determine_time_of_day,
     determine_waterline_depth,
     resolve_weather,
-    calculate_traffic_severity,
+    resolve_traffic_severity,
     synthesize_label,
     validate_label_manifest,
     run_pipeline,
@@ -249,27 +250,25 @@ class TestAutoHarvest(unittest.TestCase):
         self.assertEqual(depth, "UNKNOWN")
         self.assertEqual(anchor, "unknown")
 
-    # 7. Traffic Severity Calculation Tests
-    def test_calculate_traffic_severity(self):
-        # Empty road
-        sev, pcu, si, reason = calculate_traffic_severity({}, 0, 45.0)
-        self.assertEqual(sev, "CLEAR")
-        self.assertEqual(pcu, 0.0)
-        self.assertEqual(reason, "free_flow")
+    # 7. Engine Severity Pass-Through Tests
+    def test_resolve_traffic_severity_passes_through_engine_label(self):
+        for severity in ("CLEAR", "MODERATE", "HEAVY", "CONGESTED"):
+            self.assertEqual(
+                resolve_traffic_severity({"traffic_severity": severity.lower()}),
+                severity,
+            )
 
-        # Moderate queue on capacity 25.0: 10 motorcycles (3.0 PCU) + 5 cars (5.0 PCU) = 8.0 PCU (SI = 0.32)
-        counts_mod = {"motorcycle": 10, "car": 5}
-        sev, pcu, si, reason = calculate_traffic_severity(counts_mod, 15, 25.0)
-        self.assertEqual(sev, "MODERATE")
-        self.assertEqual(pcu, 8.0)
-        self.assertAlmostEqual(si, 0.32, places=2)
-        self.assertEqual(reason, "free_flow")
-
-        # Congested bottleneck: 40 cars (40.0 PCU) on capacity 45.0 -> SI = 0.888
-        counts_cong = {"car": 40}
-        sev, pcu, si, reason = calculate_traffic_severity(counts_cong, 40, 45.0)
-        self.assertEqual(sev, "CONGESTED")
-        self.assertEqual(reason, "bottleneck")
+    def test_resolve_traffic_severity_never_derives_a_band(self):
+        # Zero detections and a missing field are both UNKNOWN, never CLEAR.
+        self.assertEqual(resolve_traffic_severity({}), "UNKNOWN")
+        self.assertEqual(
+            resolve_traffic_severity({"traffic_severity": "UNKNOWN", "vehicles_detected": 0}),
+            "UNKNOWN",
+        )
+        self.assertEqual(
+            resolve_traffic_severity({"traffic_severity": None, "vehicles_detected": 40}),
+            "UNKNOWN",
+        )
 
     # 8. Draft-07 Label Synthesis & Schema Compliance Tests
     def test_synthesize_label_conforms_to_draft07_schema(self):
@@ -277,6 +276,7 @@ class TestAutoHarvest(unittest.TestCase):
         pred_res = {
             "vehicles_detected": 12,
             "vehicle_counts": {"motorcycle": 20, "car": 6},
+            "traffic_severity": "MODERATE",
             "confidence": 0.89,
         }
         ts = 1792253800
@@ -302,7 +302,13 @@ class TestAutoHarvest(unittest.TestCase):
 
         # Label-specific assertions (rain defaults to UNKNOWN for flood/depth per Lesson 39)
         labels = manifest["labels"]
-        self.assertEqual(labels["carriageway_direction"], "bidirectional")
+        self.assertEqual(labels["traffic"], "MODERATE")
+        self.assertNotIn("carriageway_direction", labels)
+        self.assertNotIn("traffic_dir_a", labels)
+        self.assertNotIn("traffic_dir_b", labels)
+        self.assertNotIn("queue_reason", labels)
+        self.assertNotIn("pcu", manifest["notes"])
+        self.assertNotIn("SI=", manifest["notes"])
         self.assertEqual(labels["weather"], "rain")
         self.assertEqual(labels["flood"], "UNKNOWN")
         self.assertEqual(labels["waterline_depth"], "UNKNOWN")

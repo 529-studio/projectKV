@@ -41,6 +41,7 @@ Single-service Computer Vision inference for CPU-only x86_64 edge hardware (Inte
 | `CV_INFERENCE_CONCURRENCY` | `4` | Concurrent inference slots. |
 | `CV_QUEUE_MAX` | `10` | Backpressure threshold. |
 | `CV_BLUR_REJECT_THRESHOLD` | `0.95` | Flat-frame rejection score. |
+| `CV_CAMERA_POLICY` | *(unset)* | Reviewed per-camera policy YAML (`configs/cv_camera_policy.yaml`). When set, an unlisted camera returns `status="degraded"`, `reason="camera_not_in_allowlist"` and `UNKNOWN`; a configured but unparseable policy fails closed for every camera. |
 
 A static graph always executes and reports its baked shape; the resolution header cannot change what a static IR runs.
 

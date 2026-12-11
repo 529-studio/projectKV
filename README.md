@@ -97,19 +97,16 @@ hcm-traffic-cameras/
 ├── tools/
 │   ├── harvester/                     # [HARVESTER] 24/7 autonomous soak & frame capture daemon
 │   │   └── service.py                 # 5-minute Hot Set harvester with WAL & soak telemetry (S11-T2)
-│   ├── seg/                           # [SEGMENTATION PRE-LABELING] SAM-assisted batch toolchain (S9-T2)
-│   │   ├── prelabel_sam.py            # Stream frames from R2, run MobileSAM + YOLOv8n, upload candidates
-│   │   ├── sam_runtime.py             # ONNX runtime wrappers for ViT encoder & promptable decoder
-│   │   └── contract.py                # Polygon annotation schema & validation contract
 │   ├── eval/                          # [EVALUATION] Ground-truth benchmarks & label curation
-│   │   ├── ingest_proof_archive.py    # 11,905-frame proof archive replay & SQLite populator (S11-T2)
+│   │   ├── ingest_proof_archive.py    # Proof archive replay & honest history populator (S11-T2)
 │   │   ├── auto_harvest.py            # Standalone automated frame harvester & Draft-07 labeler CLI
-│   │   ├── export_yolo_seg.py         # Standalone YOLO segmentation dataset exporter CLI (ADR-009)
+│   │   ├── eval_detection.py          # Detection gate report: mAP50, severity F1, ECE
+│   │   ├── export_yolo_detect.py      # ONNX export & verification for the serving graph
+│   │   ├── calibrate_camera_thresholds.py # Per-camera allowlist & severity thresholds
 │   │   ├── label_curator.py           # Taxonomy curation and legacy label cleansing
-│   │   └── benchmark.py               # PCU & flood accuracy evaluation harness
-│   ├── train/                         # [OFF-BOX TRAINING] Road surface water segmentation pipeline
-│   │   ├── train_yolov8_seg.py        # Off-box YOLOv8-seg training & OpenVINO FP16 export
-│   │   └── train_yolov8_seg_test.py   # Training pipeline & export unit tests
+│   │   └── benchmark.py               # Traffic & flood accuracy evaluation harness
+│   ├── train/                         # [OFF-BOX TRAINING] YOLOv8n detect pipeline (Issue #608 P4)
+│   │   └── train_yolov8_detect.py     # Off-box YOLOv8n detect training at 640 px
 │   ├── storage/                       # [OBJECT STORAGE] Cloudflare R2 verification tooling
 │   │   └── verify_r2.py               # Boto3 / R2 connectivity verification script
 │   ├── geo-enrich/                    # [GEO ENRICHMENT] Batch Phường point-in-polygon tool
@@ -157,7 +154,7 @@ make crawl
 ```
 
 ### 2.2. Full-Stack with Local ONNX Model Inference (Recommended)
-To run real AI vehicle detection and PCU saturation scoring locally using self-hosted ONNX Runtime (`yolov8n.onnx`):
+To run real AI vehicle detection locally using self-hosted ONNX Runtime (`yolov8n.onnx`):
 
 ```bash
 # Step 1: Place yolov8n.onnx under ./models, then start the CV Engine container (port 8000)
@@ -188,62 +185,54 @@ make dev-all
 > [!NOTE]
 > `make dev-all` launches the Go backend and Next.js dev server. Expects the `warded-model` container running with `ANALYZER=onnx`.
 
-### 2.3. Dataset Labeling & Model Training Workflow
+### 2.3. Detection Dataset & Model Training Workflow
 
-The pipeline spans automated snapshot harvesting, interactive polygon ground-truth annotation, YOLO segmentation export, model training and OpenVINO optimization.
-
-#### Step 1: Frame Annotation & Directional Ground Truth (`/labeler`)
-
-<p align="center">
-  <img src="docs/proofs/s9_t7_directional_roadway_polygons.png" alt="Collaborative Labeler - Directional Roadway Polygon Ground Truth" width="100%">
-</p>
-
-Access the Collaborative Labeler at `http://localhost:3001/labeler`:
-*   **Dual-Trigger Harvesting**: Frames are ingested continuously via scheduled peak harvests and weather-triggered rain watchers (`internal/harvester`), then streamed to Cloudflare R2 (`warded-proofs`).
-*   **Assisted Pre-Labeling (SAM)**: Run `make prelabel-sam` (`tools/seg/prelabel_sam.py`) to stream R2 frames and generate MobileSAM + YOLOv8n polygon segment candidates for human review.
-*   **Quadrilateral Roadway & Flood Polygons**: Annotators switch to polygon mode (`S`) to outline roadways and inundation zones on camera snapshots:
-    *   **Directional Roadway Polygons**: For the `roadway` class, annotators draw quadrilateral/polygon lane boundaries and assign directional flow — **Direction A** (`Chiều A`, near/approaching lane) or **Direction B** (`Chiều B`, far/receding lane). This separates opposing corridors for per-direction saturation and PCU ground truth.
-    *   **Water & Flood Masks**: Delineate localized water bodies (`water_puddle`, `water_severe`) anchored to physical tire-depth markers.
-    *   **Review Acceleration**: In-memory partition caching, hotkey accelerators (`Shift+Enter` to approve, `1`–`4` for traffic severity), and facet filtering (Rain, Daylight, Hot Set).
-
-#### Step 2: Dataset Compilation & Directional Sidecar Export
-Export curated labels into YOLO segmentation:
-```bash
-make export-seg
-```
-*   **Dataset v3**: `make materialize-seg DATASET_DATES=...` pairs every label to its own frame by exact `snapshot_key` and freezes the camera/date split. Camera-only pairing, duplicate pixels and a different `--seed` are refused. Detail: [`docs/runbooks/sam_prelabeling.md`](docs/runbooks/sam_prelabeling.md).
-*   **Standard YOLO Polygon Labels**: Normalizes polygon vertices into standard Ultralytics YOLO segmentation `.txt` format (`0: roadway`) split into train/val partitions.
-*   **Directional Roadway Sidecars**: Emits `roadway_regions.json` alongside masks, preserving exact coordinates and lane-flow geometry for static road ROI filtering.
-
-#### Step 3: Off-Box Training & OpenVINO Deployment
-```bash
-# Fine-tune YOLOv8n-seg and export FP16 IR
-make train-seg
-
-# Export + verify checkpoint
-make export-seg-openvino SEG_CHECKPOINT=runs/segment/train_yolov8n_seg/weights/best.pt
-
-# Accuracy benchmark
-make benchmark-real
-
-# AVX2 latency gate (p95 <= 25.0 ms); other hosts exit 2
-make bench-seg-avx2
-
-# Same gate inside the pinned x86-64 AVX2 container; refuses emulated runtimes
-# Evidence defaults to docs/reports/s13_t1_latency_avx2.json (override SOAK_OUT)
-make bench-seg-avx2-docker
-make bench-seg-avx2-check
-```
-`--verify-gate` requires measured `--metrics`; `head_status: trained` needs 0 re-initialised
-tensors (`--allow-untrained-head` stays `UNVERIFIED`). Evidence:
-[`docs/reports/seg_eval_v3.md`](docs/reports/seg_eval_v3.md). Container details:
-[`deploy/benchmark/README.md`](deploy/benchmark/README.md).
-
-#### Step 4: Four-Class Detection Dataset (Issue #608 P4)
-`make collect-detect-frames build-detect-dataset prelabel-detect train-detect export-detect`
-builds the motorcycle/car/bus/truck detector from real R2 frames; `make eval-detect`
-refuses to sign the gate while validation labels are teacher pre-labels. Detail:
+Issue #608 fixed the perception scope: one ONNX Runtime CPU runtime, one YOLOv8n
+detect graph at 640 px, four classes (motorcycle, car, bus, truck), one output
+(traffic severity, counts, confidence, quality flags). Segmentation, monocular
+depth, hazard levels, directional capacity/PCU and forecast are retired; a frame
+the detector cannot measure is `UNKNOWN`, never `CLEAR`. Dataset spec:
 [`docs/cv-detection-dataset-v1.md`](docs/cv-detection-dataset-v1.md).
+
+#### Step 1: Harvest, Split & Label
+```bash
+# Real traffic-camera frames from the R2 proof archive
+make collect-detect-frames
+
+# Grouped (camera, local date) train/val/test splits, so one camera cannot leak
+make build-detect-dataset
+
+# COCO-640 teacher pre-labels, with the provenance of every label file recorded
+make prelabel-detect
+
+# Import human-reviewed boxes (a human action: both arguments are required)
+make import-detect-labels DETECT_REVIEW_DIR=... DETECT_REVIEWER=...
+```
+Rain or darkness never turns into a `CLEAR` label. The labeler at
+`http://localhost:3001/labeler` handles review; detail in
+[`docs/cv-detection-dataset-v1.md`](docs/cv-detection-dataset-v1.md).
+
+#### Step 2: Train & Export
+```bash
+# Fine-tune YOLOv8n at 640 px on the four classes (off-box)
+make train-detect
+
+# Export + verify the static 640 ONNX graph the engine loads
+make export-detect
+```
+
+#### Step 3: Gate & Deploy
+```bash
+# Score the held-out split and fail the gate below threshold
+make eval-detect
+
+# Fit per-camera severity thresholds (evidence only, not a serving policy)
+make calibrate-detect-thresholds
+```
+Gate: motorcycle/car mAP50 >= 0.65, bus/truck >= 0.50, severity macro F1 >= 0.60,
+CONGESTED recall >= 0.60, ECE <= 0.10. Teacher pre-labels produce `BLOCKED`, so the
+gate stays unsigned until validation labels are human-reviewed. Cameras outside the
+allowlist keep `UNKNOWN`.
 
 ### 2.4. Verification & Evidence Integrity Gates
 
@@ -254,15 +243,14 @@ refuses to sign the gate while validation labels are teacher pre-labels. Detail:
 
 *   **Monochromatic & Intuitive Interface**: Minimalist high-contrast design using black, dark gray, and white tones.
 *   **Bilingual i18n Support**: Instant switching between Vietnamese (`vi`, default) and English (`en`), persisted across sessions.
-*   **Dark Basemap & Hazard Clusters**: The tile proxy darkens cached OSM tiles; below zoom 14 cameras collapse into count badges that bubble up the worst flood hazard, and every marker, dock tile and mobile row shows the depth.
+*   **Dark Basemap & Severity Clusters**: The tile proxy darkens cached OSM tiles; below zoom 14 cameras collapse into count badges that bubble up the worst traffic severity.
 *   **Map Clutter Hygiene & Offline Camera Filtering**: Hides offline or no-signal cameras by default, with a header counter and a toggle.
 *   **Chained Deep Filter**: Multi-tier faceted filtering — *Zone* ➔ *Road / Corridor* ➔ *Intersection / Node*.
-*   **Real-Time Arterial Marker Saturation Coloring**: Styles Hot Set markers from 30s ONNX PCU saturation (clear, moderate, congested) with legend and tooltip metrics.
+*   **Real-Time Arterial Severity Coloring**: Styles Hot Set markers from 30s ONNX detect severity (clear, moderate, heavy, congested) with legend and tooltip counts; unmeasurable frames render `UNKNOWN` instead of a fabricated green.
 *   **Calibrated Doppler Rain Radar (S8-T1)**: RainViewer reflectivity at Zoom 8, hexagon quorum, and ground-camera cross-validation.
 *   **Multi-Camera Corridor Tracking Dock**: Pin cameras into the bottom tracking dock with synchronized snapshot refresh.
 *   **Human-in-the-Loop Flood Reporting (S8-T7)**: Commuter flood reports stream to the map and hex aggregators with amber markers, 15m TTL and multi-reporter escalation.
-*   **Directional Multi-Lane Taxonomy & Physical Flood Markers**: Classifies traffic density by direction (A approaching, B receding) for asymmetric boulevards, and anchors flood severity to wheel-depth markers.
-*   **Physical Flood Hazard Levels (cm)**: Depth anchored to the in-frame 110 cm motorcycle reference (per-camera overrides ±25%). Three stall-risk bands plus an avoidance-inferred Level 3 for upstream-stopped traffic — never a fabricated depth.
+*   **On-Demand VLM Flood Verification**: Chokepoint frames go to the multimodal model only when requested; depth/hazard bands are not produced by the detector pipeline.
 *   **Responsive Layout (100dvh)**: Desktop, tablet and mobile, with collapsible legend and bottom-sheet drawer.
 *   **Go Backend**: Single static binary, no runtime dependency install, in-memory + SQLite state, goroutine-based Hot Set scheduler.
 *   **Cloudflare R2 Object Storage**: S3-compatible storage (`warded-proofs`) for snapshot proofs, distributed via edge CDN for team labeling workflows.
@@ -272,8 +260,8 @@ refuses to sign the gate while validation labels are teacher pre-labels. Detail:
 | Service | Technology | Port | Host & Node Role | Primary Responsibilities |
 |---|---|:---:|---|---|
 | **Web Client** (`apps/web`) | Next.js 15, React 19, Tailwind CSS, Leaflet | `3001` | `edge host` | Map visualization, discrete camera marker dots, H3 hex overlays, horizontal corridor dock, bilingual UI (`vi` / `en`). |
-| **Backend API** (`services/go-server`) | Go 1.26, Gin, SQLite (WAL mode) | `3000` | `edge host` | Snapshot proxy cache, camera catalog, hotset scheduler, flood report archiver, PCU Saturation Index, SSE stream, R2 storage. |
-| **CV Engine** (`services/cv-engine`) | Python 3.11, ThreadingHTTPServer, ONNX Runtime CPUExecutionProvider, YOLOv8n ONNX | `8000` | `desk-srv-04` | Vehicle detection, directional roadway assignment, water segmentation (`POST /predict`), Dual-Layer Physical Triangulation, `GET /healthz`. |
+| **Backend API** (`services/go-server`) | Go 1.26, Gin, SQLite (WAL mode) | `3000` | `edge host` | Snapshot proxy cache, camera catalog, hotset scheduler, flood report archiver, severity history, SSE stream, R2 storage. |
+| **CV Engine** (`services/cv-engine`) | Python 3.11, ThreadingHTTPServer, ONNX Runtime CPUExecutionProvider, YOLOv8n detect ONNX | `8000` | `desk-srv-04` | Vehicle detection, class counts, quality flags, traffic severity or `UNKNOWN` (`POST /predict` v2), `GET /healthz`. |
 | **Storage** | Cloudflare R2, AWS Signature V4 | `443` | Cloudflare R2 (private bucket) | S3-compatible snapshot proof repository (`warded-proofs`), Vietnam ICT (`UTC+7`) key hierarchy (`YYYY-MM-DD/<camera_id>/<unix_ts>_<reason>.jpg`). Frames reach clients only through the authenticated `GET /api/archiver/snapshots/raw` route; the bucket has no public URL. |
 
 ### Tech Stack & Core Libraries
@@ -283,7 +271,7 @@ refuses to sign the gate while validation labels are teacher pre-labels. Detail:
 | **Frontend** | [Next.js 15.5+](https://nextjs.org/), [TypeScript 5](https://www.typescriptlang.org/), [Tailwind CSS 3.4](https://tailwindcss.com/), [Framer Motion](https://www.framer.com/motion/), [Leaflet](https://leafletjs.com/) | App Router client, responsive UI, interactive GIS map |
 | **Backend** | [Go 1.26+](https://go.dev/), [Gin](https://gin-gonic.com/), [SQLite 3](https://sqlite.org/), [SSE](docs/ADR-001-flood-alert-architecture.md#adr-003-sprint-1-scope--live-updates-sse-hot-set-scoped-congestion-colors-phường-based-filter) | Single static binary, proxy caching, Hot Set scheduler, live streams |
 | **Cloud Storage** | [Cloudflare R2](https://www.cloudflare.com/developer-platform/r2/), [AWS SDK v2 (Go)](https://github.com/aws/aws-sdk-go-v2) | S3-compatible snapshot proofs (`warded-proofs`), public edge delivery |
-| **Computer Vision** | [Python 3.11+](https://python.org/), [PyTorch](https://pytorch.org/), [OpenCV](https://opencv.org/), [ONNX Runtime](https://onnxruntime.ai/) | CPU inference (`CPUExecutionProvider`) for vehicle detection and road surface water segmentation |
+| **Computer Vision** | [Python 3.11+](https://python.org/), [ONNX Runtime](https://onnxruntime.ai/) | Single CPU inference path (`CPUExecutionProvider`) for YOLOv8n detect; training tooling is off-box |
 | **Weather & Radar** | [Open-Meteo](https://open-meteo.com/), [RainViewer API](https://www.rainviewer.com/api.html) | Real-time rainfall metrics and composite Doppler radar reflectivity tiles |
 | **Tooling & Ops** | [GitHub Actions](https://github.com/features/actions), [AGPLv3](LICENSE), [Shapely](tools/geo-enrich) | CI/CD, golangci-lint, boundary enrichment |
 
@@ -325,7 +313,8 @@ refuses to sign the gate while validation labels are teacher pre-labels. Detail:
 |---|---|---|
 | **Host** | `desk-srv-04` | CV inference node; `desk-srv-01` keeps only a gated fallback |
 | **Model Runtime** | ONNX Runtime 1.19.2 `CPUExecutionProvider` | `yolov8n.onnx` mounted read-only at `/app/models` |
-| **Input Resolution** | 640 code default (320/416/640) | Deployed static IR runs at its baked 320 |
+| **Input Resolution** | 640 code default (320/416/640) | A static graph always runs at its baked shape |
+| **Camera Policy** | `CV_CAMERA_POLICY` (unset) | Calibrated allowlist + per-camera count cutoffs (`configs/cv_camera_policy.yaml`); unlisted cameras return `UNKNOWN` |
 | **Resource Caps** | `docker-compose.cv.yml` | Staging fallback: 1 vCPU / 512 MB |
 | **API Endpoints** | `POST /predict`, `GET /healthz`, `GET /health`, `GET /info` | JPEG prediction; `/healthz` returns 200; `/info` reports compiled geometry |
 
@@ -342,7 +331,7 @@ webhook gate are documented in
 Architecture decisions:
 **[`docs/SYSTEM_DESIGN.md`](docs/SYSTEM_DESIGN.md)** — caching and CV roadmap
 **[`docs/ADR-001-flood-alert-architecture.md`](docs/ADR-001-flood-alert-architecture.md)** — flood-alert feasibility, channels, Go backend migration (ADR-002)
-**[`docs/ADR-009-zero-vlm-flood-segmentation.md`](docs/ADR-009-zero-vlm-flood-segmentation.md)** — self-hosted segmentation, OpenVINO benchmarks, dual-layer physical triangulation (Zero-VLM)
+**[`docs/cv-detection-dataset-v1.md`](docs/cv-detection-dataset-v1.md)** — detection dataset, training, gate and per-camera allowlist (Issue #608)
 
 ## License
 

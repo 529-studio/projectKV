@@ -23,8 +23,7 @@ import (
 
 var datePattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
-// Polygon annotation contract limits, mirrored by the web labeler and the
-// YOLO segmentation exporter (tools/eval/export_yolo_seg.py).
+// Polygon annotation contract limits, mirrored by the web labeler.
 const (
 	minPolygonPoints       = 3
 	maxPolygonPoints       = 64
@@ -44,7 +43,7 @@ var polygonCanonicalClasses = map[string]bool{
 }
 
 // polygonClassAliases accepts alternate label conventions and maps them onto
-// the canonical taxonomy. Kept in sync with CLASS_ALIASES in export_yolo_seg.py.
+// the canonical taxonomy.
 var polygonClassAliases = map[string]string{
 	"road": "roadway", "asphalt": "roadway", "carriageway": "roadway",
 	"water": "water_puddle", "puddle": "water_puddle", "flood": "water_puddle", "flooded": "water_puddle",
@@ -154,8 +153,7 @@ type SnapshotListResponse struct {
 }
 
 // PolygonAnnotation represents a single segmentation polygon drawn over a
-// snapshot, expressed in normalized image coordinates [0.0, 1.0] following the
-// YOLO segmentation export contract consumed by tools/eval/export_yolo_seg.py.
+// snapshot, expressed in normalized image coordinates [0.0, 1.0].
 // Direction is optional and valid only for roadway polygons (Issue #309 / S9-T7).
 type PolygonAnnotation struct {
 	Class     string      `json:"class"`               // canonical: roadway, water_puddle, motorcycle, car, bus, truck
