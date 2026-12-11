@@ -10,6 +10,8 @@ import unittest
 from pathlib import Path
 
 from tools.eval.cull_dead_cameras import (
+    CULL_STATE_CULLED,
+    CULL_STATE_KEY,
     audit_and_cull_cameras,
     build_corridor_index,
     load_catalog,
@@ -92,7 +94,7 @@ class TestCullDeadCameras(unittest.TestCase):
         self.assertEqual(summary["total_cameras"], 5)
         self.assertGreater(summary["culled_count"], 0)
 
-    def test_culling_updates_status_in_active_mode(self):
+    def test_culling_marks_cull_state_without_touching_liveness(self):
         updated, summary = audit_and_cull_cameras(
             cameras=self.sample_cameras,
             threshold_days=14,
@@ -104,8 +106,51 @@ class TestCullDeadCameras(unittest.TestCase):
         # cam_dead_1 in street_a: street_a has 2 cams, 1 online (50% coverage).
         # Since 1/2 >= 0.50, cam_dead_1 is culled.
         culled = next(c for c in updated if c["id"] == "cam_dead_1")
-        self.assertEqual(culled["status"], "stale_culled")
+        self.assertEqual(culled[CULL_STATE_KEY], CULL_STATE_CULLED)
+        # Liveness stays exactly as the probe pipeline observed it.
+        self.assertEqual(culled["status"], "NOT_IMAGE")
         self.assertFalse(culled["isOnline"])
+
+    def test_liveness_fields_are_never_written(self):
+        # Single-owner contract: culling reads status/isOnline but never writes them.
+        for dry_run in (True, False):
+            updated, _ = audit_and_cull_cameras(
+                cameras=self.sample_cameras,
+                threshold_days=14,
+                min_corridor_coverage=0.50,
+                dry_run=dry_run,
+                now=self.now,
+            )
+            for before, after in zip(self.sample_cameras, updated):
+                self.assertEqual(before["status"], after["status"])
+                self.assertEqual(before["isOnline"], after["isOnline"])
+
+    def test_dry_run_does_not_write_cull_state(self):
+        updated, summary = audit_and_cull_cameras(
+            cameras=self.sample_cameras,
+            threshold_days=14,
+            min_corridor_coverage=0.50,
+            dry_run=True,
+            now=self.now,
+        )
+        self.assertTrue(summary["dry_run"])
+        self.assertTrue(all(CULL_STATE_KEY not in c for c in updated))
+
+    def test_recovered_camera_clears_stale_cull_state(self):
+        # A camera the probe pipeline re-declares UP/online must lose its cull marker.
+        cameras = [dict(c, cullState=CULL_STATE_CULLED) for c in self.sample_cameras]
+        updated, _ = audit_and_cull_cameras(
+            cameras=cameras,
+            threshold_days=14,
+            min_corridor_coverage=0.50,
+            dry_run=False,
+            now=self.now,
+        )
+        for cam in updated:
+            if cam["id"] in ("cam_online_1", "cam_corridor_solo"):
+                self.assertNotIn(CULL_STATE_KEY, cam)
+        culled = next(c for c in updated if c["id"] == "cam_dead_1")
+        self.assertEqual(culled[CULL_STATE_KEY], CULL_STATE_CULLED)
 
     def test_arterial_corridor_floor_protection(self):
         # Create a corridor where culling both cameras would drop coverage to 0%

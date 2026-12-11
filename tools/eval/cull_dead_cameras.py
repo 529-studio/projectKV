@@ -4,21 +4,35 @@ Automated Feed Health Audit Tool: Dead Camera Synchronization & Culling
 Issue #531 / Sprint 18 Task 8
 
 Scans the municipal traffic camera catalog against historical harvest feeds
-and outage records. Flags persistent dead feeds as 'stale_culled' while enforcing
-arterial corridor coverage floors to prevent coverage voids.
+and outage records. Flags persistent dead feeds with a dedicated 'cullState'
+marker while enforcing arterial corridor coverage floors to prevent coverage
+voids.
+
+Liveness ownership: 'status' and 'isOnline' are owned exclusively by the live
+upstream probe pipeline (.github/workflows/camera-health-audit.yml ->
+tools/crawler/sync_catalog_from_audit.js). This tool only READS them as culling
+evidence and never writes them, so the two daily automations cannot fight over
+the same JSON fields. See docs/lessons/635-camera-catalog-single-owner-liveness.md.
 """
 
 import argparse
 import datetime
 import json
 import logging
-import os
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("cull_dead_cameras")
+
+# Catalog field owned by this tool. 'status' / 'isOnline' are deliberately NOT
+# written here: they are owned by the live probe pipeline (camera-health-audit).
+CULL_STATE_KEY = "cullState"
+CULL_STATE_CULLED = "culled"
+
+# Observed liveness labels that make a camera a culling candidate.
+CANDIDATE_STATUSES = frozenset({"NOT_IMAGE", "DECOMMISSIONED", "DEAD_FEED", "STALE_CULLED"})
 
 
 def load_catalog(path: Path) -> List[Dict[str, Any]]:
@@ -118,7 +132,7 @@ def audit_and_cull_cameras(
         is_candidate = False
         reason = ""
 
-        if status in ("NOT_IMAGE", "DECOMMISSIONED", "DEAD_FEED"):
+        if status.upper() in CANDIDATE_STATUSES:
             is_candidate = True
             reason = f"status_{status.lower()}"
         elif not is_online:
@@ -190,14 +204,17 @@ def audit_and_cull_cameras(
                 if rk in corridor_active:
                     corridor_active[rk] = max(0, corridor_active[rk] - 1)
 
-    # Produce updated camera list
+    # Produce updated camera list. Only the owned 'cullState' marker is written;
+    # status/isOnline stay verbatim as observed by the probe pipeline.
     updated_cameras = []
     for cam in cameras:
         cam_copy = dict(cam)
         cid = cam_copy.get("id")
-        if cid in culled_ids and not dry_run:
-            cam_copy["status"] = "stale_culled"
-            cam_copy["isOnline"] = False
+        if not dry_run:
+            if cid in culled_ids:
+                cam_copy[CULL_STATE_KEY] = CULL_STATE_CULLED
+            else:
+                cam_copy.pop(CULL_STATE_KEY, None)
         updated_cameras.append(cam_copy)
 
     audit_summary = {
@@ -208,7 +225,8 @@ def audit_and_cull_cameras(
         "total_cameras": len(cameras),
         "previously_offline": sum(1 for c in cameras if not c.get("isOnline", True)),
         "culled_count": len(candidates_culled),
-        "active_remaining": sum(1 for c in updated_cameras if c.get("isOnline", True)),
+        # Cameras retained in the active fleet, i.e. not carrying the cull marker.
+        "active_remaining": len(cameras) - len(culled_ids),
         "protected_by_corridor_floor": len(protected_by_corridor),
         "protected_cameras": protected_by_corridor,
         "culled_cameras": candidates_culled,
@@ -247,7 +265,7 @@ def main() -> int:
     logger.info("  Total Cameras:            %d", summary["total_cameras"])
     logger.info("  Previously Offline:       %d", summary["previously_offline"])
     logger.info("  Culled Dead Cameras:      %d", summary["culled_count"])
-    logger.info("  Active Online Remaining:  %d", summary["active_remaining"])
+    logger.info("  Active Fleet Retained:    %d", summary["active_remaining"])
     logger.info("  Protected By Corridor:    %d", summary["protected_by_corridor_floor"])
     logger.info("  Audit Report Written:     %s", args.output_report)
 
