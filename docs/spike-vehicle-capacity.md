@@ -1,9 +1,9 @@
 # Spike S1 — Vehicle-Analysis Capacity Decision
 
-**Status**: Complete — awaiting human decision before S2 starts  
-**Date**: 2026-10-03  
-**Branch**: `spike/s1-vehicle-capacity`  
-**Related**: ADR-004 §9 D14, §10 S1, §14 Finding 2 & 4, §15  
+**Status**: Historical — capacity/PCU modelling retired by [ADR-014](ADR-014-perception-honesty-reset.md)
+**Date**: 2026-10-03
+**Branch**: `spike/s1-vehicle-capacity`
+**Related**: ADR-004 §9 D14, §10 S1, §14 Finding 2 & 4, §15
 **Closes**: #135
 
 ---

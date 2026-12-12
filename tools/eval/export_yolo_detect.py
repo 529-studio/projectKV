@@ -27,6 +27,11 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Sequence
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from detection_dataset import CLASS_NAMES, ordered_class_names  # noqa: E402
+
+EXPECTED_NAMES = list(CLASS_NAMES)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -89,6 +94,15 @@ def export(args: argparse.Namespace) -> Dict[str, Any]:
     if not args.weights.exists():
         raise SystemExit(f"weights not found: {args.weights}")
     model = YOLO(str(args.weights))
+    try:
+        declared = ordered_class_names(getattr(model, "names", None))
+    except ValueError as exc:
+        raise SystemExit(f"cannot read the trained model's class names: {exc}") from exc
+    if declared != EXPECTED_NAMES:
+        raise SystemExit(
+            f"weights declare class order {declared}, but serving maps rows 4..7 to "
+            f"{EXPECTED_NAMES}; refusing to export a graph the engine would mislabel"
+        )
     exported = model.export(
         format="onnx",
         imgsz=args.imgsz,

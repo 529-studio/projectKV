@@ -1,10 +1,10 @@
 # ADR-009: Self-Hosted Flood Segmentation, Directional Multi-Lane PCU & Autonomous Ground-Truth Data Flywheel
 
-**Status:** Approved  
-**Date:** 2026-10-15 (Revised: 2026-10-16)  
-**Governing Issue:** Issue #254 (S7-T9), Issue #253 (S7-T8), Issue #261 (S7-T9b), Issue #262 (S7-T7b)  
-**Authors:** AI Agentic Engineering Team & Core System Architects  
-**Supersedes/Extends:** ADR-001 (Flood Alert Feasibility), ADR-004 (Real Frame Evaluation), ADR-005 (PCU Calibration), ADR-008 (Sprint 7 Architecture Roadmap)  
+**Status:** Superseded by [ADR-014](ADR-014-perception-honesty-reset.md) — flood segmentation and directional PCU retired (2026-12-12)
+**Date:** 2026-10-15 (Revised: 2026-10-16)
+**Governing Issue:** Issue #254 (S7-T9), Issue #253 (S7-T8), Issue #261 (S7-T9b), Issue #262 (S7-T7b)
+**Authors:** AI Agentic Engineering Team & Core System Architects
+**Supersedes/Extends:** ADR-001 (Flood Alert Feasibility), ADR-004 (Real Frame Evaluation), ADR-005 (PCU Calibration), ADR-008 (Sprint 7 Architecture Roadmap)
 
 ---
 
@@ -105,10 +105,10 @@ flowchart TD
         FrameFetcher --> JPEGCheck{"Valid JPEG SOI<br/>& Size >= 20KB?"}
         JPEGCheck -- No --> Drop["Discard corrupted / placeholder frame"]
         JPEGCheck -- Yes --> OpenVINO["Self-Hosted OpenVINO Predictor<br/>(POST /predict on inference worker)"]
-        
+
         OpenVINO --> PCU["Directional PCU Saturation Engine<br/>(Inbound vs Outbound Corridor Capacity)"]
         OpenVINO --> Waterline["Physical Waterline Depth Mapper<br/>(dry / wet_asphalt / tire_base_under_10cm)"]
-        
+
         PCU --> Manifest["Draft-07 Label Formatter<br/>(annotator: 'auto_harvester')"]
         Waterline --> Manifest
         Manifest --> SchemaCheck{"Strict Schema Validation<br/>(Draft-07 Compliant?)"}

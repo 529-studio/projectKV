@@ -1,6 +1,6 @@
 # ADR-012: Sprint 9 Audit Reconciliation & Sprint 10 Execution Architecture — Directional Flow, Forecast Maturation & Flywheel Scaling
 
-**Status**: Accepted
+**Status**: Partially superseded by [ADR-014](ADR-014-perception-honesty-reset.md) — directional flow, segmentation and forecast retired (2026-12-12)
 **Date**: 2026-11-05
 **Authors**: ProjectKV Engineering & Architecture Team
 **Auditor**: Senior Technical Auditor & Devil's Advocate

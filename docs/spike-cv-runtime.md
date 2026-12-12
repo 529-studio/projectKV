@@ -1,17 +1,17 @@
 # Spike Report: CV Runtime Evaluation on Non-AVX Hardware (Intel Celeron N2930)
 
-**Task ID:** [#104](https://github.com/529-studio/projectKV/issues/104)  
-**Branch:** `spike/cv-runtime-evaluation`  
-**Execution Date:** 2026-10-01  
-**Author:** Giang Đàm (`gdq2k2`)  
-**Status:** Completed & Validated  
+**Task ID:** [#104](https://github.com/529-studio/projectKV/issues/104)
+**Branch:** `spike/cv-runtime-evaluation`
+**Execution Date:** 2026-10-01
+**Author:** Giang Đàm (`gdq2k2`)
+**Status:** Historical — decision superseded by [ADR-014](ADR-014-perception-honesty-reset.md) (ONNX Runtime CPU only)
 **Decision:** Adopt **Intel OpenVINO (CPU Plugin with SSE4.2)** in a standalone, cgroups-isolated container (`cv-engine`).
 
 ---
 
 ## 1. Executive Summary & Architectural Decision
 
-This spike fulfills the requirements of **Issue #104** and the CV research plan. We conducted an empirical, sandbox-isolated evaluation on our actual production staging host (`local edge host`), which is powered by an **Intel Celeron N2930 @ 1.83GHz** (Silvermont architecture, 4 cores, 8GB RAM). 
+This spike fulfills the requirements of **Issue #104** and the CV research plan. We conducted an empirical, sandbox-isolated evaluation on our actual production staging host (`local edge host`), which is powered by an **Intel Celeron N2930 @ 1.83GHz** (Silvermont architecture, 4 cores, 8GB RAM).
 
 ### Key Constraints Addressed
 1. **No-AVX Compatibility**: Standard PyTorch / Ultralytics wheels crash on this CPU with `Illegal instruction (core dumped)`. OpenVINO was confirmed to execute cleanly via native SSE4.2 vector instructions.
@@ -42,7 +42,7 @@ This spike fulfills the requirements of **Issue #104** and the CV research plan.
 ### 2.2 Container Resource & Isolation Verification
 
 * **Docker Image Footprint**: The `cv-spike-test:openvino` image compressed to **139 MB** content size (579 MB uncompressed on disk), a massive reduction compared to standard PyTorch/CUDA images (>5 GB).
-* **cgroups Resource Containment**: 
+* **cgroups Resource Containment**:
   * Hard CPU limit `cpus: "1.00"` held firm: container CPU hovered at ~98%–103% of 1 core during peak inference, leaving the other 3 cores completely free for system and web services.
   * Hard RAM limit `memory: "512M"`: peak memory peaked at only **100.7 MB** (under 20% of limit).
 

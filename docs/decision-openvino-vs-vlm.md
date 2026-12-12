@@ -1,7 +1,7 @@
 # Architectural Decision: Retaining Self-Hosted OpenVINO vs. Reverting to VLM for Traffic Inference
 
 - **Issue**: [#197](https://github.com/529-studio/projectKV/issues/197) (Sprint 4 Backlog Item T9)
-- **Status**: Decided
+- **Status**: Superseded by [ADR-014](ADR-014-perception-honesty-reset.md) — the serving runtime is ONNX Runtime CPU only
 - **Date**: 2026-10-09
 - **Author**: Warded Architecture Team (`@thdat-vu`)
 - **References**:

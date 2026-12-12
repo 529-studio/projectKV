@@ -1,10 +1,10 @@
 # ADR-009: Self-Hosted Flood Segmentation & Physical Triangulation (Zero-VLM)
 
-**Status:** Approved  
-**Date:** 2026-10-18  
-**Governing Issue:** Issue #254 (S7-T9, Kanban [KV-7])  
-**Authors:** AI Agentic Engineering Team & Core System Architects  
-**Supersedes/Extends:** ADR-001 (Flood Alert Feasibility), ADR-004 (Real Frame Evaluation), ADR-008 (Sprint 7 Architecture Roadmap), ADR-009 Revision (PR #265, S7-T9b)  
+**Status:** Superseded by [ADR-014](ADR-014-perception-honesty-reset.md) — flood segmentation and physical triangulation retired (2026-12-12)
+**Date:** 2026-10-18
+**Governing Issue:** Issue #254 (S7-T9, Kanban [KV-7])
+**Authors:** AI Agentic Engineering Team & Core System Architects
+**Supersedes/Extends:** ADR-001 (Flood Alert Feasibility), ADR-004 (Real Frame Evaluation), ADR-008 (Sprint 7 Architecture Roadmap), ADR-009 Revision (PR #265, S7-T9b)
 
 ---
 
@@ -245,22 +245,22 @@ flowchart TD
     end
 
     CheckRatio -- No --> StatusClear["Verdict: CLEAR / WET_ASPHALT<br/>(Negligible ponding, road passable)"]
-    
+
     CheckRatio -- Yes --> CheckWeather{"Meteorological Check:<br/>Precipitation >= 0.1 mm/h<br/>OR Rain within 2 hours?"}
     CheckWeather -- No --> CheckSpecular["Filter Specular Glare / Shadows<br/>(Requires human verification)"]
-    
+
     CheckWeather -- Yes --> Layer2
 
     subgraph Layer2 ["Layer 2: Motorcycle Wheel Submersion Depth"]
         Vehicles --> FilterMC["Extract Motorcycle Detections (Class 'motorcycle')"]
         FilterMC --> MCFound{"Motorcycles present in flooded area?"}
-        
+
         MCFound -- Yes --> SubmersionCalc["Calculate Tire Submersion Depth:<br/>delta_sub = (Bottom_bbox - Waterline_y) / Height_bbox"]
         SubmersionCalc --> DepthCheck{"delta_sub >= 0.15<br/>(Depth >= 20 cm)?"}
-        
+
         DepthCheck -- Yes --> StatusDeep["Verdict: FLOODED_DEEP (>= 20 cm)<br/>Immediate Telegram Alert Dispatch"]
         DepthCheck -- No --> StatusShallow["Verdict: FLOODED_SHALLOW (< 20 cm)<br/>Informational warning in UI"]
-        
+
         MCFound -- No --> StaticFallback["Fallback: Large Static Coverage<br/>R_water >= 0.35?"]
         StaticFallback -- Yes --> StatusShallow
         StaticFallback -- No --> StatusPuddle["Verdict: PUDDLE (Passable)"]

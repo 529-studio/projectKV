@@ -6,7 +6,7 @@ This runbook documents the architecture, operational verification, observability
 
 Issue Context: S9-T3 (#299), S10-T4 (#375) / [ADR-012](../ADR-012-sprint-10-architecture.md) D2.
 
-The data flywheel autonomously accumulates high-resolution traffic snapshots and municipal flood event frames to continuously train, validate, and refit downstream time-series forecasting models (S10-T1, S10-T5) and segmentation vision networks (S10-T7).
+The data flywheel autonomously accumulates traffic snapshots and municipal flood event frames for evidence, archive and the P4 detection dataset. Since [ADR-014](../ADR-014-perception-honesty-reset.md) it no longer refits forecast models or segmentation networks: those surfaces are retired. Harvested frames are candidates for the four-class detector review loop, not ground truth.
 
 ---
 

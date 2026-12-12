@@ -308,7 +308,7 @@ python3 tools/eval/dataset_progress.py --output-markdown docs/reports/dataset_pr
 
 ## 11. Real D6 Accuracy Gate & CV Engine Benchmarking (Sprint 4 T4 / Issue #195)
 
-Executes the formal ADR-004 §D6 accuracy evaluation against real camera frames and the live self-hosted ONNX Runtime cv-engine (`warded-cv-engine` on port 8000). The `cv-engine` analyzer records exactly what `/predict` v2 measured: traffic severity is passed through verbatim, flood is `UNKNOWN` (the detector does not classify flood), and a frame with no measured severity is `UNKNOWN` rather than `CLEAR`.
+Executes the formal ADR-004 §D6 accuracy evaluation against real camera frames and the live self-hosted ONNX Runtime cv-engine (`warded-cv-engine` on port 8000). The `cv-engine` analyzer records exactly what `/predict` v2 measured: traffic severity is passed through verbatim, flood is `UNKNOWN` (the detector does not classify flood), and a frame with no measured severity is `UNKNOWN` rather than `CLEAR`. Every `/predict` v2 response carries `policy_version` and `camera_policy_status`, so a row can state which camera policy answered it; a frame the engine refuses (camera outside the allowlist, blackout, blur, shed) is recorded as `UNKNOWN`, never as a severity.
 
 ### 11.1 Running the Live ENGINE Benchmark (`benchmark-real`)
 
@@ -333,6 +333,39 @@ python3 tools/eval/verify_smoke_set.py \
   --predictions tools/eval/results/eval_d6_real_openvino.json \
   --output-markdown docs/reports/smoke_eval_d6_real.md \
   --output-json tools/eval/results/smoke_eval_d6_real.json
+```
+
+---
+
+## 12. P4 Four-Class Detector Pipeline (#608)
+
+The P4 pipeline (`collect_detection_frames.py` → `build_detection_dataset.py` → `prelabel_detection.py` / `import_detection_labels.py` → `train_yolov8_detect.py` → `export_yolo_detect.py` → `eval_detection.py` → `calibrate_camera_thresholds.py`) trains and evaluates one four-class detector (`motorcycle`, `car`, `bus`, `truck`) at 640 px. The class order is the serving contract and is validated in order at training and export time; a permuted `names` list is refused.
+
+### 12.1 Provenance Rules (`eval_detection.py`)
+
+- **Label coverage**: every image under `images/{split}` must have a label file (an empty file is valid and means "no vehicles") and a provenance entry in `labels_provenance.json`. Missing labels or provenance are counted in the `label_coverage` check and block the gate.
+- **Label source**: the gate is only signable when every evaluated label is `human:*`. Teacher pre-labels (`teacher:*`) produce `BLOCKED`, never `PASS`.
+- **Severity truth**: `harvester_traffic` is derived by the auto-harvester from the stock detector, not by a human. The severity macro F1, CONGESTED recall and ECE numbers are reported, but they are not model-quality evidence and cannot contribute to `PASS`.
+- **Data provenance**: `fit_source: live_history` is emitted only when every evaluated frame in `frames_index.json` carries a recognized live `source` (`live` or `r2_archive`). Otherwise `fit_source` is omitted, `provenance_verified` is `false`, and the gate is blocked with that reason. `--require-live-provenance` makes this a hard failure; `make eval-detect` passes it.
+- **Strict severity slice**: with a loaded policy, a camera outside the allowlist scores `UNKNOWN`, including when the allowlist is empty (`cameras: []`).
+
+### 12.2 Calibration (`calibrate_camera_thresholds.py`)
+
+- Only `train`-split prediction payloads are accepted; fitting on `val`/`test` is refused.
+- The default `--policy-out` is `<dataset>/candidate_policy.yaml`. The serving policy at `configs/cv_camera_policy.yaml` is never written implicitly: promotion requires an explicit flag and human-reviewed label provenance.
+- Cameras absent from a selective policy's `thresholds_by_camera` are skipped when fitting confidence pairs, so calibration is not fitted on a population the engine refuses.
+- `make eval-detect-train` produces the training-split payload that `make calibrate-detect-thresholds` consumes.
+
+### 12.3 Dataset Rebuilds (`build_detection_dataset.py`)
+
+Rebuilds replace the managed split directories instead of skipping existing files, so a changed manifest cannot leave stale images or labels behind and cannot leak a `(camera_id, local_date)` group across splits.
+
+### 12.4 Tests
+
+```bash
+make test-eval     # all tools/eval unit tests
+make test-train    # training contract tests (ordered taxonomy, device selection)
+make test-detect   # detect pipeline toolchain tests
 ```
 
 

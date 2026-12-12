@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import shutil
 import sys
 from collections import Counter
@@ -186,6 +187,78 @@ def build_frames_index(
     return index
 
 
+MANAGED_DATASET_ENTRIES = frozenset(
+    {
+        "images",
+        "labels",
+        "dataset.yaml",
+        "dataset_manifest.json",
+        "frames_index.json",
+        "labels_provenance.json",
+    }
+)
+
+
+def preserve_existing_labels(old_out: Path, staging: Path, frame_ids_by_split: Dict[str, set]) -> None:
+    """Carry label files and provenance forward only for surviving frames.
+
+    A label is expensive (human review) and is keyed by frame id, not by split:
+    a rebuild that keeps a frame keeps its label even when the group split moves
+    that frame to another partition. A label for a frame the new manifest dropped
+    is *not* copied: leaving it in the tree would keep a stale image/label pair
+    from an older manifest and leak it into evaluation.
+    """
+    old_labels_by_frame: Dict[str, Path] = {}
+    old_labels_root = old_out / "labels"
+    if old_labels_root.is_dir():
+        for label_path in sorted(old_labels_root.glob("*/*.txt")):
+            old_labels_by_frame[label_path.stem] = label_path
+
+    surviving_frames = set()
+    for split, frame_ids in frame_ids_by_split.items():
+        surviving_frames |= frame_ids
+        new_labels = staging / "labels" / split
+        new_labels.mkdir(parents=True, exist_ok=True)
+        for frame_id in sorted(frame_ids):
+            label_path = old_labels_by_frame.get(frame_id)
+            if label_path is not None:
+                shutil.copy2(label_path, new_labels / f"{frame_id}.txt")
+
+    # Provenance is the gate's evidence of who reviewed each label. Rebuilding
+    # must not silently drop it (that would block the gate on every frame), and
+    # must not keep rows for frames that no longer exist.
+    provenance_path = old_out / "labels_provenance.json"
+    if provenance_path.is_file():
+        provenance = json.loads(provenance_path.read_text(encoding="utf-8"))
+        kept = {
+            frame_id: entry
+            for frame_id, entry in provenance.items()
+            if frame_id in surviving_frames
+        }
+        (staging / "labels_provenance.json").write_text(
+            json.dumps(kept, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+
+
+def restore_unmanaged_entries(backup: Path, out_dir: Path) -> None:
+    """Keep operator artifacts the builder does not own (candidate policy, notes).
+
+    Only `MANAGED_DATASET_ENTRIES` are rebuilt. Anything else that lived at the
+    dataset root — a candidate policy, an ONNX manifest, a README — survives a
+    rebuild instead of being deleted with the old tree.
+    """
+    if not backup.is_dir():
+        return
+    for entry in sorted(backup.iterdir()):
+        if entry.name in MANAGED_DATASET_ENTRIES:
+            continue
+        destination = out_dir / entry.name
+        if destination.exists():
+            continue
+        shutil.move(str(entry), str(destination))
+
+
 def build(
     frames_dir: Path,
     out_dir: Path,
@@ -200,19 +273,35 @@ def build(
         raise SystemExit(f"no frames in {manifest_path}; run collect_detection_frames.py first")
     buckets = split_groups(records, val_ratio=val_ratio, test_ratio=test_ratio, seed=seed)
     assert_no_group_leakage(buckets)
-    out_dir.mkdir(parents=True, exist_ok=True)
+
+    # Build in a sibling staging directory, then swap. Writing into the live tree
+    # leaves images from a previous manifest in a split they no longer belong to
+    # whenever a rebuild changes the grouping.
+    staging = out_dir.parent / f".{out_dir.name}.build-{os.getpid()}"
+    backup = out_dir.parent / f".{out_dir.name}.old-{os.getpid()}"
+    if staging.exists():
+        shutil.rmtree(staging)
+    if backup.exists():
+        shutil.rmtree(backup)
+    staging.mkdir(parents=True)
     missing: Dict[str, List[str]] = {}
     for split, split_records in buckets.items():
-        missing[split] = materialise_split(split_records, split, frames_dir, out_dir, link_mode)
-        (out_dir / "labels" / split).mkdir(parents=True, exist_ok=True)
-    write_dataset_yaml(out_dir, out_dir.resolve())
-    stats = dataset_stats(buckets, out_dir)
+        missing[split] = materialise_split(split_records, split, frames_dir, staging, link_mode)
+        (staging / "labels" / split).mkdir(parents=True, exist_ok=True)
+    preserve_existing_labels(
+        out_dir,
+        staging,
+        {split: {record.frame_id for record in split_records}
+         for split, split_records in buckets.items()},
+    )
+    write_dataset_yaml(staging, out_dir.resolve())
+    stats = dataset_stats(buckets, staging)
     frames_index = build_frames_index(buckets, frames_dir)
-    (out_dir / "frames_index.json").write_text(
+    (staging / "frames_index.json").write_text(
         json.dumps(frames_index, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8"
     )
     label_errors = {
-        split: validate_label_dir(out_dir / "labels" / split) for split in buckets
+        split: validate_label_dir(staging / "labels" / split) for split in buckets
     }
     payload = {
         "schema_version": DATASET_SCHEMA_VERSION,
@@ -226,9 +315,16 @@ def build(
         "missing_images": missing,
         "label_errors": {split: errors for split, errors in label_errors.items() if errors},
     }
-    (out_dir / "dataset_manifest.json").write_text(
+    (staging / "dataset_manifest.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
     )
+
+    if out_dir.exists():
+        out_dir.rename(backup)
+    staging.rename(out_dir)
+    restore_unmanaged_entries(backup, out_dir)
+    if backup.exists():
+        shutil.rmtree(backup)
     return payload
 
 

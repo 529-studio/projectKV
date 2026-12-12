@@ -7,8 +7,9 @@ arterial and a two-lane crossroad do not congest at the same vehicle count, so t
 serving policy is per camera.
 
 Input is the evaluation payload from `eval_detection.py` (it carries per-frame
-counts and the auto-harvester scene label). Output is
-`configs/cv_camera_policy.yaml`.
+counts and the scene truth). Output defaults to
+`<dataset>/candidate_policy.yaml`; `configs/cv_camera_policy.yaml` is written only
+with `--promote`, and only when the severity truth is human-reviewed.
 
 A camera is added to the allowlist only when the calibration has enough support
 and beats the default thresholds by `--min-gain` on the training-split frames.
@@ -18,7 +19,6 @@ uncalibrated camera must not borrow another camera's thresholds.
 Usage:
   python3 tools/eval/calibrate_camera_thresholds.py \
       --predictions docs/reports/cv_p4_train.json \
-      --policy-out configs/cv_camera_policy.yaml \
       --policy-version cv_vn_640_candidate_1
 """
 
@@ -51,8 +51,6 @@ logging.basicConfig(
 )
 logger = logging.getLogger("calibrate-camera-thresholds")
 
-DEFAULT_POLICY_OUT = REPO_ROOT / "configs" / "cv_camera_policy.yaml"
-
 
 def quantile_values(counts: Sequence[int], steps: int = 12) -> List[int]:
     """Candidate boundaries drawn from the observed count distribution."""
@@ -79,6 +77,36 @@ def grid_thresholds(candidates: Sequence[int]) -> Iterable[Dict[str, int]]:
                 }
 
 
+def truth_for(entry: Dict[str, Any]) -> Tuple[str, str]:
+    """Return (label, provenance) for a per-frame entry.
+
+    A human severity label in the provenance row wins. Otherwise the harvester
+    label is used and tagged as an automatic heuristic, so a policy fitted on it
+    cannot be promoted as human-reviewed evidence.
+    """
+    human_truth = str(entry.get("severity_truth") or "").upper()
+    human_source = str(entry.get("severity_source") or "")
+    if human_truth in SEVERITY_ORDER and human_source.startswith("human"):
+        return human_truth, human_source
+    truth = str(entry.get("harvester_traffic") or "unknown").upper()
+    if truth not in SEVERITY_ORDER:
+        return truth, ""
+    return truth, "auto_harvester"
+
+
+def truth_source_summary(
+    per_frame: Dict[str, Any], camera_id: Optional[str] = None
+) -> Dict[str, int]:
+    summary: Dict[str, int] = {}
+    for entry in per_frame.values():
+        if camera_id is not None and entry.get("camera_id") != camera_id:
+            continue
+        _truth, source = truth_for(entry)
+        if source:
+            summary[source] = summary.get(source, 0) + 1
+    return summary
+
+
 def frame_severity_rows(
     per_frame: Dict[str, Any], camera_id: Optional[str] = None
 ) -> List[Tuple[int, str]]:
@@ -86,7 +114,7 @@ def frame_severity_rows(
     for entry in per_frame.values():
         if camera_id is not None and entry.get("camera_id") != camera_id:
             continue
-        truth = str(entry.get("harvester_traffic") or "unknown").upper()
+        truth, _source = truth_for(entry)
         if truth not in SEVERITY_ORDER:
             continue
         rows.append((int(entry.get("boxes") or 0), truth))
@@ -219,16 +247,24 @@ def confidence_pairs(
     thresholds_by_camera: Dict[str, Dict[str, int]],
     default: Dict[str, int],
 ) -> List[Tuple[float, bool]]:
-    """(mean_score, severity correct) on the calibration split."""
+    """(mean_score, severity correct) on the calibrated serving population.
+
+    Only cameras the resulting policy would actually serve contribute. A camera
+    that stays outside the allowlist answers UNKNOWN in production, so counting
+    its default-threshold prediction here would fit the confidence map on a
+    population that is never served.
+    """
     pairs: List[Tuple[float, bool]] = []
     for entry in per_frame.values():
-        truth = str(entry.get("harvester_traffic") or "unknown").upper()
+        camera_id = str(entry.get("camera_id") or "")
+        if camera_id not in thresholds_by_camera:
+            continue
+        truth, _source = truth_for(entry)
         if truth not in SEVERITY_ORDER:
             continue
         counts = int(entry.get("boxes") or 0)
         if counts <= 0:
             continue
-        camera_id = str(entry.get("camera_id") or "")
         thresholds = thresholds_by_camera.get(camera_id, default)
         severity = classify_severity(counts, thresholds)
         if severity == "UNKNOWN":
@@ -245,17 +281,20 @@ def build_policy(
     policy_version: str,
     max_cameras: int,
     fit_confidence: bool = True,
+    allowed_cameras: Optional[Sequence[str]] = None,
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     default = default_thresholds()
     cameras: List[Dict[str, Any]] = []
     report: Dict[str, Any] = {}
-    all_cameras = sorted(
-        {
-            str(entry.get("camera_id"))
-            for entry in per_frame.values()
-            if entry.get("camera_id")
-        }
-    )
+    allowed = {str(camera_id) for camera_id in allowed_cameras or []} or None
+    cameras_found = {
+        str(entry.get("camera_id"))
+        for entry in per_frame.values()
+        if entry.get("camera_id")
+    }
+    if allowed is not None:
+        cameras_found &= allowed
+    all_cameras = sorted(cameras_found)
     for camera_id in all_cameras:
         rows = frame_severity_rows(per_frame, camera_id)
         outcome = calibrate_camera(rows, default, min_frames, min_support_per_class)
@@ -266,12 +305,19 @@ def build_policy(
         if calibrated.get("gain_over_default", 0.0) < min_gain:
             report[camera_id]["status"] = "gain_below_threshold"
             continue
+        camera_truth_sources = truth_source_summary(per_frame, camera_id)
         cameras.append(
             {
                 "camera_id": camera_id,
                 "thresholds": calibrated["thresholds"],
                 "calibration": {
-                    "source": "harvester_scene_labels",
+                    "source": "human_reviewed_severity"
+                    if camera_truth_sources
+                    and all(
+                        source.startswith("human")
+                        for source in camera_truth_sources
+                    )
+                    else "harvester_scene_labels",
                     "frames": outcome["frames"],
                     "macro_f1": round(calibrated["macro_f1"], 4),
                     "congested_recall": (
@@ -316,30 +362,86 @@ def build_policy(
         "cameras_evaluated": len(all_cameras),
         "cameras_allowlisted": len(cameras),
         "cameras_unlisted": len(all_cameras) - len(cameras),
+        "truth_source_summary": truth_source_summary(per_frame),
         "report": report,
     }
     return policy, summary
 
 
+def default_candidate_path(payload: Dict[str, Any]) -> Path:
+    """Write beside the dataset when the payload names it, else under data/."""
+    dataset = (payload.get("data_provenance") or {}).get("dataset")
+    if dataset:
+        return Path(dataset) / "candidate_policy.yaml"
+    return REPO_ROOT / "data" / "cv_detect_v1" / "candidate_policy.yaml"
+
+
+def refuse_unreviewed_promotion(per_frame: Dict[str, Any]) -> None:
+    summary = truth_source_summary(per_frame)
+    if not summary or any(not source.startswith("human") for source in summary):
+        raise SystemExit(
+            "refusing to write a serving policy: severity truth is not human-reviewed "
+            f"({summary or 'no labels'})"
+        )
+
+
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Calibrate per-camera severity thresholds.")
     parser.add_argument("--predictions", type=Path, required=True, help="eval_detection.py JSON payload")
-    parser.add_argument("--policy-out", type=Path, default=DEFAULT_POLICY_OUT)
+    parser.add_argument(
+        "--policy-out",
+        type=Path,
+        default=None,
+        help="candidate policy path (default: <dataset>/candidate_policy.yaml)",
+    )
     parser.add_argument("--summary-out", type=Path, default=None)
     parser.add_argument("--policy-version", default="cv_vn_640_candidate_1")
     parser.add_argument("--min-frames", type=int, default=30)
     parser.add_argument("--min-support-per-class", type=int, default=5)
     parser.add_argument("--min-gain", type=float, default=0.02)
     parser.add_argument("--max-cameras", type=int, default=32)
+    parser.add_argument(
+        "--policy-in",
+        type=Path,
+        default=None,
+        help="restrict calibration to cameras already allowlisted by this policy",
+    )
+    parser.add_argument(
+        "--promote",
+        action="store_true",
+        help="write to the serving policy path; requires human-reviewed severity truth",
+    )
     return parser.parse_args(argv)
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
     payload = json.loads(args.predictions.read_text(encoding="utf-8"))
+    if payload.get("split") != "train":
+        raise SystemExit(
+            f"calibration must use the train split, got {payload.get('split')!r}; "
+            "fitting thresholds on val/test leaks the gate"
+        )
     per_frame = payload.get("per_frame") or {}
     if not per_frame:
         raise SystemExit("predictions payload carries no per_frame entries")
+
+    serving_path = (REPO_ROOT / "configs" / "cv_camera_policy.yaml").resolve()
+    policy_out = args.policy_out or default_candidate_path(payload)
+    if policy_out.resolve() == serving_path:
+        if not args.promote:
+            raise SystemExit(
+                f"{policy_out} is the serving policy; write a candidate and pass --promote "
+                "only after the gate passes"
+            )
+        refuse_unreviewed_promotion(per_frame)
+
+    allowed_cameras = None
+    if args.policy_in:
+        from detection_dataset import load_policy_file
+
+        allowed_cameras = sorted(load_policy_file(args.policy_in)["cameras"])
+
     policy, summary = build_policy(
         per_frame=per_frame,
         min_frames=args.min_frames,
@@ -347,14 +449,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         min_gain=args.min_gain,
         policy_version=args.policy_version,
         max_cameras=args.max_cameras,
+        allowed_cameras=allowed_cameras,
     )
-    write_policy_file(args.policy_out, policy)
+    write_policy_file(policy_out, policy)
     logger.info(
-        "policy %s: %d/%d cameras allowlisted (%d unlisted -> UNKNOWN)",
+        "policy %s: %d/%d cameras allowlisted (%d unlisted -> UNKNOWN); written to %s",
         args.policy_version,
         summary["cameras_allowlisted"],
         summary["cameras_evaluated"],
         summary["cameras_unlisted"],
+        policy_out,
     )
     if args.summary_out:
         args.summary_out.parent.mkdir(parents=True, exist_ok=True)

@@ -1,15 +1,15 @@
 # Multi-Lane Directional Traffic & Physical Inundation Labeling Taxonomy
 
-**Document Version:** 1.0.0  
-**Effective Date:** 2026-10-15  
-**Governing Issue:** Issue #253 (Sprint 7 Task S7-T8)  
-**Status:** Approved Standard Specification  
+**Document Version:** 1.0.0
+**Effective Date:** 2026-10-15
+**Governing Issue:** Issue #253 (Sprint 7 Task S7-T8)
+**Status:** Historical for flood depth/direction; superseded by [ADR-014](ADR-014-perception-honesty-reset.md) (Issue #608). Flood output is `flood_severity` (`DRY`, `WET`, `FLOODED_SHALLOW`, `FLOODED_DEEP`, `UNKNOWN`) from on-demand VLM verification or human reports. The traffic taxonomy (`CLEAR`, `MODERATE`, `HEAVY`, `CONGESTED`, `UNKNOWN`) remains current.
 
 ---
 
 ## 1. Executive Summary & Purpose
 
-This specification establishes an unambiguous, first-principles Computer Vision and AI Engineering labeling standard for ProjectKV (Warded). 
+This specification establishes an unambiguous, first-principles Computer Vision and AI Engineering labeling standard for ProjectKV (Warded).
 
 Prior ground-truth datasets exhibited three critical flaws:
 1. **Directional Flow Asymmetry**: Dual-carriageway corridors (e.g., Võ Văn Kiệt, Điện Biên Phủ, Mai Chí Thọ) frequently experienced heavy inbound congestion alongside completely clear outbound lanes. Collapsing both directions into a single scalar label produced contradictory ground truth, confusing downstream models and deceiving commuters.
@@ -171,39 +171,39 @@ Ground-truth label files are stored in JSON format matching the schema in `tools
     "camera_id": { "type": "string" },
     "snapshot_key": { "type": "string" },
     "annotator": { "type": "string" },
-    "traffic_dir_a": { 
-      "type": "string", 
-      "enum": ["CLEAR", "MODERATE", "HEAVY", "CONGESTED"] 
+    "traffic_dir_a": {
+      "type": "string",
+      "enum": ["CLEAR", "MODERATE", "HEAVY", "CONGESTED"]
     },
-    "traffic_dir_b": { 
-      "type": "string", 
-      "enum": ["CLEAR", "MODERATE", "HEAVY", "CONGESTED", "NOT_APPLICABLE"] 
+    "traffic_dir_b": {
+      "type": "string",
+      "enum": ["CLEAR", "MODERATE", "HEAVY", "CONGESTED", "NOT_APPLICABLE"]
     },
-    "queue_reason": { 
-      "type": "string", 
-      "enum": ["free_flow", "traffic_light", "bottleneck", "flood_barrier", "accident"] 
+    "queue_reason": {
+      "type": "string",
+      "enum": ["free_flow", "traffic_light", "bottleneck", "flood_barrier", "accident"]
     },
-    "flood_level": { 
-      "type": "string", 
-      "enum": ["NONE", "SHALLOW", "DEEP"] 
+    "flood_level": {
+      "type": "string",
+      "enum": ["NONE", "SHALLOW", "DEEP"]
     },
-    "flood_submersion_anchor": { 
-      "type": "string", 
-      "enum": ["dry", "wet_asphalt_no_standing", "tire_base_under_10cm", "exhaust_hub_over_15cm"] 
+    "flood_submersion_anchor": {
+      "type": "string",
+      "enum": ["dry", "wet_asphalt_no_standing", "tire_base_under_10cm", "exhaust_hub_over_15cm"]
     },
-    "weather": { 
-      "type": "string", 
-      "enum": ["dry", "rain", "heavy_rain"] 
+    "weather": {
+      "type": "string",
+      "enum": ["dry", "rain", "heavy_rain"]
     },
-    "time_of_day": { 
-      "type": "string", 
-      "enum": ["day", "dusk", "night"] 
+    "time_of_day": {
+      "type": "string",
+      "enum": ["day", "dusk", "night"]
     },
     "quality_tags": {
       "type": "array",
-      "items": { 
-        "type": "string", 
-        "enum": ["rain_on_lens", "night_glare", "occluded", "signal_noise"] 
+      "items": {
+        "type": "string",
+        "enum": ["rain_on_lens", "night_glare", "occluded", "signal_noise"]
       }
     },
     "notes": { "type": "string" },

@@ -59,6 +59,10 @@ Phạm vi nhận diện theo Issue #608: một runtime ONNX Runtime CPU, một m
 YOLOv8n detect 640 px, bốn lớp (motorcycle, car, bus, truck). Không còn
 segmentation, depth, hazard, PCU/Saturation Index hay dự báo.
 
+Mô hình bốn lớp P4 **chưa phải mặc định phục vụ**: gate đang `BLOCKED` vì nhãn
+val/test vẫn là teacher pre-labels, và `configs/cv_camera_policy.yaml` cố ý để
+trống allowlist. Compose mặc định vẫn dùng graph COCO `yolov8n.onnx`.
+
 ```bash
 # Huấn luyện YOLOv8n detect off-box (ghi vào models/cv_detect_vn_640.pt)
 make train-detect

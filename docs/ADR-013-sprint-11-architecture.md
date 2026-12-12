@@ -1,10 +1,10 @@
 # ADR-013: Sprint 10 Reality-Check Audit Reconciliation & Sprint 11 Architecture Plan — Evidence Integrity, Ground-Truth Flywheels, and Commuter Last-Mile Utility
 
-**Status**: Accepted  
-**Date**: 2026-11-09  
-**Authors**: ProjectKV Engineering & Architecture Team  
-**Auditor**: Independent Technical Auditor & Devil's Advocate  
-**Governing Documents**: `AGENTS.md` (Rules 1–11, especially Rule 2: *Never fear effort, never choose sloppy shortcuts*), `docs/GO_BACKEND_ARCHITECTURE.md`, `docs/reports/sprint10_report.md`  
+**Status**: Partially superseded by [ADR-014](ADR-014-perception-honesty-reset.md) — segmentation, depth/hazard, PCU and forecast retired (2026-12-12)
+**Date**: 2026-11-09
+**Authors**: ProjectKV Engineering & Architecture Team
+**Auditor**: Independent Technical Auditor & Devil's Advocate
+**Governing Documents**: `AGENTS.md` (Rules 1–11, especially Rule 2: *Never fear effort, never choose sloppy shortcuts*), `docs/GO_BACKEND_ARCHITECTURE.md`, `docs/reports/sprint10_report.md`
 **Related**:
 - [`sprint10_report.md`](reports/sprint10_report.md) (Sprint 10 completion, verification and reality audit findings F1–F6)
 - [`sprint9_report.md`](reports/sprint9_report.md) (Sprint 9 predecessor record)

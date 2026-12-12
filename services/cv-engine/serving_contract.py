@@ -249,7 +249,7 @@ def render_policy_yaml(policy: Dict[str, Any]) -> str:
         "# Unlisted cameras return UNKNOWN: an uncalibrated camera must never",
         "# inherit another camera's severity thresholds.",
         f"schema_version: {POLICY_SCHEMA_VERSION}",
-        f"policy_version: {parsed['policy_version']}",
+        f"policy_version: {_yaml_scalar(parsed['policy_version'])}",
         "default_thresholds:",
     ]
     for key in ("clear_max", "moderate_max", "heavy_max"):
@@ -267,7 +267,7 @@ def render_policy_yaml(policy: Dict[str, Any]) -> str:
     else:
         lines.append("cameras:")
         for entry in cameras:
-            lines.append(f"  - camera_id: {entry['camera_id']}")
+            lines.append(f"  - camera_id: {_yaml_scalar(entry['camera_id'])}")
             if entry.get("corridor"):
                 lines.append(f"    corridor: {_yaml_scalar(entry['corridor'])}")
             if entry.get("notes"):
@@ -283,10 +283,11 @@ def render_policy_yaml(policy: Dict[str, Any]) -> str:
 def _yaml_scalar(value: Any) -> str:
     if isinstance(value, (int, float)):
         return str(value)
-    text = str(value).replace("\n", " ").strip()
-    if any(character in text for character in ":#{}[],&*!|>'\"%@`"):
-        return json.dumps(text, ensure_ascii=False)
-    return text
+    # JSON double-quoted strings are valid YAML 1.2 scalars. Quoting every string
+    # avoids implicit YAML typing (`yes`, `null`, `001`) as well as plain-scalar
+    # injection, and keeps rendering independent of an optional PyYAML install.
+    text = str(value).replace("\r", " ").replace("\n", " ").strip()
+    return json.dumps(text, ensure_ascii=False)
 
 
 def write_policy_file(path: Path, policy: Dict[str, Any]) -> None:

@@ -60,7 +60,7 @@
 
 ## 4. Settled Architectural Decisions
 
-- **ADR-014 (Litestream Replication Contract)**: SQLite database files must be streamed to Cloudflare R2 via Litestream WAL replication; automated restore drills are mandatory for backup qualification.
+- **Sprint 14 Litestream Replication Contract**: SQLite database files must be streamed to Cloudflare R2 via Litestream WAL replication; automated restore drills are mandatory for backup qualification. (Recorded before ADR-014 was later assigned to the #608 perception honesty reset.)
 - **ADR-015 (Two-Tier Adaptive Clustering)**: Macro clustering at zoom 10–12 and street-level clustering at zoom >= 13 preserve sub-16ms Leaflet frame budgets across 837 cameras.
 - **Rule 13 (Persistent Memory Protocol)**: Lessons and architectural decisions are indexed in Lore ontology for cross-session retrieval.
 - **Lessons 97–106**: Detailed in `docs/lessons/INDEX.md`.
@@ -83,7 +83,7 @@
 4. Dynamic CV resolution downscaling under edge CPU load — `services/cv-engine/inference.py`
 5. Weekly automated Litestream restore drill cron with webhook alerting — `tools/ops/litestream_restore_drill.sh`
 6. Route polyline rendering on Leaflet map with depth-coded segments — `apps/web/src/components/RouteLayer.tsx`
-7. Edge inference worker 24h continuous soak test and memory profiling — `deploy/benchmark`
+7. Edge inference worker 24h continuous soak test and memory profiling — `deploy/benchmark` (superseded: see `docs/lessons/608-p5-gate-provenance-and-doc-truth.md`; the soak harness was retired by ADR-014)
 
 ---
 

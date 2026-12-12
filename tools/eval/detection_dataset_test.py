@@ -97,6 +97,27 @@ class TestDetectionMetrics(unittest.TestCase):
         metrics = dd.mean_average_precision(predictions, truths)
         self.assertAlmostEqual(metrics["per_class"]["motorcycle"]["ap50"], 0.0)
 
+    def test_frame_aware_map_never_matches_across_frames(self):
+        predictions_by_frame = {"frame-a": [(0, 0.9, [0, 0, 10, 10])]}
+        truth_by_frame = {"frame-b": [(0, [0, 0, 10, 10])]}
+        metrics = dd.mean_average_precision_by_frame(predictions_by_frame, truth_by_frame)
+        self.assertAlmostEqual(metrics["per_class"]["motorcycle"]["ap50"], 0.0)
+
+    def test_frame_aware_map_scores_a_correct_frame(self):
+        predictions_by_frame = {"frame-a": [(0, 0.9, [0, 0, 10, 10])]}
+        truth_by_frame = {"frame-a": [(0, [0, 0, 10, 10])]}
+        metrics = dd.mean_average_precision_by_frame(predictions_by_frame, truth_by_frame)
+        self.assertAlmostEqual(metrics["per_class"]["motorcycle"]["ap50"], 1.0)
+
+    def test_frame_aware_map_counts_truth_from_unpredicted_frames(self):
+        predictions_by_frame = {"frame-a": [(0, 0.9, [0, 0, 10, 10])]}
+        truth_by_frame = {
+            "frame-a": [(0, [0, 0, 10, 10])],
+            "frame-b": [(0, [0, 0, 10, 10])],
+        }
+        metrics = dd.mean_average_precision_by_frame(predictions_by_frame, truth_by_frame)
+        self.assertLess(metrics["per_class"]["motorcycle"]["ap50"], 1.0)
+
     def test_duplicate_boxes_grant_only_one_true_positive(self):
         predictions = [
             (0, 0.99, [0, 0, 10, 10]),
@@ -226,8 +247,25 @@ class TestPolicyDocument(unittest.TestCase):
 
     def test_render_then_parse_roundtrip(self):
         rendered = dd.render_policy_yaml(self.document)
-        self.assertIn("policy_version: test-policy", rendered)
-        self.assertIn("camera_id: cam-a", rendered)
+        self.assertIn('policy_version: "test-policy"', rendered)
+        self.assertIn('camera_id: "cam-a"', rendered)
+
+    def test_yaml_strings_are_always_quoted(self):
+        document = json.loads(json.dumps(self.document))
+        document["policy_version"] = "yes"
+        document["cameras"][0].update(
+            camera_id="001",
+            corridor="null",
+            notes="first\npolicy_version: injected",
+            calibration="false",
+        )
+        rendered = dd.render_policy_yaml(document)
+        self.assertIn('policy_version: "yes"', rendered)
+        self.assertIn('camera_id: "001"', rendered)
+        self.assertIn('corridor: "null"', rendered)
+        self.assertIn('calibration: "false"', rendered)
+        self.assertIn('notes: "first policy_version: injected"', rendered)
+        self.assertNotIn("\npolicy_version: injected", rendered)
 
     def test_json_policy_file_loads_without_pyyaml(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -286,7 +324,32 @@ class TestGateDecision(unittest.TestCase):
         }
 
     def passing_severity(self):
-        return {"macro_f1": 0.65, "congested_recall": 0.65}
+        return {
+            "macro_f1": 0.65,
+            "congested_recall": 0.65,
+            "truth_source_summary": {"human:alice": 10},
+        }
+
+    def full_coverage(self):
+        return {
+            "images": 10,
+            "labels": 10,
+            "provenance": 10,
+            "coverage": 1.0,
+            "missing_labels": [],
+            "missing_provenance": [],
+            "missing_frames_index": [],
+        }
+
+    def gate(self, detection=None, severity=None, ece=0.05, labels=None, coverage=None):
+        return dd.evaluate_gate(
+            detection or self.passing_detection(),
+            severity or self.passing_severity(),
+            ece,
+            labels if labels is not None else ["human:annotator-a"] * 10,
+            {"human:annotator-a": 10},
+            label_coverage=coverage if coverage is not None else self.full_coverage(),
+        )
 
     def test_teacher_labels_block_the_gate_even_when_metrics_pass(self):
         gate = dd.evaluate_gate(
@@ -295,48 +358,54 @@ class TestGateDecision(unittest.TestCase):
             0.05,
             ["teacher:coco_yolov8n_640"] * 10,
             {"teacher:coco_yolov8n_640": 10},
+            label_coverage=self.full_coverage(),
         )
         self.assertEqual(gate["status"], "BLOCKED")
+        self.assertIn("box labels", gate["reason"])
         self.assertTrue(gate["metrics_met"])
 
-    def test_human_labels_and_metrics_pass(self):
-        gate = dd.evaluate_gate(
-            self.passing_detection(),
-            self.passing_severity(),
-            0.05,
-            ["human:annotator-a"] * 10,
-            {"human:annotator-a": 10},
+    def test_auto_harvester_severity_truth_blocks_even_with_human_boxes(self):
+        gate = self.gate(
+            severity={"macro_f1": 0.65, "congested_recall": 0.65,
+                      "truth_source_summary": {"auto_harvester": 10}},
         )
+        self.assertEqual(gate["status"], "BLOCKED")
+        self.assertIn("severity truth", gate["reason"])
+
+    def test_incomplete_coverage_blocks_the_gate(self):
+        coverage = self.full_coverage()
+        coverage.update({"labels": 9, "coverage": 0.9, "missing_labels": ["frame-9"]})
+        gate = self.gate(coverage=coverage)
+        self.assertEqual(gate["status"], "BLOCKED")
+        self.assertIn("coverage", gate["reason"])
+
+    def test_human_labels_and_metrics_pass(self):
+        gate = self.gate()
         self.assertEqual(gate["status"], "PASS")
 
     def test_human_labels_and_missed_metric_fail(self):
         detection = self.passing_detection()
         detection["per_class"]["motorcycle"]["ap50"] = 0.40
-        gate = dd.evaluate_gate(
-            detection,
-            self.passing_severity(),
-            0.05,
-            ["human:annotator-a"],
-            {"human:annotator-a": 1},
-        )
+        gate = self.gate(detection=detection)
         self.assertEqual(gate["status"], "FAIL")
         self.assertFalse(gate["checks"]["motorcycle_map50"]["met"])
 
     def test_absent_class_never_satisfies_the_gate(self):
         detection = self.passing_detection()
         detection["per_class"]["bus"]["ap50"] = None
-        gate = dd.evaluate_gate(
-            detection,
-            self.passing_severity(),
-            0.05,
-            ["human:annotator-a"],
-            {"human:annotator-a": 1},
-        )
+        gate = self.gate(detection=detection)
         self.assertEqual(gate["status"], "FAIL")
         self.assertFalse(gate["checks"]["bus_map50"]["met"])
 
     def test_missing_labels_block_the_gate(self):
-        gate = dd.evaluate_gate(self.passing_detection(), self.passing_severity(), 0.05, [], {})
+        gate = dd.evaluate_gate(
+            self.passing_detection(),
+            {"macro_f1": 0.65, "congested_recall": 0.65},
+            0.05,
+            [],
+            {},
+            label_coverage=self.full_coverage(),
+        )
         self.assertEqual(gate["status"], "BLOCKED")
 
 
