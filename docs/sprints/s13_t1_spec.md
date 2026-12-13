@@ -109,7 +109,7 @@ Exit codes: `0` evidence complete, `1` pipeline or gate failure, `2` usage or ho
 
 ### 2.3 Docker AVX2 benchmark harness
 
-[`deploy/benchmark/Dockerfile.avx2`](../../deploy/benchmark/Dockerfile.avx2) pins the measurement surface: `python:3.12.7-slim-bookworm`, OpenVINO `2026.4.1`, NumPy `2.1.3`, Pillow `11.0.0`, PyYAML `6.0.2`, `libgomp1`, `util-linux` for `lscpu`. It copies only `bench_seg_latency.py`, `bench_avx2_host_probe.py` and `bench_avx2_evidence_check.py`, runs as uid `10001`, and binds no data, model or secret into the image.
+`deploy/benchmark/Dockerfile.avx2` (removed by ADR-014, which retires the OpenVINO segmentation gate; see git history) pinned the measurement surface: `python:3.12.7-slim-bookworm`, OpenVINO `2026.4.1`, NumPy `2.1.3`, Pillow `11.0.0`, PyYAML `6.0.2`, `libgomp1`, `util-linux` for `lscpu`. It copies only `bench_seg_latency.py`, `bench_avx2_host_probe.py` and `bench_avx2_evidence_check.py`, runs as uid `10001`, and binds no data, model or secret into the image.
 
 `tools/train/bench_avx2_docker.sh` (deleted by Issue #608 P5) enforces the four-layer refusal before a number exists:
 

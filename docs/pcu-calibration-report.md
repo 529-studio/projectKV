@@ -1,5 +1,7 @@
 # PCU Weights & Saturation Thresholds Calibration Report
 
+> **Historical.** PCU and the Saturation Index are retired by [ADR-014](ADR-014-perception-honesty-reset.md) (Issue #608). This report records the calibration that applied before the reset.
+
 - **Issue**: [#196](https://github.com/529-studio/projectKV/issues/196) (Sprint 4 T5)
 - **Related ADR**: ADR-005 (§2 Finding C, Finding D, §6 row T5)
 - **Status**: Completed

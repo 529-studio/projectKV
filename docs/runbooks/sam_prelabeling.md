@@ -1,5 +1,7 @@
 # SAM-Assisted Polygon Pre-Labeling Batch Toolchain Runbook
 
+> **Retired.** Issue #608 removed `tools/seg` and the SAM proposal toolchain; box labels for the four-class detector are produced through `tools/eval/prelabel_detection.py` and reviewed in the labeler. The commands below are kept as a historical record and no longer exist in the tree. See [ADR-014](../ADR-014-perception-honesty-reset.md).
+
 ## 1. Overview & Context
 
 This runbook documents the operational procedure for executing the SAM-assisted polygon pre-labeling toolchain (Sprint 9 Issue #298 / S9-T2 / ADR-011 D3).
@@ -107,7 +109,7 @@ Candidate labels conform strictly to the S9-T1 `LabelPayload` contract:
 - Schema properties:
   - `snapshot_key`: `<date>/<camera_id>/<timestamp>_sample.jpg`
   - `annotator`: `"sam_prelabel"`
-  - `traffic_level`: Calculated from vehicle PCU counts.
+  - `traffic_level`: Historical field; the current detector contract reports `traffic_severity` or `UNKNOWN`, not PCU.
   - `annotations`: List of polygon annotations:
     - `class`: One of `roadway`, `water_puddle`, `motorcycle`, `car`, `bus`, `truck`.
     - `polygon`: List of `[x, y]` vertices normalized to `[0.0, 1.0]`, vertex count between 3 and 64.

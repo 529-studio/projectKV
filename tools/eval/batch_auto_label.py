@@ -27,7 +27,14 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
+
+ENGINE_DIR = Path(__file__).resolve().parents[2] / "services" / "cv-engine"
+if str(ENGINE_DIR) not in sys.path:
+    sys.path.insert(0, str(ENGINE_DIR))
+
+from serving_contract import classify_severity  # noqa: E402
 
 logging.basicConfig(
     level=logging.INFO,
@@ -35,14 +42,13 @@ logging.basicConfig(
     datefmt="%H:%M:%S",
 )
 
-PCU_WEIGHTS = {
-    "motorcycle": 0.3,
-    "car": 1.0,
-    "bus": 2.5,
-    "truck": 2.5,
-    "container": 3.5,
+LABEL_LEVELS = {
+    "CLEAR": "clear",
+    "MODERATE": "moderate",
+    "HEAVY": "heavy",
+    "CONGESTED": "jam",
+    "UNKNOWN": "unknown",
 }
-
 
 class TokenBucketRateLimiter:
     """Thread-safe Token Bucket rate limiter for client-side pacing."""
@@ -182,25 +188,14 @@ def detect_vehicles(
 
 
 def calculate_traffic_level(counts: Dict[str, int], vehicles_detected: int) -> str:
-    pcu = 0.0
-    if counts:
-        pcu = (
-            counts.get("motorcycle", 0) * PCU_WEIGHTS["motorcycle"]
-            + counts.get("car", 0) * PCU_WEIGHTS["car"]
-            + counts.get("bus", 0) * PCU_WEIGHTS["bus"]
-            + counts.get("truck", 0) * PCU_WEIGHTS["truck"]
-            + counts.get("container", 0) * PCU_WEIGHTS["container"]
-        )
-    else:
-        pcu = vehicles_detected * PCU_WEIGHTS["car"]
+    """Map the engine's v2 severity to the labeler's level vocabulary.
 
-    if pcu >= 35.0:
-        return "jam"
-    elif pcu >= 22.0:
-        return "heavy"
-    elif pcu >= 10.0:
-        return "moderate"
-    return "clear"
+    The detector's own severity is used verbatim. PCU weighting and a count
+    band are retired (#608 P1/P2), and zero vehicles is UNKNOWN, never "clear":
+    an empty frame is a measurement failure, not evidence of free-flowing traffic.
+    """
+    vehicles = sum(int(value or 0) for value in counts.values()) if counts else vehicles_detected
+    return LABEL_LEVELS[classify_severity(int(vehicles or 0))]
 
 
 def main():

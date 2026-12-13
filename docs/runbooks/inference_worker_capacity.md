@@ -198,19 +198,23 @@ lists the cameras that were calibrated, each with its own `clear_max` / `moderat
 
 | State | Behaviour |
 |---|---|
-| `CV_CAMERA_POLICY` unset | Development mode: the process-wide default thresholds are used for every camera. Logged as a warning at startup. |
+| `CV_CAMERA_POLICY` unset, `CV_REQUIRE_POLICY` off | Development mode: the process-wide default thresholds are used for every camera. Logged as a warning at startup. |
+| `CV_REQUIRE_POLICY=1` with a missing or invalid policy | Startup fails; production cannot silently fall back to the stock global thresholds. |
 | Set, policy valid, camera listed | That camera's calibrated thresholds are applied. |
 | Set, policy valid, camera unlisted or `X-Camera-ID` missing | `200` with `status: degraded`, `traffic_severity: UNKNOWN`, `vehicles_detected: 0` and `X-CV-Reject-Reason`, served **before** inference. An uncalibrated camera never borrows another road's thresholds. |
-| Set, policy unreadable or invalid | Fail closed: every camera answers `UNKNOWN` and the error is logged and exposed on `GET /info`. |
+| Set, policy unreadable or invalid | Fail closed: every camera answers `UNKNOWN`; the error is logged, `GET /info` exposes it and `GET /health` reports `degraded`. |
 
 The allowlist ships empty on purpose until `docs/reports/cv_p4_gate.md` reads `PASS`;
 enabling an empty allowlist blacks out every camera. In containers the policy is bind
 mounted read-only at `/app/config`, so the variable points at
 `/app/config/cv_camera_policy.yaml` and the host copy lives under
-`/home/ubuntu/cv-engine/config/`. `GET /info` reports
-`camera_policy_status`, `camera_policy_file`, `policy_version` and `cameras_allowlisted`,
-and every `POST /predict` response carries `policy_version` so a stored verdict can be
-traced to the policy that produced it.
+`/home/ubuntu/cv-engine/config/`. `GET /info` and `GET /health` report
+`camera_policy_status`, `policy_version` and `cameras_allowlisted`; every `POST /predict`
+response, including rejections and errors, carries `policy_version` and
+`camera_policy_status` so a stored verdict can be traced to the policy that produced it.
+Frame-diff cache entries are bounded by `FRAME_DIFF_MAX_CAMERAS` (default 2048), and a
+cached verdict is never replayed while the model is in standby. Inference errors return a
+generic `inference_failed` reason; exception details remain in server logs only.
 
 
 ### Rollback Procedure

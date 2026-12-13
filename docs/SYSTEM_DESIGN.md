@@ -115,38 +115,27 @@ To prevent system crashes when user traffic spikes, computation is completely de
 
 *   **Benefit**: The Web Frontend (`apps/web`) and API contracts remain completely unchanged as the underlying analysis backend evolves.
 
-### 4.4. Physical Flood Hazard Layer (Issue #401)
+### 4.4. Flood Severity After the #608 Reset
 
-An area ratio cannot be acted on: `water_ratio: 0.25` across a 12 m arterial and in a
-3 m alley are different dangers, and neither says whether the water reaches the
-exhaust outlet. The classifier in `services/cv-engine/hazard_classifier.py` therefore
-puts the ruler in the frame — the 110 cm motorcycle box, admitted only when the same
-frame produced a water mask to measure against, or an operator scale multiplier bounded
-to `1.0 ± 0.25` and audited by `measured_by` and `frame_ref` — measures depth in
-centimetres, and publishes three bands: splash (`< 10 cm`), low-clearance caution
-(`10–20 cm`) and stall risk (`≥ 20 cm`, inclusive because the exhaust pipe sits at the
-waterline). The 15 cm curb source is implemented and unit-tested but remains disabled
-(`has_curb_reference=False`) until a curb segmentation model lands, so every measured
-depth in this release is motorcycle-anchored; a detection-only model publishes
-`calibration_ref: NONE` and a null depth rather than a fabricated `0.0 cm`.
+The object detector does not classify standing water. Since [ADR-014](ADR-014-perception-honesty-reset.md),
+monocular depth, centimetre estimates and physical hazard bands are retired: a single
+camera view cannot measure whether water reaches an exhaust pipe, and a published
+centimetre figure implied a precision the source never had.
 
-Two decisions define the feature:
+Flood severity now comes from three independent sources:
 
-1. **Upstream avoidance is evidence of hazard.** The old rule inferred clearance from
-   emptiness: `motorcycles_observed == 0 and water_ratio >= 0.35 → FLOODED_SHALLOW`.
-   But a rider stopping *upstream* of a large pool behaves exactly as a rider facing an
-   impassable one. A pool covering at least 30 % of the lane, with no rider crossing it
-   (`delta_sub >= 0.09` suppresses escalation), is now `FLOODED_DEEP` with
-   `AVOIDANCE_INFERRED` — a level and no centimetre figure.
-2. **A warning system publishes a level without inventing the number behind it.**
-   Unmeasured serialises as `null`, never `0.0`; missing data never becomes Level 1; a
-   drop in level needs two consecutive agreeing observations while escalation is
-   immediate. The Go layer carries the fields verbatim, applies the rolling-deploy
-   depth fallback only when the entire hazard block is absent, and never derives a level
-   from `water_ratio`.
+1. **On-demand VLM verification** for chokepoints, requested rather than continuously
+   polled because the quota is small. The model returns `flood_severity`
+   (`DRY`, `WET`, `FLOODED_SHALLOW`, `FLOODED_DEEP`) and a confidence; it does not
+   return depth.
+2. **Human flood reports** from commuters, which stream to the map, carry a TTL and
+   escalate when multiple reporters agree.
+3. **Weather and tide context** (Open-Meteo, RainViewer, Phu An / Nha Be stations),
+   which is evidence for a warning, not a measurement of a specific street.
 
-Legacy severity keys, the `NONE`/`SHALLOW`/`DEEP` enum and pre-migration rows are
-unchanged: clients that ignore the new fields see no behavioural difference.
+`UNKNOWN` is a first-class flood value: an unverified chokepoint is not dry. History
+stores `flood_severity`, `source` and `confidence`; `flood_depth_cm` remains nullable
+for legacy rows and is never written by the detector pipeline.
 
 
 ---
@@ -160,5 +149,7 @@ unchanged: clients that ignore the new fields see no behavioural difference.
 5. [x] Multi-camera pin dock with 10s auto-refresh.
 6. [x] Local pre-push convenience (`.githooks/pre-push`) plus a server-enforced PR policy via GitHub branch protection/rulesets.
 7. [x] Internationalization (`i18n`) for Web Client with bilingual support (VI/EN).
-8. [ ] Implementation of mock congestion API (`/api/traffic-status`).
-9. [ ] CV worker pipeline prototype in `services/cv-engine/`.
+8. [x] Traffic status API (`/api/traffic-status`) served from the in-memory Hot Set store.
+9. [x] CV worker in `services/cv-engine/` serving `/predict` v2 (ONNX Runtime CPU).
+10. [x] P0–P3 perception reset: one detect contract, severity-only history, retired web surfaces.
+11. [ ] P4 promotion: human-reviewed labels, gate PASS, calibrated per-camera allowlist. The pipeline exists; the gate is deliberately `BLOCKED`.

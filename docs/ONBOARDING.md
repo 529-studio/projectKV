@@ -7,7 +7,9 @@
 
 ## 1. Executive Overview & System Purpose
 
-ProjectKV provides a real-time, zero-click urban traffic and flood condition explorer for Ho Chi Minh City, Vietnam. Commuters explore live streaming camera snapshots, corridor traffic saturation levels, and rain/flood layers before traveling to avoid bottlenecks and submerged streets.
+ProjectKV provides a real-time, zero-click urban traffic and flood condition explorer for Ho Chi Minh City, Vietnam. Commuters explore live camera snapshots, corridor traffic severity, and rain/flood layers before traveling to avoid bottlenecks and submerged streets.
+
+**Perception truth after Issue #608:** one ONNX Runtime CPU graph, YOLOv8n detect at 640 px, four classes (motorcycle, car, bus, truck), one output (`traffic_severity`, counts, confidence, quality). Insufficient evidence is `UNKNOWN`, never `CLEAR`. The P4 detector is built but not promoted: the gate is `BLOCKED` on teacher labels, the allowlist is empty, and compose still serves stock COCO. See [ADR-014](ADR-014-perception-honesty-reset.md).
 
 ---
 
@@ -15,9 +17,9 @@ ProjectKV provides a real-time, zero-click urban traffic and flood condition exp
 
 | Service | Technology | Port | Host & Node Role | Primary Responsibilities |
 |---|---|:---:|---|---|
-| **Web Client** (`apps/web`) | Next.js 15, React 19, Tailwind CSS, Leaflet | `3001` | `edge host` | Map visualization, arterial saturation dots, H3 hex overlays, pinned camera dock, bilingual UI (`vi`/`en`). |
-| **Backend API** (`services/go-server`) | Go 1.24, Gin, SQLite (WAL mode) | `3000` | `edge host` | Snapshot proxy cache (15s TTL), camera catalog, hotset scheduler, R2 archiver, severity history, Telegram alerts, SSE, WebSockets. |
-| **CV Engine** (`services/cv-engine`) | Python 3.11, ONNX Runtime CPU, YOLOv8n detect | `8000` | `inference worker` | Vehicle detection and traffic severity or `UNKNOWN` (`POST /predict` v2), class counting, `GET /healthz`, 2 vCPU / 2 GB RAM capped. |
+| **Web Client** (`apps/web`) | Next.js 15, React 18, Tailwind CSS, Leaflet | `3001` | `edge host` | Map visualization, arterial severity dots, H3 hex overlays, pinned camera dock, bilingual UI (`vi`/`en`). |
+| **Backend API** (`services/go-server`) | Go 1.26, Gin, SQLite (WAL mode) | `3000` | `edge host` | Snapshot proxy cache (10s default TTL, `SNAPSHOT_CACHE_TTL_SECONDS`), camera catalog, hotset scheduler, R2 archiver, severity history, Telegram alerts, SSE, WebSockets. |
+| **CV Engine** (`services/cv-engine`) | Python 3.11, ONNX Runtime CPU, YOLOv8n detect | `8000` | `inference worker` | Vehicle detection and traffic severity or `UNKNOWN` (`POST /predict` v2), class counting, per-camera policy gate, `GET /healthz`, 2 vCPU / 2 GB RAM capped. |
 
 ---
 

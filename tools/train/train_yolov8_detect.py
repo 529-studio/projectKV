@@ -19,6 +19,7 @@ Zero-emoji, 100% English (AGENTS.md Rule 1).
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import logging
 import shutil
@@ -30,6 +31,8 @@ from typing import Any, Dict, Optional, Sequence
 TRAIN_DIR = Path(__file__).resolve().parent
 REPO_ROOT = TRAIN_DIR.parent.parent
 sys.path.insert(0, str(REPO_ROOT / "tools" / "eval"))
+
+from detection_dataset import ordered_class_names  # noqa: E402
 
 logging.basicConfig(
     level=logging.INFO,
@@ -72,9 +75,16 @@ def validate_dataset_yaml(data_path: Path) -> Dict[str, Any]:
         key, raw = stripped.split(":", 1)
         values[key.strip()] = raw.strip()
     names = values.get("names", "")
-    if not all(name in names for name in EXPECTED_NAMES):
+    try:
+        declared = ordered_class_names(ast.literal_eval(names))
+    except (ValueError, SyntaxError) as exc:
         raise SystemExit(
-            f"{data_path} does not declare the four-class taxonomy {EXPECTED_NAMES}: {names!r}"
+            f"{data_path} does not declare a readable ordered class list: {names!r} ({exc})"
+        ) from exc
+    if declared != EXPECTED_NAMES:
+        raise SystemExit(
+            f"{data_path} declares class order {declared}, but serving maps rows 4..7 to "
+            f"{EXPECTED_NAMES}; a permuted taxonomy would train swapped classes"
         )
     if str(values.get("nc", "")).strip() != "4":
         raise SystemExit(f"{data_path} must declare nc: 4, got {values.get('nc')!r}")

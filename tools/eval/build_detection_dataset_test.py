@@ -104,6 +104,70 @@ class TestBuildDataset(unittest.TestCase):
         missing = [ids for ids in payload["missing_images"].values() if ids]
         self.assertTrue(missing)
 
+    def test_rebuild_removes_stale_split_files(self):
+        builder.build(self.frames, self.out, 0.2, 0.2, 608, "copy")
+        stale_image = self.out / "images" / "train" / "stale.jpg"
+        stale_label = self.out / "labels" / "train" / "stale.txt"
+        stale_image.write_bytes(b"x")
+        stale_label.write_text("", encoding="utf-8")
+        builder.build(self.frames, self.out, 0.2, 0.2, 608, "copy")
+        self.assertFalse(stale_image.exists())
+        self.assertFalse(stale_label.exists())
+
+    def test_rebuild_keeps_labels_for_surviving_frames(self):
+        builder.build(self.frames, self.out, 0.2, 0.2, 608, "copy")
+        index = json.loads((self.out / "frames_index.json").read_text(encoding="utf-8"))
+        train_frame = next(
+            frame_id for frame_id, entry in index.items() if entry["split"] == "train"
+        )
+        label_path = self.out / "labels" / "train" / f"{train_frame}.txt"
+        label_path.write_text("0 0.5 0.5 0.2 0.2\n", encoding="utf-8")
+        builder.build(self.frames, self.out, 0.2, 0.2, 608, "copy")
+        self.assertTrue(label_path.exists())
+        self.assertEqual(label_path.read_text(encoding="utf-8").strip(),
+                         "0 0.5 0.5 0.2 0.2")
+
+    def test_rebuild_keeps_labels_when_a_group_changes_split(self):
+        """A label keyed by frame id survives, even if its group re-partitions."""
+        builder.build(self.frames, self.out, 0.2, 0.2, 608, "copy")
+        index = json.loads((self.out / "frames_index.json").read_text(encoding="utf-8"))
+        labelled = {}
+        for frame_id, entry in index.items():
+            label_path = self.out / "labels" / entry["split"] / f"{frame_id}.txt"
+            label_path.write_text("0 0.5 0.5 0.2 0.2\n", encoding="utf-8")
+            labelled[frame_id] = label_path.read_text(encoding="utf-8")
+        # A different seed re-partitions the groups across splits.
+        builder.build(self.frames, self.out, 0.2, 0.2, 1234, "copy")
+        new_index = json.loads((self.out / "frames_index.json").read_text(encoding="utf-8"))
+        for frame_id, content in labelled.items():
+            split = new_index[frame_id]["split"]
+            moved = self.out / "labels" / split / f"{frame_id}.txt"
+            self.assertTrue(moved.exists(), f"label for {frame_id} lost on rebuild")
+            self.assertEqual(moved.read_text(encoding="utf-8"), content)
+
+    def test_rebuild_carries_provenance_for_surviving_frames(self):
+        builder.build(self.frames, self.out, 0.2, 0.2, 608, "copy")
+        index = json.loads((self.out / "frames_index.json").read_text(encoding="utf-8"))
+        provenance = {
+            frame_id: {"label_source": "human:alice", "severity_source": "human:alice"}
+            for frame_id in index
+        }
+        (self.out / "labels_provenance.json").write_text(
+            json.dumps(provenance), encoding="utf-8"
+        )
+        builder.build(self.frames, self.out, 0.2, 0.2, 608, "copy")
+        carried = json.loads(
+            (self.out / "labels_provenance.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(set(carried), set(index))
+
+    def test_rebuild_preserves_unmanaged_entries(self):
+        builder.build(self.frames, self.out, 0.2, 0.2, 608, "copy")
+        candidate = self.out / "candidate_policy.yaml"
+        candidate.write_text("# operator artifact\n", encoding="utf-8")
+        builder.build(self.frames, self.out, 0.2, 0.2, 608, "copy")
+        self.assertTrue(candidate.exists())
+
     def test_empty_frames_dir_fails_fast(self):
         empty = self.root / "empty"
         empty.mkdir()

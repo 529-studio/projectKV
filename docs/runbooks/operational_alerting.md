@@ -63,7 +63,7 @@ sink is configured.
 1. `curl -s localhost:3000/health | jq .cv_engine` — the alert and the health
    endpoint share one probe, so they cannot disagree.
    - `status=degraded` → the process answers but `model_loaded=false`; restart
-     the inference worker so it loads the OpenVINO model.
+     the inference worker so it loads the ONNX Runtime model.
    - `status=unhealthy` → the probe could not reach the engine; check container
      state, port `8000`, and `CV_ENGINE_URL`.
 2. The Hot Set circuit breaker opens after repeated engine-class failures, so

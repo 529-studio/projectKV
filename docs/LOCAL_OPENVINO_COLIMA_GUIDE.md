@@ -1,5 +1,7 @@
 # Step-by-Step Guide: Running OpenVINO Locally via Standalone Container (`docker run`)
 
+> **Historical.** OpenVINO is not part of the serving contract since [ADR-014](ADR-014-perception-honesty-reset.md) (Issue #608). Run the engine with `make dev-cv` or `make dev-model`; both use ONNX Runtime CPU.
+
 > **Target Environment**: Local macOS (Apple Silicon / Intel) with **Colima** and **Docker CLI**.  
 > **Recommended Method**: Standalone Container via `docker run` for rapid local development and testing without Compose network overhead.
 

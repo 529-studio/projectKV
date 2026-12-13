@@ -1,9 +1,9 @@
 # Architectural Decision: Resolving Container Vehicle Class Gap
 
-**Issue**: [#186](https://github.com/529-studio/projectKV/issues/186) (Sprint 4 Backlog Item T6)  
-**Status**: Decided  
-**Date**: 2026-10-08  
-**Author**: Warded Architecture Team  
+**Issue**: [#186](https://github.com/529-studio/projectKV/issues/186) (Sprint 4 Backlog Item T6)
+**Status**: Retired by [ADR-014](ADR-014-perception-honesty-reset.md) — the taxonomy is motorcycle/car/bus/truck; there is no container class or PCU
+**Date**: 2026-10-08
+**Author**: Warded Architecture Team
 **References**:
 - [ADR-004](ADR-004-route-check-and-snapshot-archive.md) §9 D15 (PCU Saturation Index Specification)
 - ADR-005 §2 Finding D and §6 Row T6

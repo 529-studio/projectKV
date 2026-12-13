@@ -8,6 +8,8 @@ This pipeline bridges the gap between raw high-frequency CCTV image harvesting a
 
 ## 1. Executive Summary & Problem Context
 
+> **Historical.** OpenVINO, PCU saturation and flood-depth deduction are retired by [ADR-014](ADR-014-perception-honesty-reset.md) (Issue #608). The serving engine is ONNX Runtime CPU and reports `traffic_severity` or `UNKNOWN`; this document is kept as a record of the earlier annotation pipeline.
+
 Operating an ITS platform across **837 municipal CCTV cameras** in Ho Chi Minh City yields between **20,000 and 50,000 snapshot frames per day**. Manually annotating this continuous firehose of visual data across physical dimensions (traffic saturation, directional queues, flood submersion depth, weather, and time of day) presents severe scalability bottlenecks:
 - **Human Latency**: A human annotator takes approximately 10–15 seconds per image to review and fill 6 dimensions, meaning 20,000 images would require over 55 hours of continuous human labor daily.
 - **Cold-Start R2 Read Penalties**: Storing individual annotations as standalone JSON objects on Cloudflare R2 causes severe latency if metadata keys proliferate uncontrolled.

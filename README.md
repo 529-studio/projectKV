@@ -174,16 +174,18 @@ make dev-all
 | Service | Port | Endpoint URL | Verification Check |
 |---|:---:|---|---|
 | **Web Map Explorer** | `3001` | http://localhost:3001 | Interactive Leaflet map, corridor dock |
-| **Collaborative Labeler** | `3001` | http://localhost:3001/labeler | Snapshot labeling tool with review filters, partition cache, and polygon segmentation (ADR-011 D1) |
+| **Collaborative Labeler** | `3001` | http://localhost:3001/labeler | Snapshot labeling tool with review filters, partition cache, and editable polygon overlays (ADR-011 D1) |
 | **Go Backend API** | `3000` | http://localhost:3000 | Core Gin HTTP REST server |
 | **Subscription API** | `3000` | http://localhost:3000/api/subscriptions | `POST`, `GET`, `DELETE` flood alert subscriptions |
 | **Swagger UI** | `3000` | http://localhost:3000/swagger/index.html | Interactive OpenAPI documentation |
 | **Backend Health** | `3000` | http://localhost:3000/health | Readiness (503 if unhealthy); `/healthz` liveness, always 200 |
-| **Metrics Endpoint** | `3000` | http://localhost:3000/metrics | OpenMetrics / Prometheus exposition endpoint for corridor saturation and replication SLAs |
+| **Metrics Endpoint** | `3000` | http://localhost:3000/metrics | OpenMetrics / Prometheus exposition endpoint for runtime, inference and replication SLAs |
 | **CV Inference Engine** | `8000` | http://localhost:8000/healthz | Returns `{"status":"healthy","service":"cv-engine","model_loaded":true,...}` |
 
 > [!NOTE]
 > `make dev-all` launches the Go backend and Next.js dev server. Expects the `warded-model` container running with `ANALYZER=onnx`.
+>
+> The compose default graph is still the stock COCO `yolov8n.onnx`. The four-class P4 detector (`cv_detect_vn_640.pt`, exported with `make export-detect`) is trained and evaluated out-of-tree; its weights are not committed and it is **not** the serving default. The P4 gate is `BLOCKED` on teacher pre-labels and the per-camera allowlist is empty. See [ADR-014](docs/ADR-014-perception-honesty-reset.md).
 
 ### 2.3. Detection Dataset & Model Training Workflow
 
@@ -259,7 +261,7 @@ allowlist keep `UNKNOWN`.
 
 | Service | Technology | Port | Host & Node Role | Primary Responsibilities |
 |---|---|:---:|---|---|
-| **Web Client** (`apps/web`) | Next.js 15, React 19, Tailwind CSS, Leaflet | `3001` | `edge host` | Map visualization, discrete camera marker dots, H3 hex overlays, horizontal corridor dock, bilingual UI (`vi` / `en`). |
+| **Web Client** (`apps/web`) | Next.js 15, React 18, Tailwind CSS, Leaflet | `3001` | `edge host` | Map visualization, discrete camera marker dots, H3 hex overlays, horizontal corridor dock, bilingual UI (`vi` / `en`). |
 | **Backend API** (`services/go-server`) | Go 1.26, Gin, SQLite (WAL mode) | `3000` | `edge host` | Snapshot proxy cache, camera catalog, hotset scheduler, flood report archiver, severity history, SSE stream, R2 storage. |
 | **CV Engine** (`services/cv-engine`) | Python 3.11, ThreadingHTTPServer, ONNX Runtime CPUExecutionProvider, YOLOv8n detect ONNX | `8000` | `desk-srv-04` | Vehicle detection, class counts, quality flags, traffic severity or `UNKNOWN` (`POST /predict` v2), `GET /healthz`. |
 | **Storage** | Cloudflare R2, AWS Signature V4 | `443` | Cloudflare R2 (private bucket) | S3-compatible snapshot proof repository (`warded-proofs`), Vietnam ICT (`UTC+7`) key hierarchy (`YYYY-MM-DD/<camera_id>/<unix_ts>_<reason>.jpg`). Frames reach clients only through the authenticated `GET /api/archiver/snapshots/raw` route; the bucket has no public URL. |

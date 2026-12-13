@@ -2,6 +2,8 @@
 """calibrate_camera_thresholds_test.py — Per-camera threshold search tests."""
 
 import sys
+import json
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -115,10 +117,114 @@ class TestConfidenceCalibration(unittest.TestCase):
             "c": {"camera_id": "c", "harvester_traffic": "CLEAR", "boxes": 0, "mean_score": 0.0},
         }
         pairs = calibration.confidence_pairs(
-            per_frame, {}, {"clear_max": 8, "moderate_max": 20, "heavy_max": 35}
+            per_frame,
+            {"c": {"clear_max": 8, "moderate_max": 20, "heavy_max": 35}},
+            {"clear_max": 8, "moderate_max": 20, "heavy_max": 35},
         )
         self.assertEqual(len(pairs), 1)
         self.assertTrue(pairs[0][1])
+
+    def test_confidence_pairs_ignore_cameras_the_policy_refuses(self):
+        per_frame = {
+            "a": {"camera_id": "listed", "harvester_traffic": "CLEAR", "boxes": 2, "mean_score": 0.5},
+            "b": {"camera_id": "unlisted", "harvester_traffic": "CLEAR", "boxes": 2, "mean_score": 0.5},
+        }
+        pairs = calibration.confidence_pairs(
+            per_frame,
+            {"listed": {"clear_max": 8, "moderate_max": 20, "heavy_max": 35}},
+            {"clear_max": 8, "moderate_max": 20, "heavy_max": 35},
+        )
+        self.assertEqual(len(pairs), 1)
+
+    def test_human_severity_truth_overrides_harvester_for_calibration(self):
+        rows = calibration.frame_severity_rows(
+            {
+                "a": {
+                    "camera_id": "c",
+                    "harvester_traffic": "CLEAR",
+                    "severity_truth": "HEAVY",
+                    "severity_source": "human:alice",
+                    "boxes": 22,
+                }
+            },
+            "c",
+        )
+        self.assertEqual(rows, [(22, "HEAVY")])
+
+
+class TestCalibrationGuards(unittest.TestCase):
+    def payload(self, split="train", dataset=None, per_frame=None):
+        return {
+            "split": split,
+            "data_provenance": {"dataset": dataset or "data/cv_detect_v1"},
+            "per_frame": per_frame or {},
+        }
+
+    def write_payload(self, tmp, payload):
+        path = Path(tmp) / "predictions.json"
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        return path
+
+    def test_non_train_split_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.write_payload(
+                tmp,
+                self.payload(split="val", per_frame={"a": {"camera_id": "c", "boxes": 1}}),
+            )
+            with self.assertRaises(SystemExit) as ctx:
+                calibration.main(["--predictions", str(path)])
+        self.assertIn("train split", str(ctx.exception))
+
+    def test_candidate_defaults_beside_the_dataset(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dataset = Path(tmp) / "cv_detect_v1"
+            payload = self.payload(
+                dataset=str(dataset),
+                per_frame={"a": {"camera_id": "c", "boxes": 1,
+                                 "harvester_traffic": "CLEAR"}},
+            )
+            path = self.write_payload(tmp, payload)
+            calibration.main(["--predictions", str(path)])
+            self.assertTrue((dataset / "candidate_policy.yaml").exists())
+
+    def test_serving_policy_requires_explicit_promotion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_root = Path(tmp)
+            original = calibration.REPO_ROOT
+            calibration.REPO_ROOT = fake_root
+            try:
+                payload = self.payload(
+                    per_frame={"a": {"camera_id": "c", "boxes": 1,
+                                     "harvester_traffic": "CLEAR"}},
+                )
+                path = self.write_payload(tmp, payload)
+                target = fake_root / "configs" / "cv_camera_policy.yaml"
+                with self.assertRaises(SystemExit) as ctx:
+                    calibration.main(["--predictions", str(path),
+                                      "--policy-out", str(target)])
+                self.assertFalse(target.exists())
+            finally:
+                calibration.REPO_ROOT = original
+        self.assertIn("--promote", str(ctx.exception))
+
+    def test_promotion_refuses_auto_harvester_truth(self):
+        with self.assertRaises(SystemExit) as ctx:
+            calibration.refuse_unreviewed_promotion(
+                {"a": {"camera_id": "c", "harvester_traffic": "CLEAR", "boxes": 1}}
+            )
+        self.assertIn("not human-reviewed", str(ctx.exception))
+
+    def test_promotion_accepts_human_reviewed_truth(self):
+        calibration.refuse_unreviewed_promotion(
+            {
+                "a": {
+                    "camera_id": "c",
+                    "severity_truth": "CLEAR",
+                    "severity_source": "human:alice",
+                    "boxes": 1,
+                }
+            }
+        )
 
 
 if __name__ == "__main__":

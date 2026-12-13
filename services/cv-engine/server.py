@@ -17,6 +17,7 @@ import os
 import sys
 import threading
 import time
+from collections import OrderedDict
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from io import BytesIO
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -55,12 +56,14 @@ BLUR_REJECT_THRESHOLD = float(os.environ.get("CV_BLUR_REJECT_THRESHOLD", 0.95))
 CONF_THRESHOLD = 0.25
 IOU_THRESHOLD = 0.45
 
-# Development fallback used only when CV_CAMERA_POLICY is unset. Deployed hosts
-# always mount a policy, where these same boundaries are the document default.
-DEFAULT_SEVERITY_THRESHOLDS: Dict[str, int] = {
-    "clear_max": 8,
-    "moderate_max": 20,
-    "heavy_max": 35,
+# Opt-in production guard: unconfigured policy is a development convenience, but
+# a deployment that forgot to mount the allowlist should fail at startup rather
+# than serve every camera on defaults. Default is off so local runs keep working.
+CV_REQUIRE_POLICY = os.environ.get("CV_REQUIRE_POLICY", "").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
 }
 
 PIL_AVAILABLE = False
@@ -99,6 +102,11 @@ def load_camera_policy() -> None:
         camera_policy = None
         camera_policy_status = "unconfigured"
         camera_policy_error = ""
+        if CV_REQUIRE_POLICY:
+            raise SystemExit(
+                "CV_REQUIRE_POLICY is enabled but CV_CAMERA_POLICY is not set; "
+                "refusing to start without a per-camera allowlist"
+            )
         logger.warning(
             "CV_CAMERA_POLICY is not set: serving without a per-camera allowlist (development mode)"
         )
@@ -124,6 +132,10 @@ def load_camera_policy() -> None:
             raw_path,
             exc,
         )
+        if CV_REQUIRE_POLICY:
+            raise SystemExit(
+                f"CV_REQUIRE_POLICY is enabled and the policy failed to load: {exc}"
+            ) from exc
 
 
 def severity_calibration() -> Optional[Sequence[Sequence[float]]]:
@@ -812,6 +824,7 @@ FRAME_DIFF_CONTRAST_THRESHOLD = float(os.environ.get("FRAME_DIFF_CONTRAST_THRESH
 FRAME_DIFF_MAE_THRESHOLD_PCT = float(os.environ.get("FRAME_DIFF_MAE_THRESHOLD_PCT", 2.0))
 FRAME_DIFF_OSD_CROP_RATIO = float(os.environ.get("FRAME_DIFF_OSD_CROP_RATIO", 0.15))
 FRAME_DIFF_HEARTBEAT = int(os.environ.get("FRAME_DIFF_HEARTBEAT", 10))
+FRAME_DIFF_MAX_CAMERAS = int(os.environ.get("FRAME_DIFF_MAX_CAMERAS", 2048))
 
 
 class FrameDiffGate:
@@ -821,11 +834,23 @@ class FrameDiffGate:
         self,
         mae_threshold_pct: float = FRAME_DIFF_MAE_THRESHOLD_PCT,
         heartbeat: int = FRAME_DIFF_HEARTBEAT,
+        max_cameras: int = FRAME_DIFF_MAX_CAMERAS,
     ) -> None:
         self._lock = threading.Lock()
         self._mae_threshold_pct = mae_threshold_pct
         self._heartbeat = heartbeat
-        self._state: Dict[str, Tuple["np.ndarray", int, Optional[dict]]] = {}
+        self._max_cameras = max(1, max_cameras)
+        # Bounded: camera_id comes from an unauthenticated header, so an unbounded
+        # map would let a client grow memory by varying the header.
+        self._state: "OrderedDict[str, Tuple[np.ndarray, int, Optional[dict]]]" = OrderedDict()
+
+    def _remember(
+        self, camera_id: str, state: Tuple["np.ndarray", int, Optional[dict]]
+    ) -> None:
+        self._state[camera_id] = state
+        self._state.move_to_end(camera_id)
+        while len(self._state) > self._max_cameras:
+            self._state.popitem(last=False)
 
     def check(
         self,
@@ -845,7 +870,7 @@ class FrameDiffGate:
         with self._lock:
             prev_state = self._state.get(camera_id)
             if prev_state is None:
-                self._state[camera_id] = (curr_gray, 0, None)
+                self._remember(camera_id, (curr_gray, 0, None))
                 return False, None
 
             prev_gray, skip_count, cached = prev_state
@@ -854,13 +879,13 @@ class FrameDiffGate:
             )
             mae_pct = mae / 255.0 * 100.0
             if mae_pct >= self._mae_threshold_pct:
-                self._state[camera_id] = (curr_gray, 0, cached)
+                self._remember(camera_id, (curr_gray, 0, cached))
                 return False, None
             if skip_count >= self._heartbeat - 1:
-                self._state[camera_id] = (curr_gray, 0, cached)
+                self._remember(camera_id, (curr_gray, 0, cached))
                 return False, None
 
-            self._state[camera_id] = (prev_gray, skip_count + 1, cached)
+            self._remember(camera_id, (prev_gray, skip_count + 1, cached))
             if cached is None:
                 return False, None
             return True, cached
@@ -872,7 +897,7 @@ class FrameDiffGate:
             prev_state = self._state.get(camera_id)
             if prev_state is not None:
                 gray, skip_count, _ = prev_state
-                self._state[camera_id] = (gray, skip_count, response)
+                self._remember(camera_id, (gray, skip_count, response))
 
 
 frame_diff_gate = FrameDiffGate()
@@ -1060,19 +1085,11 @@ def classify_traffic(
     """
     if vehicles == 0:
         return "UNKNOWN", 0.0
-    limits = dict(DEFAULT_SEVERITY_THRESHOLDS)
-    if thresholds:
-        for key in limits:
-            if thresholds.get(key) is not None:
-                limits[key] = int(thresholds[key])
-    if vehicles > limits["heavy_max"]:
-        severity = "CONGESTED"
-    elif vehicles > limits["moderate_max"]:
-        severity = "HEAVY"
-    elif vehicles > limits["clear_max"]:
-        severity = "MODERATE"
-    else:
-        severity = "CLEAR"
+    from serving_contract import classify_severity
+
+    severity = classify_severity(vehicles, thresholds)
+    if severity == "UNKNOWN":
+        return "UNKNOWN", 0.0
     confidence = apply_confidence_calibration(
         max(0.0, min(0.99, mean_detection_score)), calibration
     )
@@ -1112,7 +1129,13 @@ class CVRequestHandler(BaseHTTPRequestHandler):
         extra_headers: Optional[Dict[str, str]] = None,
     ):
         try:
-            body = json.dumps(data).encode("utf-8")
+            # Every JSON response, including 4xx/5xx and pre-inference rejections,
+            # states which policy answered. A client that got UNKNOWN must be able
+            # to tell "camera not calibrated" from "policy missing".
+            payload = dict(data)
+            payload["policy_version"] = policy_version() or None
+            payload["camera_policy_status"] = camera_policy_status
+            body = json.dumps(payload).encode("utf-8")
             self.send_response(status_code)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -1142,13 +1165,18 @@ class CVRequestHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path in ("/healthz", "/health"):
+            policy_degraded = camera_policy_status == "error"
             self._send_json(
                 200,
                 {
-                    "status": "healthy",
+                    "status": "degraded" if policy_degraded else "healthy",
                     "service": "cv-engine",
                     "backend": "ort",
                     "model_loaded": compiled_model is not None,
+                    "camera_policy_status": camera_policy_status,
+                    "policy_version": policy_version() or None,
+                    "cameras_allowlisted": len((camera_policy or {}).get("cameras") or {}),
+                    "error": camera_policy_error or None,
                     "timestamp": int(time.time()),
                 },
             )
@@ -1346,7 +1374,10 @@ class CVRequestHandler(BaseHTTPRequestHandler):
             skip, cached = frame_diff_gate.check(
                 camera_id, image_bytes, regions=parsed_regions
             )
-            if skip and cached is not None:
+            # A cached verdict is only valid while the model that produced it is
+            # still serving. In standby the honest answer is 503/no_model, not a
+            # replay of a verdict from before the model went away.
+            if skip and cached is not None and compiled_model is not None:
                 logger.info(
                     "pre-filter: static scene skip for camera %s (reusing cached verdict)",
                     camera_id,
@@ -1508,7 +1539,6 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                 if output_data is None and results is not None:
                     output_data = results
 
-                latency = (time.perf_counter() - start_t) * 1000
                 counts, scores, boxes = decode_detections(output_data)
                 vehicles = sum(counts.values())
                 mean_score = float(np.mean(scores)) if scores else 0.0
@@ -1518,6 +1548,7 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                 quality["detector_coverage"] = compute_detector_coverage(
                     boxes, actual_w, actual_h, pad_x, pad_y
                 )
+                latency = (time.perf_counter() - start_t) * 1000
 
                 payload = {
                     "schema_version": 2,
@@ -1549,8 +1580,17 @@ class CVRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(200, payload)
                 return
             except Exception as exc:
-                logger.error("Inference execution error: %s", exc)
-                self._send_json(500, {"error": f"inference failed: {str(exc)}"})
+                logger.error("Inference execution error: %s", exc, exc_info=True)
+                self._send_json(
+                    500,
+                    {
+                        "schema_version": 2,
+                        "status": "error",
+                        "reason": "inference_failed",
+                        "error": "inference failed",
+                        "camera_id": camera_id,
+                    },
+                )
                 return
 
         latency = (time.perf_counter() - start_t) * 1000

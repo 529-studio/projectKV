@@ -217,6 +217,29 @@ def parse_yolo_line(line: str) -> Tuple[int, float, float, float, float]:
     return class_id, cx, cy, box_w, box_h
 
 
+def ordered_class_names(raw: Any) -> List[str]:
+    """Normalise a model/dataset class declaration to an ordered name list.
+
+    Ultralytics accepts either a list or an index-keyed mapping. Serving maps
+    output rows 4..7 to fixed class ids, so the list *order* is the contract: a
+    permuted declaration trains swapped classes that the engine would label
+    silently. Callers compare the returned list to `CLASS_NAMES` exactly.
+    """
+    if isinstance(raw, dict):
+        try:
+            ordered = [raw[key] for key in sorted(raw, key=int)]
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"class names must be keyed by integer id: {raw!r}") from exc
+    elif isinstance(raw, (list, tuple)):
+        ordered = list(raw)
+    else:
+        raise ValueError(f"class names must be a list or mapping, got {type(raw).__name__}")
+    names = [str(name).strip() for name in ordered]
+    if not names or any(not name for name in names):
+        raise ValueError(f"class names must be non-empty strings: {raw!r}")
+    return names
+
+
 def read_yolo_label(path: Path) -> List[Tuple[int, float, float, float, float]]:
     """Read a YOLO label file; a missing file is an empty (background) label."""
     if not path.exists():
@@ -344,6 +367,75 @@ def average_precision(
                 best = max(best, precision)
         ap += best
     return ap / 101.0
+
+
+def mean_average_precision_by_frame(
+    predictions_by_frame: Dict[str, List[Tuple[int, float, Sequence[float]]]],
+    ground_truth_by_frame: Dict[str, List[Tuple[int, Sequence[float]]]],
+    iou_thresholds: Sequence[float] = tuple(0.5 + 0.05 * step for step in range(10)),
+) -> Dict[str, Any]:
+    """Frame-aware mAP: a prediction may only match truth drawn from its own frame.
+
+    Flattening every frame into one prediction/truth pool lets a detection from
+    one camera match a box from another frame, which manufactures true positives
+    that no detector produced. Matching is therefore done per frame; the ranked
+    precision/recall curve is still built over the whole split per class.
+    """
+    gt_counts = {class_id: 0 for class_id in range(len(CLASS_NAMES))}
+    for frame_truth in ground_truth_by_frame.values():
+        for gt_class, _box in frame_truth:
+            if gt_class in gt_counts:
+                gt_counts[gt_class] += 1
+
+    ap_by_iou: Dict[float, Dict[int, Optional[float]]] = {}
+    for threshold in iou_thresholds:
+        class_detections: Dict[int, List[Tuple[float, bool]]] = {
+            class_id: [] for class_id in range(len(CLASS_NAMES))
+        }
+        for frame_id, frame_truth in ground_truth_by_frame.items():
+            frame_predictions = predictions_by_frame.get(frame_id, [])
+            outcomes = match_detections(frame_predictions, frame_truth, threshold)
+            for index, (class_id, score, _box) in enumerate(frame_predictions):
+                if class_id in class_detections:
+                    class_detections[class_id].append((score, outcomes[index]))
+        class_ap: Dict[int, Optional[float]] = {}
+        for class_id, detections in class_detections.items():
+            if gt_counts[class_id] <= 0:
+                class_ap[class_id] = None
+                continue
+            class_ap[class_id] = average_precision(
+                [item[0] for item in detections],
+                [item[1] for item in detections],
+                gt_counts[class_id],
+            )
+        ap_by_iou[threshold] = class_ap
+
+    per_class_ap: Dict[str, Dict[str, Optional[float]]] = {}
+    for class_id, class_name in enumerate(CLASS_NAMES):
+        ap50 = ap_by_iou.get(0.5, {}).get(class_id)
+        defined = [
+            ap_by_iou[threshold][class_id]
+            for threshold in iou_thresholds
+            if ap_by_iou[threshold][class_id] is not None
+        ]
+        per_class_ap[class_name] = {
+            "ap50": ap50,
+            "ap50_95": (sum(defined) / len(defined)) if defined else None,
+            "ground_truth_boxes": gt_counts[class_id],
+        }
+
+    defined_ap50 = [entry["ap50"] for entry in per_class_ap.values() if entry["ap50"] is not None]
+    defined_ap = [
+        entry["ap50_95"] for entry in per_class_ap.values() if entry["ap50_95"] is not None
+    ]
+    return {
+        "per_class": per_class_ap,
+        "map50": (sum(defined_ap50) / len(defined_ap50)) if defined_ap50 else None,
+        "map50_95": (sum(defined_ap) / len(defined_ap)) if defined_ap else None,
+        "undefined_classes": [
+            name for name, entry in per_class_ap.items() if entry["ap50"] is None
+        ],
+    }
 
 
 def mean_average_precision(
@@ -590,19 +682,26 @@ def evaluate_gate(
     ece: Optional[float],
     label_sources: Sequence[str],
     label_source_summary: Optional[Dict[str, int]] = None,
+    severity_truth_sources: Optional[Sequence[str]] = None,
+    label_coverage: Optional[Dict[str, Any]] = None,
+    provenance_verified: Optional[bool] = None,
 ) -> Dict[str, Any]:
     """Evaluate the P4 gate and decide whether it can be signed at all.
 
-    Two independent conditions:
+    Three independent conditions:
 
     1. Metric condition: every per-class mAP50, severity macro F1, CONGESTED
        recall and ECE target is met.
-    2. Evidence condition: every validation/test label must come from a human
-       annotator. Teacher pre-labels make the measurement circular — a model
-       trained to imitate a teacher cannot be validated against that teacher.
+    2. Box-evidence condition: every validation/test box label must come from a
+       human annotator. Teacher pre-labels make the measurement circular — a
+       model trained to imitate a teacher cannot be validated against that
+       teacher.
+    3. Truth-and-coverage condition: the severity truth must itself be
+       human-reviewed (the auto-harvester is not), and every image in the split
+       must have a label file, a provenance row and a frame index entry.
 
-    A failure of (2) reports `BLOCKED`, never `PASS` nor `FAIL`, because the
-    numbers themselves are not admissible as acceptance evidence.
+    A failure of (2) or (3) reports `BLOCKED`, never `PASS` nor `FAIL`, because
+    the numbers themselves are not admissible as acceptance evidence.
     """
     checks: Dict[str, Dict[str, Any]] = {}
 
@@ -634,23 +733,66 @@ def evaluate_gate(
         "value": ece,
         "met": ece is not None and ece <= GATE_TARGETS["ece"],
     }
+    coverage_value = None if label_coverage is None else label_coverage.get("coverage")
+    checks["label_coverage"] = {
+        "target": 1.0,
+        "value": coverage_value,
+        "met": coverage_value is not None and float(coverage_value) >= 1.0,
+    }
+    if provenance_verified is not None:
+        # The artifact's fit_source is derived from the per-frame collection
+        # source. When it is withheld the numbers are still reported, but they
+        # are not live-history evidence and cannot sign the gate.
+        checks["live_provenance"] = {
+            "target": True,
+            "value": provenance_verified,
+            "met": bool(provenance_verified),
+        }
 
     human = [source for source in label_sources if str(source).startswith("human")]
     non_human = [source for source in label_sources if not str(source).startswith("human")]
+    truth_sources = list(severity_truth_sources or severity.get("truth_source_summary") or {})
+    non_human_truth = [
+        source for source in truth_sources if not str(source).startswith("human")
+    ]
     metrics_met = all(check["met"] for check in checks.values())
 
-    if non_human:
-        status = "BLOCKED"
-        reason = (
-            "validation/test labels are not human-verified: "
-            + ", ".join(sorted({str(source) for source in non_human}))
-        )
-    elif not human:
+    if not human and not non_human:
         status = "BLOCKED"
         reason = "no validation/test labels present"
+    elif non_human:
+        status = "BLOCKED"
+        reason = (
+            "validation/test box labels are not human-verified: "
+            + ", ".join(sorted({str(source) for source in non_human}))
+        )
+    elif not truth_sources:
+        status = "BLOCKED"
+        reason = "no severity truth present; severity claims cannot be signed"
+    elif non_human_truth:
+        status = "BLOCKED"
+        reason = (
+            "severity truth is not human-reviewed: "
+            + ", ".join(sorted({str(source) for source in non_human_truth}))
+        )
+    elif provenance_verified is False:
+        status = "BLOCKED"
+        reason = (
+            "frame provenance is not verified as live capture: fit_source was "
+            "withheld because not every evaluated frame has a recognized live source"
+        )
+    elif coverage_value is not None and float(coverage_value) < 1.0:
+        missing = label_coverage or {}
+        status = "BLOCKED"
+        reason = (
+            "label/provenance coverage is incomplete: "
+            f"{missing.get('labels')}/{missing.get('images')} labelled, "
+            f"{missing.get('provenance')}/{missing.get('images')} with provenance, "
+            f"{len(missing.get('missing_frames_index') or [])} missing from frames_index"
+        )
     elif metrics_met:
         status = "PASS"
-        reason = "all metric targets met with human-verified labels"
+        reason = "all metric targets met with human-verified labels and severity truth"
     else:
         status = "FAIL"
         reason = "human-verified labels, but one or more metric targets were missed"
@@ -661,5 +803,8 @@ def evaluate_gate(
         "metrics_met": metrics_met,
         "checks": checks,
         "label_source_summary": dict(label_source_summary or {}),
+        "severity_truth_source_summary": dict(severity.get("truth_source_summary") or {}),
+        "label_coverage": dict(label_coverage or {}) if label_coverage is not None else None,
+        "provenance_verified": provenance_verified,
     }
 

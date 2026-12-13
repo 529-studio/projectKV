@@ -270,6 +270,7 @@ class TestServingContract(unittest.TestCase):
                 "schema_version",
                 "status",
                 "policy_version",
+                "camera_policy_status",
                 "model",
                 "input_resolution",
                 "latency_ms",
@@ -604,6 +605,16 @@ class TestFrameDiffGate(unittest.TestCase):
         self.assertTrue(skip)
         self.assertEqual(cached, {"status": "ok"})
 
+    def test_gate_state_is_bounded_by_camera_count(self):
+        gate = server.FrameDiffGate(mae_threshold_pct=2.0, heartbeat=3, max_cameras=2)
+        image = jpeg_bytes(noise_image())
+        for camera_id in ("cam-a", "cam-b", "cam-c"):
+            gate.check(camera_id, image)
+            gate.record_verdict(camera_id, {"status": "ok", "camera": camera_id})
+        self.assertEqual(len(gate._state), 2)
+        self.assertNotIn("cam-a", gate._state)
+        self.assertIn("cam-c", gate._state)
+
 
 POLICY_DOCUMENT = {
     "schema_version": 1,
@@ -707,6 +718,33 @@ class TestCameraPolicyState(unittest.TestCase):
         self.assertEqual(server.classify_traffic(3, 0.8, thresholds)[0], "MODERATE")
         self.assertEqual(server.classify_traffic(8, 0.8, thresholds)[0], "CONGESTED")
         self.assertEqual(server.classify_traffic(3, 0.8)[0], "CLEAR")
+
+    def test_require_policy_refuses_to_start_unconfigured(self):
+        self.addCleanup(server.__dict__.__setitem__, "CV_REQUIRE_POLICY", server.CV_REQUIRE_POLICY)
+        server.CV_REQUIRE_POLICY = True
+        with self.assertRaises(SystemExit) as ctx:
+            server.load_camera_policy()
+        self.assertIn("CV_REQUIRE_POLICY", str(ctx.exception))
+        self.assertEqual(server.camera_policy_status, "unconfigured")
+
+    def test_require_policy_refuses_to_start_on_a_broken_policy(self):
+        self.addCleanup(server.__dict__.__setitem__, "CV_REQUIRE_POLICY", server.CV_REQUIRE_POLICY)
+        server.CV_REQUIRE_POLICY = True
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "policy.json"
+            path.write_text("{not json", encoding="utf-8")
+            os.environ["CV_CAMERA_POLICY"] = str(path)
+            with self.assertRaises(SystemExit):
+                server.load_camera_policy()
+        self.assertEqual(server.camera_policy_status, "error")
+
+    def test_require_policy_default_is_off_for_development(self):
+        self.addCleanup(server.__dict__.__setitem__, "CV_REQUIRE_POLICY", server.CV_REQUIRE_POLICY)
+        server.CV_REQUIRE_POLICY = False
+        server.load_camera_policy()
+        allowed, _thresholds, reason = server.evaluate_camera_policy("any-camera")
+        self.assertTrue(allowed)
+        self.assertEqual(reason, "policy_unconfigured")
 
 
 class TestCameraPolicyServing(unittest.TestCase):
@@ -835,6 +873,50 @@ class TestCameraPolicyServing(unittest.TestCase):
         self.assertEqual(payload["camera_policy_status"], "loaded")
         self.assertEqual(payload["policy_version"], "unit-policy")
         self.assertEqual(payload["cameras_allowlisted"], 1)
+
+    def test_every_response_states_the_policy_that_answered(self):
+        self.install_model(detection_output({"car": 3}))
+        for headers, expected_reason in (
+            ({"X-Camera-ID": "cam-listed"}, None),
+            ({"X-Camera-ID": "cam-unlisted"}, "camera_not_in_allowlist"),
+        ):
+            status, _headers, payload = self.post_predict(noise_image(), headers=headers)
+            self.assertEqual(status, 200)
+            self.assertEqual(payload["policy_version"], "unit-policy")
+            self.assertEqual(payload["camera_policy_status"], "loaded")
+            self.assertEqual(payload.get("reason"), expected_reason)
+
+    def test_standby_response_carries_policy_state(self):
+        server.compiled_model = None
+        status, _headers, payload = self.post_predict(
+            noise_image(), headers={"X-Camera-ID": "cam-listed"}
+        )
+        self.assertEqual(status, 503)
+        self.assertEqual(payload["policy_version"], "unit-policy")
+        self.assertEqual(payload["camera_policy_status"], "loaded")
+
+    def test_health_reports_a_broken_policy_as_degraded(self):
+        server.compiled_model = None
+        server.camera_policy = None
+        server.camera_policy_status = "error"
+        server.camera_policy_error = "policy document must be a mapping"
+        self.addCleanup(server.__dict__.__setitem__, "camera_policy_error", "")
+        status, _headers, payload = self.request("/health")
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["status"], "degraded")
+        self.assertEqual(payload["camera_policy_status"], "error")
+        self.assertIn("mapping", payload["error"])
+        self.assertIsNone(payload["policy_version"])
+        self.assertEqual(payload["cameras_allowlisted"], 0)
+
+    def test_health_is_healthy_when_policy_loaded(self):
+        server.compiled_model = None
+        status, _headers, payload = self.request("/health")
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["status"], "healthy")
+        self.assertEqual(payload["camera_policy_status"], "loaded")
+        self.assertEqual(payload["policy_version"], "unit-policy")
+        self.assertIsNone(payload["error"])
 
 
 if __name__ == "__main__":

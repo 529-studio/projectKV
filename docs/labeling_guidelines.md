@@ -2,6 +2,8 @@
 
 ## 1. Overview & Context
 
+> **Scope after #608.** The current detection standard is four classes (`motorcycle`, `car`, `bus`, `truck`) in YOLO box format, plus a `traffic_severity` label (`CLEAR`, `MODERATE`, `HEAVY`, `CONGESTED`, `UNKNOWN`). The six-class segmentation taxonomy, directional lanes and waterline depth anchors described below are **historical**: they were retired by [ADR-014](ADR-014-perception-honesty-reset.md). Use this document for geometry and quality guidance, not for a label schema that still exists.
+
 This document defines the formal engineering standard for labeling ground-truth traffic and flood camera frames in ProjectKV. It accompanies Sprint 7 Issue #253 (S7-T8) and formalizes the transition from naive whole-frame heuristic classifications to multi-lane dual-carriageway directional evaluation and physical waterline depth anchors.
 
 All ground truth labels emitted by human annotators or automated ingestion tools must adhere strictly to the JSON Schema Draft-07 specification in [`tools/eval/label_schema.json`](../tools/eval/label_schema.json) and be validated using [`tools/eval/validate_labels.py`](../tools/eval/validate_labels.py).
