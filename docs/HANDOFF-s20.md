@@ -6,22 +6,23 @@
 **Charter**: Transition ledger for a fresh conversation: branch state, merged
 deliverables, open work, settled decisions, pitfalls, and the next sprint's tasks.
 
-**Read this first**: S20 is functionally delivered but **not fully closed**. One PR
-(#643) is still awaiting review, #645 is newly opened, and
-`docs/reports/sprint20_report.md` does not exist yet. Section 7 lists what must
-finish before Sprint 21 starts.
+**Read this first**: S20 is closed. All feature, tooling and docs PRs are merged into
+`dev`; the completion report is `docs/reports/sprint20_report.md`. Only `#581` is
+carried over, and it is BLOCKED on staging access — not on code. Section 7 lists the
+three questions the human still owns.
 
 ---
 
 ## 1. Branch & Commit Status
 
-- **Canonical branch**: `dev` at `5ad29c1` (`Merge pull request #644 from 529-studio/docs/581-metrics-truth`)
+- **Canonical branch**: `dev` at `14a0557` (`Merge pull request #643 from 529-studio/ops/581-release-evidence-soak`)
 - **Worktree**: `dev` is clean. `.lore.bak/` is local Lore tool state, untracked and
   not part of the sprint.
-- **Open PRs targeting `dev`**: #643 (probe 1.1.0 + CI wiring), #645 (README metrics
-  and backup correction).
+- **Open PRs targeting `dev`**: none except this sprint-close PR itself (report, index
+  rows, handoff).
 - **Merged in this sprint**: #575, #582–#584, #588, #590, #592, #597, #602, #603,
-  #607, #609–#614, #618, #644, plus the daily camera-catalog resync/cull chores.
+  #607, #609–#614, #618, #624, #625, #629, #630, #633, #636, #640, #643–#645, plus the
+  daily camera-catalog resync/cull and dependency chores.
 
 ## 2. Merged Deliverables
 
@@ -36,17 +37,15 @@ finish before Sprint 21 starts.
 | #609–#614, #618 | ADR-014 P0–P3 | `services/*`, `apps/web` | Perception honesty reset: ORT CPU + `/predict` v2, severity-only backend, slimmed web, orphaned forecast toolchain removed |
 | #607 | S20 | `docker-compose.stg.yml` | SQLite backup retention reduced to 7 days |
 | #644 | #581 Track 1 | `docs/` | Metrics contract corrected, two Track 2 runbooks, lesson 581 |
+| #643 | #581 Track 1 | `tools/ops`, CI | Probe `1.1.0` fails closed, 39 tests, `make test-tools` wired into CI |
+| #645 | S20 | `README.md` | `/metrics` families and the `VACUUM INTO` backup contract corrected |
 
 ## 3. Open Issues & Backlog
 
-- **#581** — S20-P1 release evidence soak. Track 1 (probe, docs, runbooks) is
-  delivered; **Track 2 (live staging soak, backup restore, failover drill, canary)**
-  remains **BLOCKED** on operator `giangdq` and staging/tailnet access. Issue body and
-  the handoff comment on it were rewritten on 2026-12-14 to the descoped contract.
-- **#643** — probe `1.1.0`, regressions, `make test-tools`, CI wiring, Track 1 report.
-  Open, 12/12 checks green, `MERGEABLE`/`CLEAN`, no review yet. It cannot be merged by
-  an agent (Rule 5).
-- **#645** — README `/metrics` and backup claims corrected. Open, awaiting review.
+- **#581** — S20-P1 release evidence soak. Track 1 (probe, docs, runbooks) is merged;
+  **Track 2 (live staging soak, backup restore, failover drill, canary)** remains
+  **BLOCKED** on operator `giangdq` and staging/tailnet access. Issue body and the
+  handoff comment on it were rewritten on 2026-12-14 to the descoped contract.
 - No other open issue exists in the repo as of this handoff.
 
 ## 4. Settled Architectural Decisions
@@ -72,6 +71,10 @@ finish before Sprint 21 starts.
   >= 0.95 (`--min-success-ratio`), p95 over successful responses only, non-loopback
   staging guard, and at least one Prometheus series per query when that flag is used —
   `tools/ops/verify_release_readiness.py`.
+- **The lesson index has two tiers** — `docs/lessons/INDEX.md` stays the always-loaded
+  discovery surface; rows 1-61 moved to the on-demand `docs/lessons/INDEX-archive.md`
+  when the set hit its 36,864 B ceiling. Archived guardrails are still binding. Add new
+  rows only at sprint close — AGENTS.md Rule 11.
 
 ## 5. Pitfalls Encountered
 
@@ -115,17 +118,21 @@ finish before Sprint 21 starts.
    then `make eval-detect`; the gate is `BLOCKED`, not failed.
 7. **Mobile viewport regression** — re-check `390x844` and `1280x720` with Playwright
    after any new HUD work (`apps/web/src/app/page.tsx`).
-8. **Docs debt sweep** — `README.vi.md` parity and `docs/lessons/INDEX.md` row
-   addition for lesson 581 belong to the sprint-close commit, not a feature branch.
+8. **Context-budget watch** — the always-loaded set is 30,844 B of 36,864 B after the
+   index split; re-check `python3 tools/docs/docs_lint.py` when the next sprint adds
+   lessons, and extend the archive rather than trimming live guardrails.
 
 ## 7. Open Questions For The Human
 
-- **When does S20 close?** #643 (tooling) and #645 (README) are unmerged and
-  `docs/reports/sprint20_report.md` does not exist. `tools/sprint/close.sh --sprint 20`
-  warns about the missing report. Options: merge #643/#645 first and then write the
-  report, or write the report now declaring Track 2 blocked.
-- **Who reviews #643?** It is the only gate between S20 and S21 and no agent may merge
-  it (Rule 5). The probe tightening is the reason the old acceptance criterion in #581
-  was false-positive-prone, so a review of the three regressions is worth the time.
-- **Does Track 2 have a date?** #581 has been BLOCKED on staging access since
-  sprint start; without a window, S21 tasks 1–2 cannot be scheduled.
+- **Does Track 2 have a date?** #581 has been BLOCKED on staging access since the sprint
+  started; without a window, S21 tasks 1-2 cannot be scheduled and the release evidence
+  stays local-tier.
+- **Remove the dead gauges before or after Track 2?** Removing them
+  (`services/go-server/cmd/server/main.go:324-334`) plus the three dashboard panels is
+  clean-up, but if Track 2 runs the current dashboard first, the deletion changes what a
+  screenshot would have shown. Recommendation: run Track 2 on the current build, then
+  delete.
+- **Launch Sprint 21 now?** `tools/sprint/close.sh --sprint 20 --launch` opens the next
+  conversation seeded from this file. If the human wants #581 finished first, launch
+  anyway and make it S21 task 1 — do not resume this conversation for new work (Rule 12).
+
