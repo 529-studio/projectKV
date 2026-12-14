@@ -179,8 +179,9 @@ make dev-all
 | **Subscription API** | `3000` | http://localhost:3000/api/subscriptions | `POST`, `GET`, `DELETE` flood alert subscriptions |
 | **Swagger UI** | `3000` | http://localhost:3000/swagger/index.html | Interactive OpenAPI documentation |
 | **Backend Health** | `3000` | http://localhost:3000/health | Readiness (503 if unhealthy); `/healthz` liveness, always 200 |
-| **Metrics Endpoint** | `3000` | http://localhost:3000/metrics | OpenMetrics / Prometheus exposition endpoint for runtime, inference and replication SLAs |
+| **Metrics Endpoint** | `3000` | http://localhost:3000/metrics | OpenMetrics exposition: HTTP request/latency histograms, uptime, corridor and camera state, Hot Set and harvester health, CV frame-dedup counters. Production requires the caller to be in `METRICS_ALLOWED_CIDRS` or to present `METRICS_AUTH_TOKEN` |
 | **CV Inference Engine** | `8000` | http://localhost:8000/healthz | Returns `{"status":"healthy","service":"cv-engine","model_loaded":true,...}` |
+| **CV Engine Metrics** | `8000` | http://localhost:8000/metrics | Queue depth, in-flight, shed and processed counters, `cv_model_loaded`, adaptive-downscale state |
 
 > [!NOTE]
 > `make dev-all` launches the Go backend and Next.js dev server. Expects the `warded-model` container running with `ANALYZER=onnx`.
@@ -239,7 +240,7 @@ allowlist keep `UNKNOWN`.
 ### 2.4. Verification & Evidence Integrity Gates
 
 * **Evidence Integrity Gate**: Run `make evidence-lint` (`tools/ci/check_evidence_integrity.py`) and `make test-ci` to enforce anti-spoofing, temporal invariants, and synthetic data prohibition across all release artifacts (ADR-013 D1).
-* **Database Backup & Recovery**: `warded-backup` runs daily `sqlite3 .backup` to `r2:homelab-backup/warded/` (7d retention). See [`docs/runbooks/sqlite_backup_restore.md`](docs/runbooks/sqlite_backup_restore.md).
+* **Database Backup & Recovery**: `warded-backup` archives daily at 03:15 `Asia/Ho_Chi_Minh` with a WAL-safe `sqlite3 VACUUM INTO` snapshot, gzipped and uploaded to `r2:homelab-backup/warded/` (7d retention). `sqlite3 .backup` is prohibited: it restarts on every source write and never converged on the 5400 RPM disk. See [`docs/runbooks/sqlite_backup_restore.md`](docs/runbooks/sqlite_backup_restore.md).
 
 ## 3. Key Highlights
 
