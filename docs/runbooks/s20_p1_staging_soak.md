@@ -27,8 +27,10 @@ Sections: [1. Prerequisites](#1-prerequisites-and-safety) ·
 | :---------- | :----- |
 | Tailnet membership | Workstation and both deployment hosts on the same tailnet. |
 | Host access | SSH to `<staging-host>` (backend/frontend/backup) and to the CV engine host, plus Docker access on both. |
-| Secrets | `METRICS_BEARER_TOKEN` for the backend `/metrics` gate (set when `APP_ENV=production`). |
-| Tooling on `<staging-host>` | `python3` (3.11+), `sqlite3`, `jq`, `rclone` configured for the `r2:` remote, and the branch checkout (the probe runs there). |
+| Secrets | `METRICS_BEARER_TOKEN` for the probe **only when** the backend runs `APP_ENV=production`; its value must equal the backend's `METRICS_AUTH_TOKEN` (or the backend's `DEV_ACCESS_TOKEN` fallback). With the compose default `APP_ENV=staging`, `/metrics` is served openly and no token is needed. |
+| CV reachability | The probe container must reach the CV engine. If the engine runs on another host, its stack needs `CV_BIND_ADDR` set to a tailnet-reachable address — the compose default `127.0.0.1` binds loopback only. Verify in section 2 before the window, not during it. |
+| Probe runtime | `python3` 3.11+ **inside a container on `core-network`**, not in the host shell: `docker-compose.stg.yml` publishes no host port, so `warded-backend` resolves only inside that Docker network. The probe is stdlib-only, so `python:3.11-slim` needs no `pip install`. |
+| Host tooling | `sqlite3`, `jq`, and `docker`. Host-side `rclone` is **not** required; the restore in section 5 uses the configuration already inside `warded-backup`. |
 
 Safety rules:
 
@@ -39,19 +41,38 @@ Safety rules:
   `camera_policy_status` must stay `unconfigured`.
 - Never edit an artifact by hand; `tools/ci/check_evidence_integrity.py
   --strict` rejects re-stamped or hand-written files.
+- Do not route `/metrics` through the public tunnel. With the compose default
+  `APP_ENV=staging` the handler serves it openly, and an ingress container sits
+  in an RFC 1918 range that the production allowlist would accept. Keep the
+  scrape path on the tailnet; if the host's ingress rule already exposes the
+  whole host name, confirm `/metrics` is blocked there before starting.
 
 ## 2. Preflight
+
+Open **one** SSH session to `<staging-host>` and run every command in this runbook
+there, except the ones that name another host. Nothing in this runbook runs in the
+workstation shell after this point.
 
 ```bash
 tailscale status   # expect <staging-host> and the CV engine host both Online
 
-ssh <operator>@<staging-host> \
-  'docker ps --format "table {{.Names}}\t{{.Status}}" | grep -E "warded-(backend|frontend|backup)"'
+# The stack network is `${DOCKER_NETWORK:-core-network}`; read the real name.
+NET=$(docker inspect -f \
+  '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' warded-backend)
+test -n "$NET" || { echo "warded-backend is not running"; exit 1; }
+echo "network=$NET"
+
+docker ps --format 'table {{.Names}}\t{{.Status}}' | grep -E 'warded-(backend|frontend|backup)'
 ssh <operator>@<cv-engine-host> \
   'docker ps --format "table {{.Names}}\t{{.Status}}" | grep warded-cv-engine'
 
-curl -fsS http://<cv-engine-host>:8000/healthz \
-  | jq '{service,backend,status,model_loaded,camera_policy_status}'
+# Backend reachability from inside the network the probe will use.
+docker run --rm --network "$NET" python:3.11-slim python -c \
+  'import urllib.request as u; print(u.urlopen("http://warded-backend:3000/health").status)'
+
+# CV engine reachability from the same container network.
+docker run --rm --network "$NET" python:3.11-slim python -c \
+  'import urllib.request as u,json; print(json.load(u.urlopen("http://<cv-tailnet-ip>:8000/healthz")))'
 ```
 
 Pass conditions:
@@ -59,15 +80,31 @@ Pass conditions:
 - `warded-backend`, `warded-frontend`, `warded-backup` `Up` on `<staging-host>`;
   `warded-cv-engine` `Up` on the CV host with the stock YOLOv8n ONNX graph
   present (`docker exec warded-cv-engine ls -l /app/models/yolov8n.onnx`, > 1 MB).
-- `/healthz` shows `model_loaded=true`; if `false`, stop and redeploy the engine
-  first — a standby engine only answers `503 no_model`, so the soak would fail
-  for a reason that is not a soak result.
+- The backend check prints `200`. If it prints anything else, stop: the probe
+  would fail every run for a routing reason, not a soak reason.
+- The CV check prints a JSON body with `model_loaded=true`; if `false`, stop and
+  redeploy the engine first — a standby engine only answers `503 no_model`, so
+  the soak would fail for a reason that is not a soak result.
 - `camera_policy_status=unconfigured`.
+- If the CV check cannot connect, the engine is not bound to a tailnet address:
+  set `CV_BIND_ADDR` to the engine host's tailnet IP in its stack, redeploy, and
+  re-run the check. Do not swap in `localhost`; the probe container is not on the
+  engine host.
 
-Network facts (do not work around them): the backend publishes no host port, so
-the probe runs on `<staging-host>` (or in a container joined to `core-network`)
-and targets `http://warded-backend:3000`; the CV engine is on another host, so
-target `http://<cv-engine-host>:8000` over the tailnet.
+Network facts (do not work around them):
+
+- `docker-compose.stg.yml` publishes **no** host port for any service. A shell on
+  `<staging-host>` cannot resolve `warded-backend`, and no `http://<staging-host>:3000`
+  exists. The probe runs in a container joined to `"$NET"` and targets
+  `http://warded-backend:3000`.
+- The CV engine is on another host, so target its tailnet **IP** (`<cv-tailnet-ip>`)
+  from that container. MagicDNS names (`*.ts.net`) do not reliably resolve inside
+  Docker unless the daemon is configured to forward them; if the engine is
+  co-located on the same Docker host and joins the same `"$NET"`, the
+  service name `http://warded-cv-engine:8000` also works.
+- `--environment staging` rejects literal `127.0.0.1` / `localhost` targets. It is
+  a string check, so it does **not** prove tailnet transport by itself: record the
+  provenance in section 8 to make that claim.
 
 ## 3. Probe runs: smoke, then soak loop
 
@@ -78,16 +115,31 @@ target `http://<cv-engine-host>:8000` over the tailnet.
 `METRICS_BEARER_TOKEN`), `--output-json`, `--timeout`. `--prometheus-url`
 still exists but is optional; no gate needs it.
 
+Define the probe once per shell session, in the repo checkout on `<staging-host>`.
+Pull `python:3.11-slim` before the window starts:
+
+```bash
+docker pull python:3.11-slim
+
+export METRICS_BEARER_TOKEN=...   # only when APP_ENV=production; never from a file
+
+probe() {
+  docker run --rm --network "$NET" \
+    -v "$PWD":/work -w /work --user "$(id -u):$(id -g)" \
+    -e METRICS_BEARER_TOKEN \
+    python:3.11-slim python3 tools/ops/verify_release_readiness.py "$@"
+}
+```
+
 Smoke run (one shot):
 
 ```bash
-export METRICS_BEARER_TOKEN=...  # from the secret store, never from a file
-python3 tools/ops/verify_release_readiness.py --environment staging \
+probe --environment staging \
   --backend-url http://warded-backend:3000 \
-  --cv-url http://<cv-engine-host>:8000 \
+  --cv-url http://<cv-tailnet-ip>:8000 \
   --concurrency 10 --requests 30 \
   --output-json docs/reports/s20_p1_staging_verification_smoke.json
-echo "exit=$?"
+rc=$?; echo "exit=$rc"
 ```
 
 If the smoke run is `ready` (exit 0), start the soak loop — one artifact per
@@ -97,13 +149,14 @@ run, stamped with the time:
 # From the repo checkout on <staging-host>, inside tmux/screen for the window.
 SOAK_MINUTES=90; CADENCE=300; END=$(( $(date +%s) + SOAK_MINUTES*60 ))
 while [ "$(date +%s)" -lt "$END" ]; do
-  STAMP=$(date +%H%M)
-  python3 tools/ops/verify_release_readiness.py --environment staging \
+  STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+  probe --environment staging \
     --backend-url http://warded-backend:3000 \
-    --cv-url http://<cv-engine-host>:8000 \
+    --cv-url http://<cv-tailnet-ip>:8000 \
     --concurrency 10 --requests 30 \
     --output-json "docs/reports/s20_p1_staging_verification_${STAMP}.json"
-  echo "$(date -u +%FT%TZ) probe_exit=$? stamp=${STAMP}" >> /tmp/soak_probe.log
+  rc=$?                     # capture before any other command replaces $?
+  echo "$(date -u +%FT%TZ) probe_exit=${rc} stamp=${STAMP}" >> /tmp/soak_probe.log
   sleep "$CADENCE"
 done
 cp "$(ls -1t docs/reports/s20_p1_staging_verification_*.json | head -1)" \
@@ -124,6 +177,26 @@ cannot be presented as clean); `2` = usage error (bad URL/arguments), no verdict
 was produced, fix the invocation — it does not count as a soak failure. A run
 that wrote no artifact (connection error mid-probe) must be logged in
 `/tmp/soak_probe.log` and explained in the PR.
+
+### Troubleshooting the smoke run
+
+`--frames-dir` defaults to `docs/proofs/s12_t3` (8 genuine JPEG camera frames tracked
+in this repo), and the probe container mounts the checkout at `/work`, so no frame
+upload is needed. `X-Camera-ID` is the file stem, and any id is served while
+`camera_policy_status=unconfigured` (`evaluate_camera_policy` returns
+`policy_unconfigured`), so no allowlist is required for the soak.
+
+A normal, healthy frame answers HTTP 200 with `status: ok`. `status: degraded` or
+`shed` counts against the 0.95 ratio even though the HTTP code is 200, so read
+`reject_reason_counts` in the artifact **before** touching the deployment:
+
+| Dominant reason | What it means | Action |
+| :-------------- | :------------ | :----- |
+| `no_model` | engine in standby, graph not mounted | redeploy the engine with `yolov8n.onnx` mounted, then restart the window; do not soak a standby engine |
+| `queue_timeout` | the bounded queue shed the load | find the real capacity: re-run smoke with `--concurrency 2 --requests 10`, then hold the whole window at the level that stays `ready` and record it in the PR. Do not claim 10-way concurrency on a host that cannot serve it |
+| `low_quality_blur` / `night` | the pre-filter rejected a stored frame | the frame set is the suspect, not the host. Replace it with other genuine JPEGs from the same cameras via `--frames-dir` and record the change; never lower `--min-success-ratio` to make the run pass |
+| `camera_policy_error` | a policy file is mounted but unreadable | unset `CV_CAMERA_POLICY`; Track 2 requires `unconfigured` |
+| connection error, no artifact written | routing, not inference | go back to section 2; this is not a soak result |
 
 ## 4. Resource sampling during the soak window
 
@@ -150,23 +223,45 @@ The CSV is supplementary (not a machine-readable gate); keep it out of
 
 The `warded-backup` sidecar archives the SQLite database daily at 03:15
 `Asia/Ho_Chi_Minh` (`VACUUM INTO` to a gzip archive, uploaded with `rclone` to
-`r2:homelab-backup/warded/`, retention 7 days).
+`r2:${BACKUP_BUCKET_NAME:-homelab-backup}/warded/`, retention 7 days).
 
 ```bash
-ssh <operator>@<staging-host> 'docker logs --tail 40 warded-backup'
-ssh <operator>@<staging-host> 'rclone ls r2:homelab-backup/warded/ | tail -5'
+# 1. Confirm the night ran
+docker logs --tail 40 warded-backup
+
+# 2. List the newest archive from inside the container (it owns the rclone config).
+#    The bucket is ${BACKUP_BUCKET_NAME:-homelab-backup}; read it, do not assume.
+BUCKET=$(docker exec warded-backup printenv BACKUP_BUCKET_NAME)
+docker exec warded-backup rclone lsf "r2:${BUCKET}/warded/" \
+  | grep '\.sqlite3\.gz$' | sort | tail -3
 ```
 
-Expect a fresh 03:15 ICT archive and an `Up` container. Restore the newest
-archive into a scratch volume (never over the live database):
+Expect a fresh 03:15 ICT archive and an `Up` container. The sidecar names archives
+`warded-YYYYMMDD.sqlite3.gz` (compose `stamp=$(date +%Y%m%d)`) and deletes its local
+copy after upload, so it must be fetched back for the restore. Budget ~1 GB free on
+`<staging-host>`: the live database is ~389 MB and gzip plus the restored copy both
+need disk.
+
+Restore the newest archive into a scratch directory (never over the live database).
+The download runs inside `warded-backup`, so no host-side `rclone` config is needed:
 
 ```bash
-sqlite3 /restore/camera-view.db 'PRAGMA integrity_check;'                      # expect: ok
-sqlite3 /restore/camera-view.db 'SELECT COUNT(*) FROM camera_verdicts;'
-sqlite3 /restore/camera-view.db 'SELECT MAX(observed_at) FROM hotset_verdict_history_v2;'
+NEWEST=warded-YYYYMMDD.sqlite3.gz   # the newest name from step 2
+docker exec warded-backup rclone copyto \
+  "r2:${BUCKET}/warded/$NEWEST" "/backup/$NEWEST"
+docker cp "warded-backup:/backup/$NEWEST" "$NEWEST"
+docker exec warded-backup rm -f "/backup/$NEWEST"
+
+mkdir -p ~/restore && gunzip -c "$NEWEST" > ~/restore/camera-view.db
+sqlite3 ~/restore/camera-view.db 'PRAGMA integrity_check;'                      # expect: ok
+sqlite3 ~/restore/camera-view.db 'SELECT COUNT(*) FROM camera_verdicts;'
+sqlite3 ~/restore/camera-view.db 'SELECT MAX(observed_at) FROM hotset_verdict_history_v2;'
 ```
 
-Record the integrity output, the row count and the newest `observed_at`.
+The database tables are `camera_verdicts` and `hotset_verdict_history_v2`
+(migration `0017` retired the v1 history tables, so a missing
+`hotset_verdict_history` is expected, not a failure). Record the integrity
+output, the row count and the newest `observed_at`.
 Full procedure: [sqlite_backup_restore.md](sqlite_backup_restore.md). If the
 restore fails (non-`ok` integrity, unreadable archive, missing table), stop:
 record the exact command, output and archive name, and open a bug on #581
@@ -183,6 +278,11 @@ Pass: exit 0 with `status=pass`, `sqlite_integrity=ok`, `zero_data_loss=true`
 and primary/secondary row parity. `redis_status=skipped` is acceptable only
 when no Redis exists in the deployment.
 
+Scope: the drill seeds its own WAL-mode primary and snapshots it, so it proves
+the archive/restore mechanism end to end. Section 5 proves the real staging
+archive. Do not present the drill alone as proof that production data survives a
+restore.
+
 ## 7. Exit criteria
 
 | # | Artifact | Pass condition |
@@ -190,7 +290,7 @@ when no Redis exists in the deployment.
 | 1 | Smoke JSON | exit 0 before the window starts |
 | 2 | Soak probe JSONs | every run exit 0; final artifact `ready`, ratio >= 0.95, p95 < 250 ms, `model_loaded=true`, non-loopback targets |
 | 3 | `docker stats` samples | cover the window; no sustained saturation |
-| 4 | Backup evidence | 03:15 ICT archive in `r2:homelab-backup/warded/`; restore `integrity_check=ok`; row count and `MAX(observed_at)` recorded |
+| 4 | Backup evidence | 03:15 ICT archive in `r2:<bucket>/warded/`; restore `integrity_check=ok`; row count and `MAX(observed_at)` recorded |
 | 5 | Failover drill JSON | `status=pass`, row parity, `zero_data_loss=true` |
 
 Stop conditions — do not open the evidence PR if any occurred: a soak run

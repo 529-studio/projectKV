@@ -25,15 +25,27 @@ If any entry condition is missing, stop here; nothing below can compensate.
 ## 2. Strict gates
 
 ```bash
-python3 tools/ci/check_evidence_integrity.py --verify-all --strict
 python3 tools/ci/check_evidence_integrity.py --file docs/reports/s20_p1_staging_verification_final.json --strict
+python3 tools/ci/check_evidence_integrity.py --file docs/reports/s20_p1_staging_failover_drill.json --strict
 python3 tools/docs/docs_lint.py
+
+# Informational, expected non-zero: compare against the count you recorded on dev
+# before the window instead of demanding exit 0.
+python3 tools/ci/check_evidence_integrity.py --verify-all --strict > /tmp/verify_all.txt 2>&1
+echo "exit=$?"; grep -c '^\s*\[' /tmp/verify_all.txt
 ```
 
-All three must exit 0. Known wrinkle: `--verify-all --strict` flags older
-baseline-grandfathered Sprint 10 artifacts. That is pre-existing Sprint 10
-cleanup, not a #581 defect; it may be waived by the maintainer with the
-baseline file referenced in the PR description. Everything else must be clean.
+- **The two per-file `--strict` runs must exit 0.** This is the gate on the new
+  evidence; there is no waiving it.
+- **`docs_lint.py` must report 0 new and 0 stale** (its baseline count is allowed
+  to grow only if the human approves).
+- **`--verify-all --strict` is known to exit 1.** It re-judges every historical
+  artifact, including Sprint 10 files that predate the current rules; on `dev` at
+  the time of writing it prints 16 violations and exits 1. Record that count
+  before the window (`--verify-all --strict` on `dev`), then require the same
+  count after: any new violation belongs to this PR and blocks it. Do not edit
+  Sprint 10 artifacts from an evidence branch, and do not put a failing command
+  in the PR body as if it passed.
 
 ## 3. Final evidence PR
 
