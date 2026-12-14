@@ -1,70 +1,12 @@
 # Lessons Index
 
 One row per engineering lesson. The full text lives in the linked file; this index
-is the only part an agent should read by default.
+is the only part an agent should read by default. Rows 1-61 are archived in
+[INDEX-archive.md](INDEX-archive.md); read that file when a task touches the older
+ingest, crawler or roadmap guardrails it records.
 
 |#|Lesson|Mandatory guardrail|File|
 |---|---|---|---|
-|1|Passing Unit Tests is Never Sufficient|Simulate client workflows end-to-end.|[L01](L01-passing-unit-tests-is-never-sufficient-upstream-waf-header.md)|
-|2|Sequence Inversion Risk|Document inversions; sequence tasks strictly.|[L02](L02-sequence-inversion-risk-invisible-downstream-divergence.md)|
-|3|Completion Claims|Verify against live endpoints before completion claims.|[L03](L03-completion-claims-vs-production-reality-gap.md)|
-|4|Tooling & Environment Discrepancies|Support standalone binaries and containerized runtimes.|[L04](L04-tooling-environment-discrepancies-on-host-platforms.md)|
-|5|Zero-Emoji Standard|Zero emoji in UI and backend logs; monochromatic SVGs.|[L05](L05-zero-emoji-standard-telemetry-stream-corruption.md)|
-|6|Single-Threaded HTTP vs Concurrent Go|Concurrent requests from Go workers require thread safety.|[L06](L06-single-threaded-http-servers-vs-concurrent-go-dispatchers.md)|
-|7|Upstream Timestamp Mismatch & Mock Blind Spots|Normalize time series before joining; cut mock blind spots.|[L07](L07-upstream-timestamp-resolution-mismatch-mock-contract-blind.md)|
-|8|GitHub Actions Billing & Duplicate Jobs|Fold steps into existing jobs; cut separate job overhead.|[L08](L08-github-actions-billing-ceiling-rounding-duplicate.md)|
-|9|Competing Sources of Truth & Silent Drift|Never hardcode state that can be derived.|[L09](L09-competing-sources-of-truth-silent-drift-ghost-camera.md)|
-|10|CD Pipeline Configuration|Avoid ad-hoc Portainer edits.|[L10](L10-cd-pipeline-configuration-overwrite-environment-propagation.md)|
-|11|Scheduled Pipelines|Separate scheduled pipelines and proxy caches.|[L11](L11-decoupled-scheduled-pipelines-vs-on-demand-proxy-caches.md)|
-|12|ML Model Classes|Business scoring formulas must mirror model classes.|[L12](L12-machine-learning-model-classes-vs-domain-business-formulas.md)|
-|13|Ground-Truth Baselines|Isolate cameras with predictable, extreme baselines.|[L13](L13-ground-truth-smoke-test-baselines-vs-anecdotal-spot-checking.md)|
-|14|Active Labeling|Never fabricate labels or substitute mock frames.|[L14](L14-active-labeling-effort-vs-passive-environmental-data.md)|
-|15|Empirical Auditing|Safety-critical evaluation requires authentic positives.|[L15](L15-empirical-ground-truth-auditing-cold-start-capacity.md)|
-|16|Heterogeneous Distributed Microservices|Distribute microservices by hardware affinity.|[L16](L16-heterogeneous-distributed-microservices-multi-endpoint.md)|
-|17|CCTV Viewport Limits|Calibrate visual saturation floors from geometry.|[L17](L17-instantaneous-cctv-camera-viewport-physical-limits-vs.md)|
-|18|High-Frequency Telemetry|Retain self-hosted OpenVINO for local inference.|[L18](L18-high-frequency-edge-telemetry-vs-cloud-vlm-economics-the.md)|
-|19|Unit-Test Trap|Parameter calibration must be empirical.|[L19](L19-the-unit-test-verification-trap-the-parameter-calibration.md)|
-|20|VPN SPOF|Local neural compute incurs $0 API cost; fails gracefully.|[L20](L20-vpn-spof-graceful-degradation-decoupling-cloud-daily.md)|
-|21|S3-Compatible Cloudflare R2 Integration|Set UsePathStyle = true in AWS SDK Go v2 for R2.|[L21](L21-s3-compatible-cloudflare-r2-integration-path-style-routing.md)|
-|22|Plaintext Credential Exposure Prevention|Zero secret fallbacks; load dynamically or fail fast.|[L22](L22-plaintext-credential-exposure-prevention-benchmark.md)|
-|23|YOLO Activation Summation|Raw output tensors require NMS.|[L23](L23-yolo-anchor-activation-summation-vs-object-counts-missing.md)|
-|24|Decoupled Multimodal Hybrid Architecture|Retain local inference; guard cloud VLMs with quotas.|[L24](L24-decoupled-multimodal-hybrid-architecture-quota-guarded-dual.md)|
-|25|CI Linter Schema Flakiness|Set verify: false in golangci-lint-action.|[L25](L25-ci-linter-schema-validation-flakiness-toolchain-version.md)|
-|26|GitHub Issue Auto-Closing Semantics|PR description must start with Close #<number>.|[L26](L26-github-issue-auto-closing-keyword-semantics-vs-descriptive.md)|
-|27|Centralized Collaborative Team Labeling|Dual-driver List(ctx, prefix) for local/cloud storage.|[L27](L27-centralized-collaborative-team-labeling-over-local.md)|
-|28|Zero Unauthenticated Dev Endpoints|Dev endpoints require dev token auth.|[L28](L28-zero-unauthenticated-dev-endpoints-fail-closed-developer.md)|
-|29|Perception Fixes|Standard NMS with letterbox preprocessing.|[L29](L29-perception-layer-fixes-vs-scoring-hacks-empirical.md)|
-|30|Capacity Floors|Enrich camera catalog with corridor capacity.|[L30](L30-uniform-capacity-floors-vs-physical-corridor-geometry.md)|
-|31|Environmental Triggers|Rain triggers archive flood frames.|[L31](L31-active-environmental-opportunism-continuous-cloud-label.md)|
-|32|Affordance Collision|Brackets reserved for badges; click cooldowns.|[L32](L32-affordance-collision-client-side-rate-limit-cooldown-in.md)|
-|33|Secret Sanitizer|SecretSanitizer() wraps responses; hysteresis.|[L33](L33-defense-in-depth-secret-sanitization-hysteresis-filtering.md)|
-|34|Sound Solutions|Never anchor effort to shortcuts.|[L34](L34-architectural-psychological-priority-sound-solutions.md)|
-|35|Holistic Repository Docs Maintenance|Audit and sync all affected docs across repo.|[L35](L35-holistic-repository-knowledge-maintenance-vs-isolated.md)|
-|36|Notification Modulith|internal/notify has zero sibling imports; 30m debounce.|[L36](L36-leaf-modulith-notification-infrastructure-30-minute-sliding.md)|
-|37|Labeling Paradigms|Distinguish eval from train sets; no frame diff.|[L37](L37-data-labeling-paradigms-why-frame-diff-fails-in-outdoor.md)|
-|38|Arterial Saturation|Stale metrics degrade to Unknown, never Clear.|[L38](L38-trust-safety-for-arterial-saturation-status-degradation.md)|
-|39|Heuristic Ground-Truth|Never generate ground-truth with heuristic rules.|[L39](L39-heuristic-ground-truth-pollution-vs-empirical-directional.md)|
-|40|Harvester|Edge runtime telemetry with rain cooldowns.|[L40](L40-autonomous-zero-vlm-harvester-architecture-dual-trigger.md)|
-|41|Airborne Radar|Calibrate radar reflectivity to mm/h; fix alpha.|[L41](L41-airborne-radar-reflectivity-dbz-vs-ground-surface.md)|
-|42|Map Coordinate|Toolbars occupy dedicated row to avoid collision.|[L42](L42-map-overlay-coordinate-zoning-hierarchical-collision.md)|
-|43|Tile Server|Zoom 7 bounds tile grid; avoid blank fallbacks.|[L43](L43-upstream-tile-server-zoom-ceiling-silent-200-ok-placeholder.md)|
-|44|Spatial Aggregator|Sync in-memory aggregator with store TTL.|[L44](L44-in-memory-spatial-aggregator-ttl-synchronization-multi-lens.md)|
-|45|Crowdsourced Ground-Truth|internal/feedback zero sibling imports; salted IP.|[L45](L45-crowdsourced-ground-truth-ingestion-ip-hashed-privacy-and.md)|
-|46|Standalone Harvesting CLI|auto_harvest.py builds Draft-07 manifests.|[L46](L46-standalone-automated-data-harvesting-offline-evaluation.md)|
-|47|Web Labeler Active Learning|LabelFilterStatus in /labeler approval workflow.|[L47](L47-web-labeler-active-learning-flywheel-provenance-badging-and.md)|
-|48|Zero-VLM OpenVINO Segmentation|Validate FP16 models within 30s hotset budget.|[L48](L48-zero-vlm-self-hosted-flood-segmentation-openvino-model.md)|
-|49|Object Enumeration|ListDirectories uses S3 delimiters.|[L49](L49-unbounded-object-enumeration-vs-s3-delimiter-hierarchy.md)|
-|50|Waterway|Whitelist roads, filter waterway nodes.|[L50](L50-waterway-bridge-footing-sensor-hygiene-exclusion-of-non.md)|
-|51|Partition|Thread-safe labelCache with 60s TTL.|[L51](L51-partition-object-scalability-client-pacing-in-active.md)|
-|52|Go Select|Labeled loop break ensures clean termination.|[L52](L52-go-select-break-concurrency-fallacy-heuristic-ground-truth.md)|
-|53|Active Learning|FilterSnapshots sources from local storage and R2.|[L53](L53-active-learning-queue-desync-dual-storage-frame-routing-in.md)|
-|56|Off-Box Guardrails|Host guard enforces AVX2 for training.|[L56](L56-off-box-training-guardrails-yolov8-segmentation-dataset.md)|
-|55|Crowdsource Feedback Modulith|Feedback has zero sibling imports.|[L55](L55-the-crowdsource-feedback-black-hole-decoupled-leaf-modulith.md)|
-|57|Bot Token Leak Defense|SanitizeBytes scrubs token before logging.|[L57](L57-telegram-bot-token-leak-vectors-word-boundary-regex.md)|
-|58|Parity Alert Single-Source|Exported pure function notify.BuildFloodAlert.|[L58](L58-parity-verification-illusion-single-source-alert-generation.md)|
-|59|Docs Link Rot Prevention|Moved docs proven byte-identical before reference rewrite.|[L59](L59-documentation-cross-reference-rot-links-to-never-merged-files.md)|
-|60|Read Tiering & Budget|Always-loaded <=36KB, <=16KB/file (INDEX 20KB); on-demand <=25KB.|[L60](L60-read-frequency-is-the-cost-multiplier-documentation-tiering.md)|
-|61|One Decision, One File ADR|Do not append successor decisions; use separate ADR files.|[L61](L61-one-decision-one-file-adr-register-that-embeds-its-successors.md)|
 |62|Offline SAM Pre-Labeling Parity|Host guard enforces AVX2; decouple local from R2 snapshot.|[L62](L62-offline-sam-prelabeling-provenance-and-dual-layer-storage-parity.md)|
 |63|VLM Array Unmarshal|cvclient falls back to []verdictJSON, extracts arr[0].|[L63](L63-vlm-structured-output-variance-and-array-unmarshal-resilience.md)|
 |64|First Segmentation OpenVINO|water_puddle IoU must beat null baseline.|[L64](L64-first-segmentation-cycle-openvino-fp16-and-map-gating.md)|
@@ -141,4 +83,22 @@ is the only part an agent should read by default.
 |135|Grafana PromQL Parity|Grafana v10 locked Asia/Ho_Chi_Minh; assert metric names.|[554](554-grafana-prometheus-dashboards.md)|
 |136|60-Cam Burst Backlog|CVServer request_queue_size=128; gate P95<=200ms, <1% err.|[555](555-int8-cv-60-camera-stress-benchmark.md)|
 |137|SQLite WAL Failover Drill|Isolated VACUUM INTO drill verifies row parity & integrity.|[556](556-automated-sqlite-failover-drill.md)|
-> Numbering note: Lesson 54 does not exist; numbers are preserved as cited.
+|138|Mobile Push Playwright Export|Static `output: 'export'` needs `npx serve out`; inject Notification permission via addInitScript.|[569](569-s20-mobile-push-playwright.md)|
+|139|Lore Ontology Predicate Drift|Ontology-only changes need `lore doctor`; ingest reports success regardless.|[573](573-lore-ontology-28-predicates.md)|
+|140|Multi-Point Detour Ranking|Add `detours[]` without breaking `detour`; rank server-side.|[578](578-multi-point-detour-ranking.md)|
+|141|Multi-Segment Commute|Optional `waypoint`, hard cap 3 segments, keep 1-hop edge tests.|[579](579-multi-segment-commute-builder.md)|
+|142|Mobile Zoom Gesture Isolation|`touch-none` only while zoomed; archive lookup never blocks the gesture.|[580](580-camera-zoom-timelapse.md)|
+|143|Release Evidence Contract|A registered metric is not a live one; no monitoring stack on the measured host.|[581](581-s20-release-evidence-soak.md)|
+|144|GPU Image Portability|A CUDA image cannot serve a Celeron host; pin ORT CPU and slim deps.|[587](587-cv-engine-cpu-slim-migration.md)|
+|145|ORT Threads & 503 Semantics|ORT threads 1/1 by default; split `no_model` from `queue_timeout`.|[591](591-cv-pipeline-efficiency.md)|
+|146|Luma-Diff Pre-Filter|Gate frames on cheap luma diff before inference; blackout and ROI first.|[593](593-cv-luma-diff-prefilter-adaptive-cadence.md)|
+|147|Fallback Profile Gating|Gate optional services with `profiles:`; a plain stack update must not start them.|[596](596-warded-model-fallback-profile.md)|
+|148|Feed Breaker & Stale Fallback|Per-camera breakers, bounded stale verdicts, no retry storms.|[601](601-harvester-camera-feed-breaker-and-stale-fallback.md)|
+|149|Perception Honesty Guard|Untrained gates and empty detections render UNKNOWN, never a guessed class.|[608](608-p0-perception-honesty-guard.md)|
+|150|Slim Engine Contract|One runtime, `/predict` v2; delete speculative outputs, do not flag them.|[608](608-p1-slim-engine.md)|
+|151|Severity-Only Backend|Backend persists exactly what the engine measured; no derived depth.|[608](608-p2-slim-backend.md)|
+|152|Slim Web Surfaces|Delete deprecated UI and align client types with the Go contract.|[608](608-p3-slim-web.md)|
+|153|Teacher Pre-Labels|COCO teacher pre-labels can run a pipeline but never sign its gate.|[608](608-p4-teacher-prelabels-and-honest-gate.md)|
+|154|Gate Provenance|Derive provenance from data; never stamp it; missing provenance fails.|[608](608-p5-gate-provenance-and-doc-truth.md)|
+|155|Orphaned Toolchain Removal|Remove producer, ops surface and CI step together; never skip a dead test.|[617](617-forecast-toolchain-orphan.md)|
+|156|Catalog Field Ownership|Two scheduled writers on one generated file is a bug; assert ownership.|[635](635-camera-catalog-single-owner-liveness.md)|
