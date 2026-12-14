@@ -1,7 +1,7 @@
 -include .env
 export
 
-.PHONY: all dev-all dev-node dev-web crawl help install setup-hooks dev-go dev-cv dev-model dev-api build-go test-go test-model lint-go swagger geo-enrich test-enrich normalize-roads curate-hotset hex-polygons docs-lint test-docs evidence-lint lint-deploy test-ci test-eval test-harvester benchmark-mock benchmark-real smoke-eval collect-frames dataset-progress r2-setup r2-ls r2-size auto-harvest batch-auto-label ingest-proofs sprint-close test-deploy restore-drill cull-dead-cameras test-cull-cameras test-train collect-detect-frames build-detect-dataset prelabel-detect import-detect-labels train-detect export-detect eval-detect calibrate-detect-thresholds test-detect
+.PHONY: all dev-all dev-node dev-web crawl help install setup-hooks dev-go dev-cv dev-model dev-api build-go test-go test-model lint-go swagger geo-enrich test-enrich normalize-roads curate-hotset hex-polygons docs-lint test-docs test-tools evidence-lint lint-deploy test-ci test-eval test-harvester benchmark-mock benchmark-real smoke-eval collect-frames dataset-progress r2-setup r2-ls r2-size auto-harvest batch-auto-label ingest-proofs sprint-close test-deploy restore-drill cull-dead-cameras test-cull-cameras test-train collect-detect-frames build-detect-dataset prelabel-detect import-detect-labels train-detect export-detect eval-detect calibrate-detect-thresholds test-detect
 
 # #608 P4 Vietnamese detector defaults (real frames -> four-class YOLOv8n).
 SEED ?= 42
@@ -74,6 +74,7 @@ help:
 	@echo "  make test-enrich     - Run unit tests for geo-enrich tool"
 	@echo "  make docs-lint       - Enforce the context budget, ADR numbers, links and prose rules"
 	@echo "  make test-docs       - Run unit tests for the docs-lint gate"
+	@echo "  make test-tools      - Run unit tests for tools/ops probes"
 	@echo "  make evidence-lint   - Enforce evidence integrity, temporal invariants and anti-spoofing"
 	@echo "  make lint-deploy     - Lint and validate deployment manifests and invariants (S12-T1)"
 	@echo "  make test-ci         - Run unit tests for evidence integrity gate"
@@ -159,6 +160,9 @@ docs-lint:
 
 test-docs:
 	python3 -m unittest discover -s tools/docs -p "*_test.py"
+
+test-tools:
+	python3 -m unittest discover -s tools/ops -p "test_*.py"
 
 evidence-lint:
 	python3 tools/ci/check_evidence_integrity.py --verify-all

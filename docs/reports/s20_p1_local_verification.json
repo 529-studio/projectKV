@@ -1,0 +1,871 @@
+{
+  "adr": "ADR-014",
+  "backend": {
+    "dashboard_parity": {
+      "complete": true,
+      "missing": [],
+      "present": [
+        "warded_corridor_active_count",
+        "warded_camera_offline_count",
+        "warded_uptime_seconds",
+        "warded_litestream_lag_seconds",
+        "warded_cv_inference_latency_ms",
+        "warded_ingest_queue_depth",
+        "warded_http_requests_total",
+        "warded_http_request_duration_seconds_bucket"
+      ],
+      "required": [
+        "warded_corridor_active_count",
+        "warded_camera_offline_count",
+        "warded_uptime_seconds",
+        "warded_litestream_lag_seconds",
+        "warded_cv_inference_latency_ms",
+        "warded_ingest_queue_depth",
+        "warded_http_requests_total",
+        "warded_http_request_duration_seconds_bucket"
+      ]
+    },
+    "metrics": {
+      "body_bytes": 3225,
+      "content_type": "text/plain; version=0.0.4; charset=utf-8",
+      "error": null,
+      "http_status": 200,
+      "metric_names": [
+        "warded_camera_offline_count",
+        "warded_corridor_active_count",
+        "warded_cv_frame_dedup_skips_total",
+        "warded_cv_inference_latency_ms",
+        "warded_harvester_breaker_skips_total",
+        "warded_harvester_degraded_cameras_total",
+        "warded_hotset_camera_breaker_skips_total",
+        "warded_hotset_degraded_cameras_total",
+        "warded_hotset_stale_fallbacks_total",
+        "warded_http_request_duration_seconds_bucket",
+        "warded_http_request_duration_seconds_count",
+        "warded_http_request_duration_seconds_sum",
+        "warded_http_requests_total",
+        "warded_ingest_queue_depth",
+        "warded_litestream_lag_seconds",
+        "warded_uptime_seconds"
+      ],
+      "parse_error": null,
+      "sample_count": 27,
+      "url": "http://127.0.0.1:3000/metrics"
+    }
+  },
+  "branch": {
+    "head_commit": "f28611b",
+    "head_commit_subject": "Merge pull request #641 from 529-studio/chore/camera-catalog-resync-20261213-63",
+    "name": "ops/581-release-evidence-soak",
+    "target_branch": "dev"
+  },
+  "conclusion": {
+    "local_live_verified": true,
+    "next_owner": "giangdq (Track 2 operator handoff)",
+    "readiness_reason": "This workstation's python3 3.14.6 has no onnxruntime installed, so the cv-engine ran in standby and every POST /predict answered 503 with X-CV-Reject-Reason: no_model. Tailscale and staging targets were unreachable from this host, so no staging soak, scrape sample or canary promotion is claimed here. Track 2 evidence is an operator handoff.",
+    "readiness_status": "not_ready",
+    "staging_soak_claimed": false
+  },
+  "cv_engine": {
+    "healthz": {
+      "error": null,
+      "http_status": 200,
+      "payload": {
+        "backend": "ort",
+        "camera_policy_status": "unconfigured",
+        "cameras_allowlisted": 0,
+        "error": null,
+        "model_loaded": false,
+        "policy_version": null,
+        "service": "cv-engine",
+        "status": "healthy",
+        "timestamp": 1797176764
+      },
+      "payload_error": null,
+      "url": "http://127.0.0.1:8000/healthz"
+    },
+    "metric_parity": {
+      "complete": true,
+      "missing": [],
+      "present": [
+        "cv_queue_active_inferences",
+        "cv_queue_queued_inferences",
+        "cv_queue_in_flight",
+        "cv_queue_max_depth",
+        "cv_queue_concurrency_limit",
+        "cv_queue_shed_total",
+        "cv_queue_processed_total",
+        "cv_adaptive_downscale_active",
+        "cv_model_loaded"
+      ],
+      "required": [
+        "cv_queue_active_inferences",
+        "cv_queue_queued_inferences",
+        "cv_queue_in_flight",
+        "cv_queue_max_depth",
+        "cv_queue_concurrency_limit",
+        "cv_queue_shed_total",
+        "cv_queue_processed_total",
+        "cv_adaptive_downscale_active",
+        "cv_model_loaded"
+      ]
+    },
+    "metrics": {
+      "body_bytes": 1275,
+      "content_type": "text/plain; version=0.0.4; charset=utf-8",
+      "error": null,
+      "http_status": 200,
+      "metric_names": [
+        "cv_adaptive_downscale_active",
+        "cv_model_loaded",
+        "cv_queue_active_inferences",
+        "cv_queue_concurrency_limit",
+        "cv_queue_in_flight",
+        "cv_queue_max_depth",
+        "cv_queue_processed_total",
+        "cv_queue_queued_inferences",
+        "cv_queue_shed_total"
+      ],
+      "parse_error": null,
+      "sample_count": 9,
+      "url": "http://127.0.0.1:8000/metrics"
+    }
+  },
+  "dr_drill": {
+    "captured_on": "2026-12-13",
+    "checks": {
+      "pragma_integrity_check": "ok",
+      "row_parity": "primary == secondary (51 verdicts, 10 push_subscriptions)",
+      "wal_committed_record_survived": "cam_wal_live=FLOODED_DEEP",
+      "zero_data_loss": true
+    },
+    "command": "bash tools/dr/failover_drill.sh --report-json /tmp/dr_581.json",
+    "exit_code": 0,
+    "notes": "Redis probe skipped because REDIS_ADDR was not configured; the SQLite single-writer path was verified end to end on this workstation.",
+    "report": {
+      "duration_seconds": 0,
+      "primary_counts": {
+        "push_subscriptions": 10,
+        "verdicts": 51
+      },
+      "redis_status": "skipped",
+      "secondary_counts": {
+        "push_subscriptions": 10,
+        "verdicts": 51
+      },
+      "sqlite_integrity": "ok",
+      "status": "pass",
+      "zero_data_loss": true
+    },
+    "report_path": "/tmp/dr_581.json",
+    "timestamp_in_report": false,
+    "unit_test": {
+      "command": "python3 -m unittest tools/dr/test_failover_drill.py",
+      "duration_s": 0.062,
+      "exit_code": 0,
+      "result": "OK",
+      "tests_run": 1
+    }
+  },
+  "environment": "local_process",
+  "environment_scope": "local_process: probe targets are processes reachable from this host; this is not a staging deployment",
+  "frames": [
+    {
+      "height": 288,
+      "name": "frame_56de42f611f398ec0c481299.jpg",
+      "sha256": "93beb6f6b284ed8bf821a9f4857c0a90b966f1fa771d6826714ec385275f3568",
+      "size_bytes": 35156,
+      "width": 512
+    },
+    {
+      "height": 288,
+      "name": "frame_583f969161cfea0012cf68f7.jpg",
+      "sha256": "1caa1876717404084082dea077682286c6ff6b6ce05c3baf941eef01fa20c2da",
+      "size_bytes": 41203,
+      "width": 512
+    },
+    {
+      "height": 288,
+      "name": "frame_59ca317602eb490011a0a408.jpg",
+      "sha256": "c94bd361a10d6a0e47b228f6d0b4d79dc66b81ee58c72316ae9f4dc45221109d",
+      "size_bytes": 35623,
+      "width": 512
+    },
+    {
+      "height": 288,
+      "name": "frame_5a6065c58576340017d06615.jpg",
+      "sha256": "4efafabf9a79b31519b99fcd9b2b0a064dba48fac6a86387c7c97424a4eaaabc",
+      "size_bytes": 46958,
+      "width": 512
+    },
+    {
+      "height": 288,
+      "name": "frame_6623e8da6f998a001b2524a6.jpg",
+      "sha256": "e0afd38e3841cb26695c21a91abdca4d6a470c1c5a4eab69cae39591691cdf6a",
+      "size_bytes": 40326,
+      "width": 512
+    },
+    {
+      "height": 288,
+      "name": "frame_6623f4df6f998a001b2528eb.jpg",
+      "sha256": "28e4890a78571aed198e6d3648445e8f2efec364247db483172d963f198cddf2",
+      "size_bytes": 37797,
+      "width": 512
+    },
+    {
+      "height": 288,
+      "name": "frame_662b7ce71afb9c00172dc676.jpg",
+      "sha256": "72793d533e199b5c9973de05ae20132b1fe2480b2ab9bd627f81f042d4959a52",
+      "size_bytes": 41413,
+      "width": 512
+    },
+    {
+      "height": 288,
+      "name": "frame_662b86c41afb9c00172dd31c.jpg",
+      "sha256": "2bb6ea254f28247d7644a094d404c6cb914493c516861599a2bd0f58bd4fb626",
+      "size_bytes": 47854,
+      "width": 512
+    }
+  ],
+  "generated_at": "2026-12-13T15:46:04.417585Z",
+  "issue": 581,
+  "load_probe": {
+    "cache_hits": 0,
+    "concurrency": 10,
+    "latency_ms": {
+      "max": 6.23,
+      "mean": 4.47,
+      "min": 2.07,
+      "p50": 4.56,
+      "p90": 5.74,
+      "p95": 5.87,
+      "p99": 6.13,
+      "sample_count": 30
+    },
+    "ok_responses": 0,
+    "predict_url": "http://127.0.0.1:8000/predict",
+    "reject_reason_counts": {
+      "no_model": 30
+    },
+    "requests": 30,
+    "requests_detail": [
+      {
+        "cache_hit": false,
+        "camera_id": "56de42f611f398ec0c481299",
+        "engine_latency_ms": 3.75,
+        "error": null,
+        "frame": "frame_56de42f611f398ec0c481299.jpg",
+        "http_status": 503,
+        "index": 0,
+        "latency_ms": 4.96,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "583f969161cfea0012cf68f7",
+        "engine_latency_ms": 3.84,
+        "error": null,
+        "frame": "frame_583f969161cfea0012cf68f7.jpg",
+        "http_status": 503,
+        "index": 1,
+        "latency_ms": 5.38,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "59ca317602eb490011a0a408",
+        "engine_latency_ms": 4.63,
+        "error": null,
+        "frame": "frame_59ca317602eb490011a0a408.jpg",
+        "http_status": 503,
+        "index": 2,
+        "latency_ms": 5.7,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "5a6065c58576340017d06615",
+        "engine_latency_ms": 4.43,
+        "error": null,
+        "frame": "frame_5a6065c58576340017d06615.jpg",
+        "http_status": 503,
+        "index": 3,
+        "latency_ms": 5.88,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "6623e8da6f998a001b2524a6",
+        "engine_latency_ms": 3.14,
+        "error": null,
+        "frame": "frame_6623e8da6f998a001b2524a6.jpg",
+        "http_status": 503,
+        "index": 4,
+        "latency_ms": 4.22,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "6623f4df6f998a001b2528eb",
+        "engine_latency_ms": 2.87,
+        "error": null,
+        "frame": "frame_6623f4df6f998a001b2528eb.jpg",
+        "http_status": 503,
+        "index": 5,
+        "latency_ms": 3.67,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "662b7ce71afb9c00172dc676",
+        "engine_latency_ms": 3.94,
+        "error": null,
+        "frame": "frame_662b7ce71afb9c00172dc676.jpg",
+        "http_status": 503,
+        "index": 6,
+        "latency_ms": 5.73,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "662b86c41afb9c00172dd31c",
+        "engine_latency_ms": 4.28,
+        "error": null,
+        "frame": "frame_662b86c41afb9c00172dd31c.jpg",
+        "http_status": 503,
+        "index": 7,
+        "latency_ms": 5.86,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "56de42f611f398ec0c481299",
+        "engine_latency_ms": 2.84,
+        "error": null,
+        "frame": "frame_56de42f611f398ec0c481299.jpg",
+        "http_status": 503,
+        "index": 8,
+        "latency_ms": 4.42,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "583f969161cfea0012cf68f7",
+        "engine_latency_ms": 4.32,
+        "error": null,
+        "frame": "frame_583f969161cfea0012cf68f7.jpg",
+        "http_status": 503,
+        "index": 9,
+        "latency_ms": 6.23,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "59ca317602eb490011a0a408",
+        "engine_latency_ms": 3.32,
+        "error": null,
+        "frame": "frame_59ca317602eb490011a0a408.jpg",
+        "http_status": 503,
+        "index": 10,
+        "latency_ms": 4.14,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "5a6065c58576340017d06615",
+        "engine_latency_ms": 2.4,
+        "error": null,
+        "frame": "frame_5a6065c58576340017d06615.jpg",
+        "http_status": 503,
+        "index": 11,
+        "latency_ms": 3.17,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "6623e8da6f998a001b2524a6",
+        "engine_latency_ms": 2.55,
+        "error": null,
+        "frame": "frame_6623e8da6f998a001b2524a6.jpg",
+        "http_status": 503,
+        "index": 12,
+        "latency_ms": 3.27,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "6623f4df6f998a001b2528eb",
+        "engine_latency_ms": 3.27,
+        "error": null,
+        "frame": "frame_6623f4df6f998a001b2528eb.jpg",
+        "http_status": 503,
+        "index": 13,
+        "latency_ms": 3.7,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "662b7ce71afb9c00172dc676",
+        "engine_latency_ms": 2.58,
+        "error": null,
+        "frame": "frame_662b7ce71afb9c00172dc676.jpg",
+        "http_status": 503,
+        "index": 14,
+        "latency_ms": 3.23,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "662b86c41afb9c00172dd31c",
+        "engine_latency_ms": 3.52,
+        "error": null,
+        "frame": "frame_662b86c41afb9c00172dd31c.jpg",
+        "http_status": 503,
+        "index": 15,
+        "latency_ms": 4.88,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "56de42f611f398ec0c481299",
+        "engine_latency_ms": 2.62,
+        "error": null,
+        "frame": "frame_56de42f611f398ec0c481299.jpg",
+        "http_status": 503,
+        "index": 16,
+        "latency_ms": 4.21,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "583f969161cfea0012cf68f7",
+        "engine_latency_ms": 2.1,
+        "error": null,
+        "frame": "frame_583f969161cfea0012cf68f7.jpg",
+        "http_status": 503,
+        "index": 17,
+        "latency_ms": 3.89,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "59ca317602eb490011a0a408",
+        "engine_latency_ms": 2.81,
+        "error": null,
+        "frame": "frame_59ca317602eb490011a0a408.jpg",
+        "http_status": 503,
+        "index": 18,
+        "latency_ms": 4.71,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "5a6065c58576340017d06615",
+        "engine_latency_ms": 3.64,
+        "error": null,
+        "frame": "frame_5a6065c58576340017d06615.jpg",
+        "http_status": 503,
+        "index": 19,
+        "latency_ms": 5.29,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "6623e8da6f998a001b2524a6",
+        "engine_latency_ms": 3.62,
+        "error": null,
+        "frame": "frame_6623e8da6f998a001b2524a6.jpg",
+        "http_status": 503,
+        "index": 20,
+        "latency_ms": 5.24,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "6623f4df6f998a001b2528eb",
+        "engine_latency_ms": 3.55,
+        "error": null,
+        "frame": "frame_6623f4df6f998a001b2528eb.jpg",
+        "http_status": 503,
+        "index": 21,
+        "latency_ms": 4.99,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "662b7ce71afb9c00172dc676",
+        "engine_latency_ms": 3.56,
+        "error": null,
+        "frame": "frame_662b7ce71afb9c00172dc676.jpg",
+        "http_status": 503,
+        "index": 22,
+        "latency_ms": 5.09,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "662b86c41afb9c00172dd31c",
+        "engine_latency_ms": 3.4,
+        "error": null,
+        "frame": "frame_662b86c41afb9c00172dd31c.jpg",
+        "http_status": 503,
+        "index": 23,
+        "latency_ms": 5.1,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "56de42f611f398ec0c481299",
+        "engine_latency_ms": 2.98,
+        "error": null,
+        "frame": "frame_56de42f611f398ec0c481299.jpg",
+        "http_status": 503,
+        "index": 24,
+        "latency_ms": 5.02,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "583f969161cfea0012cf68f7",
+        "engine_latency_ms": 2.18,
+        "error": null,
+        "frame": "frame_583f969161cfea0012cf68f7.jpg",
+        "http_status": 503,
+        "index": 25,
+        "latency_ms": 3.71,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "59ca317602eb490011a0a408",
+        "engine_latency_ms": 2.59,
+        "error": null,
+        "frame": "frame_59ca317602eb490011a0a408.jpg",
+        "http_status": 503,
+        "index": 26,
+        "latency_ms": 3.66,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "5a6065c58576340017d06615",
+        "engine_latency_ms": 2.53,
+        "error": null,
+        "frame": "frame_5a6065c58576340017d06615.jpg",
+        "http_status": 503,
+        "index": 27,
+        "latency_ms": 3.67,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "6623e8da6f998a001b2524a6",
+        "engine_latency_ms": 1.91,
+        "error": null,
+        "frame": "frame_6623e8da6f998a001b2524a6.jpg",
+        "http_status": 503,
+        "index": 28,
+        "latency_ms": 2.94,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      },
+      {
+        "cache_hit": false,
+        "camera_id": "6623f4df6f998a001b2528eb",
+        "engine_latency_ms": 1.52,
+        "error": null,
+        "frame": "frame_6623f4df6f998a001b2528eb.jpg",
+        "http_status": 503,
+        "index": 29,
+        "latency_ms": 2.07,
+        "model": null,
+        "reject_reason": "no_model",
+        "response_reason": "no_model",
+        "response_status": "standby",
+        "schema_version": 2,
+        "traffic_severity": null
+      }
+    ],
+    "response_status_counts": {
+      "standby": 30
+    },
+    "schema_versions": [
+      "2"
+    ],
+    "status_codes": {
+      "503": 30
+    },
+    "window": {
+      "duration_seconds": 0.015,
+      "end": "2026-12-13T15:46:04.417510Z",
+      "start": "2026-12-13T15:46:04.402534Z"
+    }
+  },
+  "probe": {
+    "issue": 581,
+    "name": "verify_release_readiness",
+    "track": "observability_and_readiness",
+    "version": "1.0.0"
+  },
+  "prometheus": null,
+  "provenance": {
+    "backend_url": "http://127.0.0.1:3000",
+    "bearer_token_configured": false,
+    "cv_url": "http://127.0.0.1:8000",
+    "dashboard": "/Users/thanhdatvu/repos/projectKV/docs/ops/grafana/projectkv-operations-dashboard.json",
+    "frame_count": 8,
+    "frames_dir": "/Users/thanhdatvu/repos/projectKV/docs/proofs/s12_t3",
+    "hostname": "DatVTs-MacBook-Pro.local",
+    "platform": "macOS-15.8.1-arm64-arm-64bit-Mach-O",
+    "prometheus_url": null,
+    "python_version": "3.14.6"
+  },
+  "readiness": {
+    "checks": [
+      {
+        "detail": "GET /metrics -> HTTP 200",
+        "name": "backend_metrics_reachable",
+        "ok": true
+      },
+      {
+        "detail": "dashboard references 8 metric families",
+        "name": "backend_dashboard_metric_count",
+        "ok": true
+      },
+      {
+        "detail": "all dashboard metrics exported",
+        "name": "backend_dashboard_metrics_complete",
+        "ok": true
+      },
+      {
+        "detail": "GET /healthz -> HTTP 200",
+        "name": "cv_healthz_reachable",
+        "ok": true
+      },
+      {
+        "detail": "healthz model_loaded=False, policy_status='unconfigured'",
+        "name": "cv_model_loaded",
+        "ok": false
+      },
+      {
+        "detail": "all 9 cv metrics exported",
+        "name": "cv_metrics_complete",
+        "ok": true
+      },
+      {
+        "detail": "0/30 responses were HTTP 200 with status=ok; status codes={'503': 30}",
+        "name": "predict_ok_responses",
+        "ok": false
+      },
+      {
+        "detail": "p95=5.87 ms (SLO < 250 ms); evaluated only when a real inference succeeded",
+        "name": "predict_p95_latency_under_250ms",
+        "ok": null
+      }
+    ],
+    "failed_checks": [
+      "cv_model_loaded",
+      "predict_ok_responses"
+    ],
+    "status": "not_ready"
+  },
+  "schema_version": 1,
+  "sprint": "S20",
+  "suites": {
+    "go_server_race": {
+      "command": "cd services/go-server && go test -race ./...",
+      "exit_code": 0,
+      "packages_fail": 0,
+      "packages_no_test_files": 4,
+      "packages_ok": 27,
+      "slowest_observed": "cmd/server 28.190s; internal/ws 7.493s"
+    },
+    "grafana_and_readiness_units": {
+      "command": "python3 -m unittest tools.ops.test_grafana_dashboards tools.ops.test_verify_release_readiness",
+      "duration_s": 7.101,
+      "result": "OK",
+      "tests_run": 29,
+      "verified_at": "2026-12-13T15:50:43Z"
+    },
+    "metrics_tailscale_cidr_probe": {
+      "cgnat_cidr": "<tailnet-cgnat-cidr>",
+      "command": "temporary in-package go test (removed after the run): AppEnv=production, RemoteAddr=<tailnet-peer-ip>",
+      "conclusion": "Tailscale CGNAT peers are not covered by DefaultAllowedCIDRs; METRICS_ALLOWED_CIDRS must include <tailnet-cgnat-cidr> for a tailnet scraper in production.",
+      "default_allowed_cidrs": [
+        "127.0.0.0/8",
+        "::1/128",
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16"
+      ],
+      "exit_code": 0,
+      "loopback_client_defaults": 200,
+      "probe_file_removed": true,
+      "tailnet_client_defaults": 403,
+      "tailnet_client_with_cgnat_cidr": 200
+    },
+    "web_unit": {
+      "cancelled": 0,
+      "command": "cd apps/web && npm test",
+      "duration_ms": 802.772916,
+      "exit_code": 0,
+      "fail": 0,
+      "pass": 443,
+      "runner": "node --experimental-strip-types --test 'src/**/*.test.ts'",
+      "skipped": 0,
+      "suites": 90,
+      "tests": 443,
+      "todo": 0
+    }
+  },
+  "task": "P1 - release evidence soak (Track 1: branch / local live verification)",
+  "window": {
+    "duration_seconds": 0.08,
+    "end": "2026-12-13T15:46:04.417574Z",
+    "start": "2026-12-13T15:46:04.337306Z"
+  }
+}
