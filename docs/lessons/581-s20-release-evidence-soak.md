@@ -126,6 +126,45 @@ actually ships.
 
 ---
 
+## 7. A Runbook Is Code: Verify It Against the Manifest, Not From Memory
+
+A second audit of Track 2 before handing it to the operator found six defects that
+would have failed inside the soak window rather than on paper. All of them were
+visible by reading the deployment manifest and the handler, and none needed staging
+access to catch:
+
+1. **The probe could not reach the backend at all.** `docker-compose.stg.yml`
+   publishes no host port, so `http://warded-backend:3000` resolves only inside the
+   Docker network. The runbook ran the probe in the host shell. Fix: run it as
+   `docker run --network "$NET" python:3.11-slim`, with `$NET` read from the running
+   container because the network is `${DOCKER_NETWORK:-core-network}`.
+2. **The CV engine was unreachable across hosts by default.**
+   `docker-compose.cv.yml` binds `${CV_BIND_ADDR:-127.0.0.1}:8000:8000`; without an
+   explicit tailnet bind, a cross-host soak can never connect.
+3. **An unconditional token requirement.** `/metrics` is gated only when
+   `APP_ENV=production` (`metrics.Handler.isClientAuthorized`), and the compose default
+   is `staging`. Asking the operator for a bearer token that does nothing is how a
+   harmless misconfiguration gets pasted into a ticket. The same fact cuts the other
+   way: never route `/metrics` through the public ingress.
+4. **A restore step with no download step.** `sqlite3 /restore/camera-view.db`
+   referenced a path nothing created, while the backup sidecar deletes its local
+   archive after upload. Fix: `rclone copyto` back into the sidecar's `/backup`
+   volume, then `docker cp`, with the bucket read from `BACKUP_BUCKET_NAME`.
+5. **A gate that could never pass.** Runbook B said all three strict commands must
+   exit 0, then admitted `--verify-all --strict` re-judges grandfathered Sprint 10
+   artifacts (measured: 16 violations, exit 1). Fix: per-file `--strict` is the gate;
+   the all-artifacts run is compared against its pre-window count.
+6. **Undocumented false-failure modes.** The probe counts `status: degraded`/`shed`
+   against its 0.95 ratio, so a blurred stored frame or a shed queue looks like a
+   broken deployment. Fix: a troubleshooting table keyed on `reject_reason_counts`.
+
+**Rule**: before assigning a runbook to an operator, execute its reachability and
+restore paths against the actual compose file and handler code, and assert that every
+command can succeed in the environment described. "The steps look right" is not
+verification, and an operator window is the most expensive place to discover it.
+
+---
+
 **Issue**: #581
 
 **Date**: 2026-12-14
