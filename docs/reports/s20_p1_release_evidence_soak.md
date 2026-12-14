@@ -9,7 +9,7 @@
 | Evidence tier | **Track 1 — branch / local live** (this report). Track 2 is an operator handoff. |
 | Readiness verdict | `not_ready` — honest: this host has no ONNX Runtime, no tailnet, no staging access |
 | Machine-readable artifact | [`s20_p1_local_verification.json`](s20_p1_local_verification.json) — written by probe 1.0.0, see §2.4 |
-| Track 2 status | **BLOCKED** — owner `giangdq`; runbooks `docs/runbooks/s20_p1_staging_soak.md` and `docs/runbooks/s20_p1_canary_promotion.md` (docs PR #644) |
+| Track 2 status | **BLOCKED** — owner `giangdq`; [Runbook A](../runbooks/s20_p1_staging_soak.md), [Runbook B](../runbooks/s20_p1_canary_promotion.md) |
 
 Sections: [1. Scope](#1-scope-and-adr-014-re-scope) ·
 [2. Track 1 results](#2-track-1-verified-results-branch--local-live) ·
@@ -49,7 +49,7 @@ Issue #581 was split into two tracks (per ADR-014):
 `vehicle_counts`, `quality`, `X-CV-Reject-Reason`), `GET /healthz`,
 `GET /metrics`; `warded-backend` — `GET /metrics` on **3000** with a non-empty
 scrape; `warded-backup` — daily SQLite archive path and failover drill.
-Background: `docs/lessons/581-s20-release-evidence-soak.md` (docs PR #644).
+Background: [`docs/lessons/581-s20-release-evidence-soak.md`](../lessons/581-s20-release-evidence-soak.md).
 
 ---
 
@@ -147,11 +147,8 @@ probe artifacts from `tools/ops/verify_release_readiness.py`, `docker stats`
 samples across the soak window, the 03:15 backup/restore check and the failover
 drill. The procedures live in the runbooks, not here:
 
-- Runbook A — `docs/runbooks/s20_p1_staging_soak.md` (staging soak and live evidence, operator)
-- Runbook B — `docs/runbooks/s20_p1_canary_promotion.md` (evidence PR and canary promotion, maintainer)
-
-Both runbooks ship in the docs PR #644; they are referenced by path rather than linked so
-this tooling PR does not carry dangling links before that PR lands.
+- [Runbook A — staging soak and live evidence (operator)](../runbooks/s20_p1_staging_soak.md)
+- [Runbook B — evidence PR and canary promotion (maintainer)](../runbooks/s20_p1_canary_promotion.md)
 
 ## 4. Gate commands run on this branch
 
