@@ -1,8 +1,11 @@
 # S20-P1 Runbook A — Staging Soak & Live Evidence (operator)
 
-Audience: operator `giangdq`. Issue: [#581](https://github.com/529-studio/projectKV/issues/581)
+Audience: operator `giangdq`. `giangdq` also holds the maintainer role for Track 2, so
+there is no handover: the only step they may not perform alone is merging their own
+evidence PR (Rule 5). The reviewer/merger is the other account with write access,
+`@thdat-vu`. Issue: [#581](https://github.com/529-studio/projectKV/issues/581)
 (S20-P1, Track 2). Governing decision record:
-[ADR-014](../ADR-014-perception-honesty-reset.md). Companion maintainer runbook:
+[ADR-014](../ADR-014-perception-honesty-reset.md). Companion runbook:
 [s20_p1_canary_promotion.md](s20_p1_canary_promotion.md).
 
 Active effort: 60–90 minutes plus a 60–120 minute soak window (the probe loop
@@ -86,10 +89,65 @@ Pass conditions:
   redeploy the engine first — a standby engine only answers `503 no_model`, so
   the soak would fail for a reason that is not a soak result.
 - `camera_policy_status=unconfigured`.
-- If the CV check cannot connect, the engine is not bound to a tailnet address:
-  set `CV_BIND_ADDR` to the engine host's tailnet IP in its stack, redeploy, and
-  re-run the check. Do not swap in `localhost`; the probe container is not on the
-  engine host.
+- If the CV check cannot connect, the engine is not bound to a tailnet address: follow
+  "Binding the CV engine to the tailnet" below. Do not swap in `localhost`; the probe
+  container is not on the engine host.
+
+### Binding the CV engine to the tailnet (when the CV check fails)
+
+`docker-compose.cv.yml` binds `${CV_BIND_ADDR:-127.0.0.1}:8000:8000`, so the default is
+loopback-only. On the **CV host**:
+
+```bash
+tailscale ip -4                          # the tailnet IPv4; this is <cv-tailnet-ip>
+docker inspect warded-cv-engine \
+  --format '{{range $p, $c := .HostConfig.PortBindings}}{{range $c}}{{.HostIp}}:{{.HostPort}}{{end}}{{end}}'
+ss -lntp | grep ':8000'
+```
+
+If the bind address is `127.0.0.1`, set `CV_BIND_ADDR=<cv-tailnet-ip>` in the env file the
+CV stack reads on that host (never commit it), then:
+
+```bash
+docker compose -f docker-compose.cv.yml --env-file .env up -d warded-cv-engine
+ss -lntp | grep ':8000'                  # expect <cv-tailnet-ip>:8000, not 127.0.0.1
+```
+
+Re-run the reachability check from `<staging-host>`; it must print
+`model_loaded=true`. Bind to the tailnet IP specifically — `0.0.0.0` also exposes the
+engine on the LAN and any other interface, which Track 2 does not need.
+
+### Prove `/metrics` is not exposed through the tunnel
+
+With `APP_ENV=staging` the handler has no auth at all, and an ingress container in an
+RFC 1918 range would satisfy the production allowlist too. From a machine **off** the
+tailnet:
+
+```bash
+curl -sS -o /dev/null -w '%{http_code}\n' https://<staging-public-url>/metrics
+```
+
+Expect `403` or `404`. A `200` means the scrape path is public: block `/metrics` at the
+ingress before starting the window, or rerun this check after the change. Record the
+response code in the PR; it is the only evidence that the descoped endpoint is not
+internet-facing.
+
+### Record the build under test
+
+The evidence must name the artifact it tested. On `<staging-host>`:
+
+```bash
+docker inspect warded-backend warded-frontend warded-cv-engine \
+  --format '{{.Name}} {{.Config.Image}}'
+docker image inspect "$(docker inspect warded-backend --format '{{.Config.Image}}')" \
+  --format '{{index .RepoDigests 0}}'
+```
+
+The workflow tags every build with its commit (`…-backend:<sha>`) and also moves the
+`dev`, `stg-latest` and `latest` tags. A running `:dev`/`:stg-latest`/`:latest` container
+therefore does not name its commit — record the digest, and compare it with the digest of
+`…-backend:<commit-under-test>`. If they differ, redeploy that tag and restart preflight;
+otherwise the window measures a different build than the PR claims.
 
 Network facts (do not work around them):
 
@@ -115,7 +173,15 @@ Network facts (do not work around them):
 `METRICS_BEARER_TOKEN`), `--output-json`, `--timeout`. `--prometheus-url`
 still exists but is optional; no gate needs it.
 
-Define the probe once per shell session, in the repo checkout on `<staging-host>`.
+Define the probe once per shell session, **from the commit under test**, in the repo
+checkout on `<staging-host>`:
+
+```bash
+cd "<repo-checkout-on-staging-host>"
+git fetch origin --quiet && git checkout "<commit-under-test>"
+git rev-parse HEAD          # record this: probe code and artifacts both come from this tree
+```
+
 Pull `python:3.11-slim` before the window starts:
 
 ```bash
@@ -216,8 +282,10 @@ done
 
 Review before exit: no container pinned near 100% CPU across consecutive
 samples, no container approaching its memory limit, host still responsive.
-The CSV is supplementary (not a machine-readable gate); keep it out of
-`docs/reports/` and attach it to the PR description instead.
+The CSV is supplementary (not a machine-readable gate). A PR description cannot
+attach files, so commit it as `docs/reports/s20_p1_staging_docker_stats.csv` — the
+integrity gate only judges `.json` there — or paste it inline in a fenced block. Do not
+put it under `docs/proofs/`, which the gate does scan for images and JSON.
 
 ## 5. Backup and restore verification
 
@@ -307,20 +375,22 @@ Files for the final evidence PR (targeting `dev`; description must start with
 - `docs/reports/s20_p1_staging_verification_final.json` plus the per-run
   artifacts (or a listing of them if the PR is too large).
 - `docs/reports/s20_p1_staging_failover_drill.json`.
+- `docs/reports/s20_p1_staging_docker_stats.csv` (or the CSV pasted inline).
 - Backup log excerpt, `rclone` object listing and restore command outputs.
-- The `docker stats` sample file and the deployment SHA under test.
+- The deployment digests, the commit under test (`git rev-parse HEAD`) and the
+  `/metrics` ingress response code.
 
 Run the gates and paste the real output into the PR:
 
 ```bash
 python3 tools/ci/check_evidence_integrity.py --file docs/reports/s20_p1_staging_verification_final.json --strict
-python3 tools/ci/check_evidence_integrity.py --verify-all --strict
+python3 tools/ci/check_evidence_integrity.py --file docs/reports/s20_p1_staging_failover_drill.json --strict
 python3 tools/docs/docs_lint.py
 ```
 
-The per-file `--strict` run must PASS. If `--verify-all --strict` reports
-baseline-grandfathered violations in older sprint artifacts, note them and
-defer to the maintainer (Runbook B owns that call); do not edit Sprint 10
-artifacts from this branch. Then hand over to
-[s20_p1_canary_promotion.md](s20_p1_canary_promotion.md) — promotion is the
-maintainer's decision, not the operator's.
+Both per-file `--strict` runs must PASS. `--verify-all --strict` is informational:
+it re-judges historical artifacts and exits 1 with the same baseline violations it
+prints on `dev`, so record that count before the window and require the same count
+after. Do not edit Sprint 10 artifacts from this branch. Then hand over to
+[s20_p1_canary_promotion.md](s20_p1_canary_promotion.md) — promotion is a
+maintainer decision, and the author of the evidence PR cannot merge it (Rule 5).
