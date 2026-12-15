@@ -47,11 +47,18 @@ is already merged. Rule 5 still applies: no direct push to `main` or `dev`.
 ## 4. Start the new conversation
 
 ```sh
-tools/sprint/close.sh --sprint <N> --launch
+tools/sprint/close.sh --sprint <N> --launch              # agy if installed, else OpenCode
+tools/sprint/close.sh --sprint <N> --launch opencode     # OpenCode (mini), model omni/auto
+tools/sprint/close.sh --sprint <N> --launch opencode-run # one-shot, works without a TTY
 ```
 
-Opens a new agy conversation in this repository, seeded from the handoff. Do not
-type the bootstrap prompt by hand.
+`opencode` pins the model to `omni/auto`, which the omni provider maps to the gateway
+id `529-auto`; override it with `SPRINT_OPENCODE_MODEL`. The full OpenCode TUI accepts
+no `--model` flag, so `opencode-tui` seeds the prompt and inherits the model from your
+config. Add `--print-command` to see the exact command without running it.
+
+The launcher seeds the new conversation from the handoff. Do not type the bootstrap
+prompt by hand.
 
 ## Boundaries
 

@@ -163,6 +163,7 @@ test-docs:
 
 test-tools:
 	python3 -m unittest discover -s tools/ops -p "test_*.py"
+	python3 -m unittest discover -s tools/sprint -p "test_*.py"
 
 evidence-lint:
 	python3 tools/ci/check_evidence_integrity.py --verify-all
