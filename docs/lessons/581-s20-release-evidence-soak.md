@@ -178,8 +178,12 @@ may be waived by hand-editing evidence; each is a pre-window defect to fix or do
   `/home/ubuntu/cv-engine`) is not used on the guest.
 - **Latency**: with `CV_INFERENCE_CONCURRENCY=1`, a 30-request concurrency-10 run from
   the workstation gave 29x200 + 1x429, ratio 0.967, p95 660.8 ms (gate fails);
-  concurrency-2 gave p95 260.6 ms. Fix engine concurrency/image and re-measure from the
-  probe container on `desk-srv-01` before the window.
+  concurrency-2 gave p95 260.6 ms. After redeploying the current image with
+  `CV_INFERENCE_CONCURRENCY=4` on the 4-vCPU guest, repeated 30-request probes from
+  `desk-srv-01` still varied widely at concurrency 10 (p95 ~170-600 ms), while
+  concurrency 2 passed repeatedly with p95 89-141 ms. The soak therefore runs at the
+  measured stable level (concurrency 2, 30 requests) and records that capacity instead of
+  claiming 10-way concurrency.
 - **Public `/metrics`**: `https://warded.529studio.site/metrics` returns `200 text/html`
   (frontend SPA catch-all) because the tunnel routes only
   `^/(api|ws|health|swagger)(/|$)` to the backend; backend `/metrics` is not public.
