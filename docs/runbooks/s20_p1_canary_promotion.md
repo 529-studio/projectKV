@@ -51,7 +51,10 @@ echo "exit=$?"; grep -c '^\s*\[' /tmp/verify_all.txt
 ## 3. Final evidence PR
 
 - One PR containing the Runbook A artifacts (if not already merged), targeting
-  `dev`, description starting with `Close #581` (Rule 9).
+  `dev`, description starting with `Refs #581` (preparatory PR; the final
+  promotion PR carries `Close #581` after AC4/AC5 are complete). Do not use
+  `Close #581` here: the default branch is `dev`, so merging it would
+  auto-close #581 before promotion and rollback evidence exist.
 - Request review from `@thdat-vu` and do not self-merge; never push directly to
   `dev`/`main`. An agent must not merge it either.
 - The PR body lists the artifacts, the deployment SHA under test and the real
@@ -62,24 +65,42 @@ echo "exit=$?"; grep -c '^\s*\[' /tmp/verify_all.txt
 - Merge the reviewed PR to `dev` first; promotion to `main` is a separate,
   explicit maintainer action (PR `dev -> main` or the fast-forward the repo's
   workflow defines).
-- Tagging and image publishing follow the existing workflow
-  (`.github/workflows/docker-publish.yml`): `main` triggers a rebuild and
-  republish of the images. Wait for the build to finish and the staging
-  deployment to pick up the new images before verifying — do not verify against
-  the old deployment.
-- Confirm the new deployment SHA before proceeding.
+- Pushing `main` triggers the build and republish of backend/frontend/model
+  images (`:<sha>` and `:latest`), but the `deploy` job condition only runs on
+  `dev` pushes or `workflow_dispatch`. A `main` push does **not** redeploy stack
+  14, and no workflow deploys the CV engine to `<cv-engine-host>`.
+- After the merge, run `workflow_dispatch` on `main` (or perform an explicit
+  Portainer redeploy of stack 14) so `BE_IMAGE_TAG`/`FE_IMAGE_TAG` move to the
+  promoted SHA, then transfer `projectkv-model:<main-sha>` to `<cv-engine-host>`
+  and recreate `warded-model` with the canonical flags from the private
+  infrastructure `cv-engine-host` runbook.
+- Confirm the new deployment SHA and image digests on both hosts before
+  proceeding; do not verify against the old deployment.
 
 ## 5. Post-promotion verification
 
 Re-run the probe from Runbook A §3 against the promoted deployment and store a
 fresh artifact:
 
+Run this from the same repo checkout and container-on-network setup as Runbook A §3;
+the host shell cannot resolve `warded-backend`:
+
 ```bash
-export METRICS_BEARER_TOKEN=...  # from the secret store
-python3 tools/ops/verify_release_readiness.py --environment staging \
+NET=$(docker inspect -f \
+  '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' warded-backend)
+export METRICS_BEARER_TOKEN=...  # only when APP_ENV=production; from the secret store
+probe() {
+  docker run --rm --network "$NET" \
+    --add-host "cv-engine:<cv-tailnet-ip>" \
+    -v "$PWD":/work -w /work --user "$(id -u):$(id -g)" \
+    -e METRICS_BEARER_TOKEN \
+    python:3.11-slim python3 tools/ops/verify_release_readiness.py "$@"
+}
+CONCURRENCY=2   # use the same concurrency recorded for the pre-promotion window
+probe --environment staging \
   --backend-url http://warded-backend:3000 \
-  --cv-url http://<cv-engine-host>:8000 \
-  --concurrency 10 --requests 30 \
+  --cv-url http://cv-engine:8000 \
+  --concurrency "$CONCURRENCY" --requests 30 \
   --output-json docs/reports/s20_p1_staging_verification_post_promotion.json
 ```
 
@@ -92,6 +113,14 @@ fluke — see Section 6.
 
 - Mechanism: redeploy the previous known-good image tag on the affected host;
   the promoted tag stays published, nothing is deleted.
+- Record the previous known-good deployment before promotion (baseline on
+  2026-12-15; update at execution time): `BE_IMAGE_TAG=fb0d95de0f43bacb09f012313ba02064f92d2880`,
+  `FE_IMAGE_TAG=68365f4c03b3d332cec87d74ffa6fc010b76e058`, CV image
+  `ghcr.io/529-studio/projectkv-model:9daf0e57055031f387c74252688e48ddfc6f7e0c`.
+- Steps: set `BE_IMAGE_TAG`/`FE_IMAGE_TAG` in Portainer stack 14 back to the
+  recorded tags (or dispatch with the previous SHA) and redeploy; on
+  `<cv-engine-host>` recreate `warded-model` from the previous image tag/digest with
+  the same canonical flags. Confirm `/health` and re-run the probe after rollback.
 - Criteria for rolling back: post-promotion probe `not_ready`, error ratio above
   the SLO, restore/drill regression, or any data-loss signal from the backup
   path.

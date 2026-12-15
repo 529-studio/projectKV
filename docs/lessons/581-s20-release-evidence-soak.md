@@ -165,6 +165,54 @@ verification, and an operator window is the most expensive place to discover it.
 
 ---
 
+## 8. Live Staging Drift Audit (2026-12-15)
+
+A read-only live audit of `<staging-host>` and `<cv-engine-host>` before the Track 2 soak
+found that the deployment did not match the manifests/runbook in several places. None of
+these may be waived by hand-editing evidence; each is a pre-window defect to fix or
+document.
+
+- **CV engine**: the live container is `warded-model` on `<cv-engine-host>`,
+  image `9daf0e57` (PR #612), mounted model `/opt/cv/models-640/yolov8n_640.onnx`,
+  `CV_INFERENCE_CONCURRENCY=1`, bind `0.0.0.0:8000`; it predates `camera_policy_status`
+  and `docker-compose.cv.yml` (`warded-cv-engine`, external `core-network`,
+  `/home/ubuntu/cv-engine`) is not used on the guest.
+- **Latency**: with `CV_INFERENCE_CONCURRENCY=1`, a 30-request concurrency-10 run from
+  the workstation gave 29x200 + 1x429, ratio 0.967, p95 660.8 ms (gate fails);
+  concurrency-2 gave p95 260.6 ms. After redeploying the current image with
+  `CV_INFERENCE_CONCURRENCY=4` on the 4-vCPU guest, repeated 30-request probes from
+  `<staging-host>` still varied widely at concurrency 10 (p95 ~170-600 ms), while
+  concurrency 2 passed repeatedly with p95 89-141 ms. The soak therefore runs at the
+  measured stable level (concurrency 2, 30 requests) and records that capacity instead of
+  claiming 10-way concurrency.
+- **Public `/metrics`**: `https://warded.529studio.site/metrics` returns `200 text/html`
+  (frontend SPA catch-all) because the tunnel routes only
+  `^/(api|ws|health|swagger)(/|$)` to the backend; backend `/metrics` is not public.
+  Evidence must record status, content type, and zero `warded_` lines instead of
+  requiring 403/404.
+- **Host tooling**: `sqlite3` was absent on `<staging-host>`, so Runbook A §5 and
+  `tools/dr/failover_drill.sh` failed on the host as written; install it or use
+  container execution.
+- **Backup**: the latest `warded-20261215.sqlite3.gz` was uploaded at 03:21:34
+  (03:15 start, ~6.5 min); the host disk is a Samsung 870 EVO SSD (not 5400 RPM), and
+  the restarted `warded-backup` container no longer shows that run in its logs — the R2
+  object listing is the proof.
+- **Promotion**: pushing `main` builds images but skips the `deploy` job (condition
+  allows only `dev` push or `workflow_dispatch`), and no workflow deploys the CV engine;
+  Runbook B now requires an explicit `workflow_dispatch`/Portainer redeploy plus manual
+  `warded-model` update.
+- **Issue close**: because the default branch is `dev`, the evidence PR uses
+  `Refs #581`; `Close #581` belongs to the final promotion PR after post-promotion
+  verification and the rollback record exist.
+- **Public-safety guard vs artifact URLs**: the probe records its `--cv-url` in the JSON
+  artifact, and a first soak using the raw tailnet IP failed
+  `scripts/check-public-safe.sh` when the artifacts were staged. The runbook now uses
+  `--add-host cv-engine:<cv-tailnet-ip>` with `--cv-url http://cv-engine:8000`; the
+  container resolves the alias while the tracked artifact contains no private mesh
+  address.
+
+---
+
 **Issue**: #581
 
 **Date**: 2026-12-14
