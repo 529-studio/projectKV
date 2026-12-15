@@ -68,12 +68,12 @@ echo "exit=$?"; grep -c '^\s*\[' /tmp/verify_all.txt
 - Pushing `main` triggers the build and republish of backend/frontend/model
   images (`:<sha>` and `:latest`), but the `deploy` job condition only runs on
   `dev` pushes or `workflow_dispatch`. A `main` push does **not** redeploy stack
-  14, and no workflow deploys the CV engine to `desk-srv-04`.
+  14, and no workflow deploys the CV engine to `<cv-engine-host>`.
 - After the merge, run `workflow_dispatch` on `main` (or perform an explicit
   Portainer redeploy of stack 14) so `BE_IMAGE_TAG`/`FE_IMAGE_TAG` move to the
-  promoted SHA, then transfer `projectkv-model:<main-sha>` to `desk-srv-04` and
-  recreate `warded-model` with the canonical flags from the self-infras
-  `desk-srv-04` runbook.
+  promoted SHA, then transfer `projectkv-model:<main-sha>` to `<cv-engine-host>`
+  and recreate `warded-model` with the canonical flags from the private
+  infrastructure `cv-engine-host` runbook.
 - Confirm the new deployment SHA and image digests on both hosts before
   proceeding; do not verify against the old deployment.
 
@@ -98,7 +98,7 @@ probe() {
 CONCURRENCY=2   # use the same concurrency recorded for the pre-promotion window
 probe --environment staging \
   --backend-url http://warded-backend:3000 \
-  --cv-url http://100.124.237.51:8000 \
+  --cv-url http://<cv-tailnet-ip>:8000 \
   --concurrency "$CONCURRENCY" --requests 30 \
   --output-json docs/reports/s20_p1_staging_verification_post_promotion.json
 ```
@@ -118,7 +118,7 @@ fluke — see Section 6.
   `ghcr.io/529-studio/projectkv-model:9daf0e57055031f387c74252688e48ddfc6f7e0c`.
 - Steps: set `BE_IMAGE_TAG`/`FE_IMAGE_TAG` in Portainer stack 14 back to the
   recorded tags (or dispatch with the previous SHA) and redeploy; on
-  `desk-srv-04` recreate `warded-model` from the previous image tag/digest with
+  `<cv-engine-host>` recreate `warded-model` from the previous image tag/digest with
   the same canonical flags. Confirm `/health` and re-run the probe after rollback.
 - Criteria for rolling back: post-promotion probe `not_ready`, error ratio above
   the SLO, restore/drill regression, or any data-loss signal from the backup

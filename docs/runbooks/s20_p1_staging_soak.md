@@ -29,11 +29,11 @@ Sections: [1. Prerequisites](#1-prerequisites-and-safety) ·
 | Requirement | Detail |
 | :---------- | :----- |
 | Tailnet membership | Workstation and both deployment hosts on the same tailnet. |
-| Host access | SSH to `desk-srv-01` (`<staging-host>`, runs `warded-backend`, `warded-frontend`, `warded-backup`) and to the CV engine host `desk-srv-04` (`100.124.237.51`, SSH user `desk`), plus Docker access on both. |
+| Host access | SSH to `<staging-host>` (runs `warded-backend`, `warded-frontend`, `warded-backup`) and to the CV engine host `<cv-engine-host>` (SSH as the operator user), plus Docker access on both. |
 | Secrets | `METRICS_BEARER_TOKEN` for the probe **only when** the backend runs `APP_ENV=production`; its value must equal the backend's `METRICS_AUTH_TOKEN` (or the backend's `DEV_ACCESS_TOKEN` fallback). With the compose default `APP_ENV=staging`, `/metrics` is served openly and no token is needed. |
-| CV reachability | The probe container on `desk-srv-01` must reach `warded-model` on `desk-srv-04` at `http://100.124.237.51:8000`. The live engine is a standalone container on the guest (not the `docker-compose.cv.yml` stack); verify its published port is scoped to the tailnet IP (`100.124.237.51:8000`) in section 2 before the window, not during it. |
+| CV reachability | The probe container on `<staging-host>` must reach `warded-model` on `<cv-engine-host>` at `http://<cv-tailnet-ip>:8000`. The live engine is a standalone container on the guest (not the `docker-compose.cv.yml` stack); verify its published port is scoped to the tailnet IP (`<cv-tailnet-ip>:8000`) in section 2 before the window, not during it. |
 | Probe runtime | `python3` 3.11+ **inside a container on `core-network`**, not in the host shell: `docker-compose.stg.yml` publishes no host port, so `warded-backend` resolves only inside that Docker network. The probe is stdlib-only, so `python:3.11-slim` needs no `pip install`. |
-| Host tooling | `sqlite3`, `jq`, `git`, and `docker` on `desk-srv-01`. Host-side `rclone` is **not** required; the restore in section 5 uses the configuration already inside `warded-backup`. |
+| Host tooling | `sqlite3`, `jq`, `git`, and `docker` on `<staging-host>`. Host-side `rclone` is **not** required; the restore in section 5 uses the configuration already inside `warded-backup`. |
 
 Safety rules:
 
@@ -57,8 +57,8 @@ there, except the ones that name another host. Nothing in this runbook runs in t
 workstation shell after this point.
 
 ```bash
-command -v sqlite3 >/dev/null || { echo "sqlite3 is required on desk-srv-01"; exit 1; }
-tailscale status   # expect desk-srv-01 and desk-srv-04 both Online
+command -v sqlite3 >/dev/null || { echo "sqlite3 is required on <staging-host>"; exit 1; }
+tailscale status   # expect <staging-host> and <cv-engine-host> both Online
 
 # The stack network is `${DOCKER_NETWORK:-core-network}`; read the real name.
 NET=$(docker inspect -f \
@@ -66,10 +66,10 @@ NET=$(docker inspect -f \
 test -n "$NET" || { echo "warded-backend is not running"; exit 1; }
 echo "network=$NET"
 
-# desk-srv-01 runs three long-lived containers; warded-init-vol is a one-shot
+# <staging-host> runs three long-lived containers; warded-init-vol is a one-shot
 # init container and is expected to be Exited (0).
 docker ps --format 'table {{.Names}}\t{{.Status}}' | grep -E 'warded-(backend|frontend|backup)'
-ssh desk@100.124.237.51 \
+ssh <operator>@<cv-engine-host> \
   'docker ps --format "table {{.Names}}\t{{.Status}}" | grep warded-model'
 
 # Backend reachability from inside the network the probe will use.
@@ -78,15 +78,15 @@ docker run --rm --network "$NET" python:3.11-slim python -c \
 
 # CV engine reachability from the same container network.
 docker run --rm --network "$NET" python:3.11-slim python -c \
-  'import urllib.request as u,json; print(json.load(u.urlopen("http://100.124.237.51:8000/healthz")))'
+  'import urllib.request as u,json; print(json.load(u.urlopen("http://<cv-tailnet-ip>:8000/healthz")))'
 ```
 
 Pass conditions:
 
-- `warded-backend`, `warded-frontend`, `warded-backup` `Up` on `desk-srv-01`
+- `warded-backend`, `warded-frontend`, `warded-backup` `Up` on `<staging-host>`
   (`warded-init-vol` is a one-shot init container and is expected to be `Exited (0)`);
-  `warded-model` `Up` on `desk-srv-04` with the serving ONNX graph present
-  (`ssh desk@100.124.237.51 'docker exec warded-model ls -l /app/models/yolov8n_640.onnx'`, > 1 MB).
+  `warded-model` `Up` on `<cv-engine-host>` with the serving ONNX graph present
+  (`ssh <operator>@<cv-engine-host> 'docker exec warded-model ls -l /app/models/yolov8n_640.onnx'`, > 1 MB).
 - The backend check prints `200`. If it prints anything else, stop: the probe
   would fail every run for a routing reason, not a soak reason.
 - The CV check prints a JSON body with `model_loaded=true`; if `false`, stop and
@@ -101,21 +101,21 @@ Pass conditions:
 
 ### Binding the CV engine to the tailnet (when the CV check fails)
 
-The live engine on `desk-srv-04` is a standalone container named `warded-model`.
+The live engine on `<cv-engine-host>` is a standalone container named `warded-model`.
 Inspect its actual port binding on the CV host:
 
 ```bash
-ssh desk@100.124.237.51 'docker inspect warded-model \
+ssh <operator>@<cv-engine-host> 'docker inspect warded-model \
   --format "{{range $p, $c := .HostConfig.PortBindings}}{{range $c}}{{.HostIp}}:{{.HostPort}}{{end}}{{end}}"'
-ssh desk@100.124.237.51 'sudo ss -lntp | grep ":8000"'
+ssh <operator>@<cv-engine-host> 'docker port warded-model'
 ```
 
 If the bind address is `0.0.0.0` or `127.0.0.1`, recreate the container bound to the
-guest tailnet IP (`100.124.237.51:8000:8000`) using the canonical run flags recorded in
-the self-infras `desk-srv-04` runbook, then re-run the reachability check. Do not use
-`docker-compose.cv.yml` for this host: that file expects an external `core-network` and
-`/home/ubuntu/cv-engine` paths that do not exist on `desk-srv-04`. Bind to the tailnet IP
-specifically — `0.0.0.0` also exposes the engine on every guest interface.
+guest tailnet IP (`<cv-tailnet-ip>:8000:8000`) using the canonical run flags recorded in
+the private infrastructure `cv-engine-host` runbook, then re-run the reachability check.
+Do not use `docker-compose.cv.yml` for this host: that file expects an external
+`core-network` and `/home/ubuntu/cv-engine` paths that do not exist on the guest. Bind to
+the tailnet IP specifically — `0.0.0.0` also exposes the engine on every guest interface.
 
 ### Prove `/metrics` is not exposed through the tunnel
 
@@ -149,7 +149,7 @@ docker image inspect "$(docker inspect warded-backend --format '{{.Config.Image}
   --format '{{index .RepoDigests 0}}'
 docker image inspect "$(docker inspect warded-frontend --format '{{.Config.Image}}')" \
   --format '{{index .RepoDigests 0}}'
-ssh desk@100.124.237.51 \
+ssh <operator>@<cv-engine-host> \
   'docker inspect warded-model --format "{{.Name}} {{.Config.Image}}"; \
    docker image inspect "$(docker inspect warded-model --format "{{.Config.Image}}")" \
      --format "{{index .RepoDigests 0}}"'
@@ -167,12 +167,12 @@ Network facts (do not work around them):
   `<staging-host>` cannot resolve `warded-backend`, and no `http://<staging-host>:3000`
   exists. The probe runs in a container joined to `"$NET"` and targets
   `http://warded-backend:3000`.
-- The CV engine is on another host, so target its tailnet **IP** (`100.124.237.51`)
+- The CV engine is on another host, so target its tailnet **IP** (`<cv-tailnet-ip>`)
   from that container. MagicDNS names (`*.ts.net`) do not reliably resolve inside
   Docker unless the daemon is configured to forward them.
 - The CV engine is not deployed by the GitHub Actions workflow. Record its tag and
-  digest from `desk-srv-04` and ensure it corresponds to the commit under test; redeploy
-  it manually if it does not.
+  digest from `<cv-engine-host>` and ensure it corresponds to the commit under test;
+  redeploy it manually if it does not.
 - `--environment staging` rejects literal `127.0.0.1` / `localhost` targets. It is
   a string check, so it does **not** prove tailnet transport by itself: record the
   provenance in section 8 to make that claim.
@@ -215,7 +215,7 @@ Smoke run (one shot):
 ```bash
 probe --environment staging \
   --backend-url http://warded-backend:3000 \
-  --cv-url http://100.124.237.51:8000 \
+  --cv-url http://<cv-tailnet-ip>:8000 \
   --concurrency 10 --requests 30 \
   --output-json docs/reports/s20_p1_staging_verification_smoke.json
 rc=$?; echo "exit=$rc"
@@ -238,7 +238,7 @@ while [ "$(date +%s)" -lt "$END" ]; do
   STAMP=$(date -u +%Y%m%dT%H%M%SZ)
   probe --environment staging \
     --backend-url http://warded-backend:3000 \
-    --cv-url http://100.124.237.51:8000 \
+    --cv-url http://<cv-tailnet-ip>:8000 \
     --concurrency "$CONCURRENCY" --requests 30 \
     --output-json "docs/reports/s20_p1_staging_verification_${STAMP}.json"
   rc=$?                     # capture before any other command replaces $?

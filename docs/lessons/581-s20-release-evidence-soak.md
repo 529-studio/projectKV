@@ -167,11 +167,12 @@ verification, and an operator window is the most expensive place to discover it.
 
 ## 8. Live Staging Drift Audit (2026-12-15)
 
-A read-only live audit of `desk-srv-01` and `desk-srv-04` before the Track 2 soak found
-that the deployment did not match the manifests/runbook in several places. None of these
-may be waived by hand-editing evidence; each is a pre-window defect to fix or document.
+A read-only live audit of `<staging-host>` and `<cv-engine-host>` before the Track 2 soak
+found that the deployment did not match the manifests/runbook in several places. None of
+these may be waived by hand-editing evidence; each is a pre-window defect to fix or
+document.
 
-- **CV engine**: the live container is `warded-model` on `desk-srv-04` (`100.124.237.51`),
+- **CV engine**: the live container is `warded-model` on `<cv-engine-host>`,
   image `9daf0e57` (PR #612), mounted model `/opt/cv/models-640/yolov8n_640.onnx`,
   `CV_INFERENCE_CONCURRENCY=1`, bind `0.0.0.0:8000`; it predates `camera_policy_status`
   and `docker-compose.cv.yml` (`warded-cv-engine`, external `core-network`,
@@ -180,7 +181,7 @@ may be waived by hand-editing evidence; each is a pre-window defect to fix or do
   the workstation gave 29x200 + 1x429, ratio 0.967, p95 660.8 ms (gate fails);
   concurrency-2 gave p95 260.6 ms. After redeploying the current image with
   `CV_INFERENCE_CONCURRENCY=4` on the 4-vCPU guest, repeated 30-request probes from
-  `desk-srv-01` still varied widely at concurrency 10 (p95 ~170-600 ms), while
+  `<staging-host>` still varied widely at concurrency 10 (p95 ~170-600 ms), while
   concurrency 2 passed repeatedly with p95 89-141 ms. The soak therefore runs at the
   measured stable level (concurrency 2, 30 requests) and records that capacity instead of
   claiming 10-way concurrency.
@@ -189,7 +190,7 @@ may be waived by hand-editing evidence; each is a pre-window defect to fix or do
   `^/(api|ws|health|swagger)(/|$)` to the backend; backend `/metrics` is not public.
   Evidence must record status, content type, and zero `warded_` lines instead of
   requiring 403/404.
-- **Host tooling**: `sqlite3` was absent on `desk-srv-01`, so Runbook A §5 and
+- **Host tooling**: `sqlite3` was absent on `<staging-host>`, so Runbook A §5 and
   `tools/dr/failover_drill.sh` failed on the host as written; install it or use
   container execution.
 - **Backup**: the latest `warded-20261215.sqlite3.gz` was uploaded at 03:21:34
