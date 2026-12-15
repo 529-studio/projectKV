@@ -29,11 +29,11 @@ Sections: [1. Prerequisites](#1-prerequisites-and-safety) ·
 | Requirement | Detail |
 | :---------- | :----- |
 | Tailnet membership | Workstation and both deployment hosts on the same tailnet. |
-| Host access | SSH to `<staging-host>` (backend/frontend/backup) and to the CV engine host, plus Docker access on both. |
+| Host access | SSH to `desk-srv-01` (`<staging-host>`, runs `warded-backend`, `warded-frontend`, `warded-backup`) and to the CV engine host `desk-srv-04` (`100.124.237.51`, SSH user `desk`), plus Docker access on both. |
 | Secrets | `METRICS_BEARER_TOKEN` for the probe **only when** the backend runs `APP_ENV=production`; its value must equal the backend's `METRICS_AUTH_TOKEN` (or the backend's `DEV_ACCESS_TOKEN` fallback). With the compose default `APP_ENV=staging`, `/metrics` is served openly and no token is needed. |
-| CV reachability | The probe container must reach the CV engine. If the engine runs on another host, its stack needs `CV_BIND_ADDR` set to a tailnet-reachable address — the compose default `127.0.0.1` binds loopback only. Verify in section 2 before the window, not during it. |
+| CV reachability | The probe container on `desk-srv-01` must reach `warded-model` on `desk-srv-04` at `http://100.124.237.51:8000`. The live engine is a standalone container on the guest (not the `docker-compose.cv.yml` stack); verify its published port is scoped to the tailnet IP (`100.124.237.51:8000`) in section 2 before the window, not during it. |
 | Probe runtime | `python3` 3.11+ **inside a container on `core-network`**, not in the host shell: `docker-compose.stg.yml` publishes no host port, so `warded-backend` resolves only inside that Docker network. The probe is stdlib-only, so `python:3.11-slim` needs no `pip install`. |
-| Host tooling | `sqlite3`, `jq`, and `docker`. Host-side `rclone` is **not** required; the restore in section 5 uses the configuration already inside `warded-backup`. |
+| Host tooling | `sqlite3`, `jq`, `git`, and `docker` on `desk-srv-01`. Host-side `rclone` is **not** required; the restore in section 5 uses the configuration already inside `warded-backup`. |
 
 Safety rules:
 
@@ -57,7 +57,8 @@ there, except the ones that name another host. Nothing in this runbook runs in t
 workstation shell after this point.
 
 ```bash
-tailscale status   # expect <staging-host> and the CV engine host both Online
+command -v sqlite3 >/dev/null || { echo "sqlite3 is required on desk-srv-01"; exit 1; }
+tailscale status   # expect desk-srv-01 and desk-srv-04 both Online
 
 # The stack network is `${DOCKER_NETWORK:-core-network}`; read the real name.
 NET=$(docker inspect -f \
@@ -65,9 +66,11 @@ NET=$(docker inspect -f \
 test -n "$NET" || { echo "warded-backend is not running"; exit 1; }
 echo "network=$NET"
 
+# desk-srv-01 runs three long-lived containers; warded-init-vol is a one-shot
+# init container and is expected to be Exited (0).
 docker ps --format 'table {{.Names}}\t{{.Status}}' | grep -E 'warded-(backend|frontend|backup)'
-ssh <operator>@<cv-engine-host> \
-  'docker ps --format "table {{.Names}}\t{{.Status}}" | grep warded-cv-engine'
+ssh desk@100.124.237.51 \
+  'docker ps --format "table {{.Names}}\t{{.Status}}" | grep warded-model'
 
 # Backend reachability from inside the network the probe will use.
 docker run --rm --network "$NET" python:3.11-slim python -c \
@@ -75,72 +78,81 @@ docker run --rm --network "$NET" python:3.11-slim python -c \
 
 # CV engine reachability from the same container network.
 docker run --rm --network "$NET" python:3.11-slim python -c \
-  'import urllib.request as u,json; print(json.load(u.urlopen("http://<cv-tailnet-ip>:8000/healthz")))'
+  'import urllib.request as u,json; print(json.load(u.urlopen("http://100.124.237.51:8000/healthz")))'
 ```
 
 Pass conditions:
 
-- `warded-backend`, `warded-frontend`, `warded-backup` `Up` on `<staging-host>`;
-  `warded-cv-engine` `Up` on the CV host with the stock YOLOv8n ONNX graph
-  present (`docker exec warded-cv-engine ls -l /app/models/yolov8n.onnx`, > 1 MB).
+- `warded-backend`, `warded-frontend`, `warded-backup` `Up` on `desk-srv-01`
+  (`warded-init-vol` is a one-shot init container and is expected to be `Exited (0)`);
+  `warded-model` `Up` on `desk-srv-04` with the serving ONNX graph present
+  (`ssh desk@100.124.237.51 'docker exec warded-model ls -l /app/models/yolov8n_640.onnx'`, > 1 MB).
 - The backend check prints `200`. If it prints anything else, stop: the probe
   would fail every run for a routing reason, not a soak reason.
 - The CV check prints a JSON body with `model_loaded=true`; if `false`, stop and
   redeploy the engine first — a standby engine only answers `503 no_model`, so
   the soak would fail for a reason that is not a soak result.
-- `camera_policy_status=unconfigured`.
+- The CV check also prints `camera_policy_status=unconfigured`. If that field is
+  absent, the running engine image predates the serving contract — redeploy the
+  engine from the commit under test before the window.
 - If the CV check cannot connect, the engine is not bound to a tailnet address: follow
   "Binding the CV engine to the tailnet" below. Do not swap in `localhost`; the probe
   container is not on the engine host.
 
 ### Binding the CV engine to the tailnet (when the CV check fails)
 
-`docker-compose.cv.yml` binds `${CV_BIND_ADDR:-127.0.0.1}:8000:8000`, so the default is
-loopback-only. On the **CV host**:
+The live engine on `desk-srv-04` is a standalone container named `warded-model`.
+Inspect its actual port binding on the CV host:
 
 ```bash
-tailscale ip -4                          # the tailnet IPv4; this is <cv-tailnet-ip>
-docker inspect warded-cv-engine \
-  --format '{{range $p, $c := .HostConfig.PortBindings}}{{range $c}}{{.HostIp}}:{{.HostPort}}{{end}}{{end}}'
-ss -lntp | grep ':8000'
+ssh desk@100.124.237.51 'docker inspect warded-model \
+  --format "{{range $p, $c := .HostConfig.PortBindings}}{{range $c}}{{.HostIp}}:{{.HostPort}}{{end}}{{end}}"'
+ssh desk@100.124.237.51 'sudo ss -lntp | grep ":8000"'
 ```
 
-If the bind address is `127.0.0.1`, set `CV_BIND_ADDR=<cv-tailnet-ip>` in the env file the
-CV stack reads on that host (never commit it), then:
-
-```bash
-docker compose -f docker-compose.cv.yml --env-file .env up -d warded-cv-engine
-ss -lntp | grep ':8000'                  # expect <cv-tailnet-ip>:8000, not 127.0.0.1
-```
-
-Re-run the reachability check from `<staging-host>`; it must print
-`model_loaded=true`. Bind to the tailnet IP specifically — `0.0.0.0` also exposes the
-engine on the LAN and any other interface, which Track 2 does not need.
+If the bind address is `0.0.0.0` or `127.0.0.1`, recreate the container bound to the
+guest tailnet IP (`100.124.237.51:8000:8000`) using the canonical run flags recorded in
+the self-infras `desk-srv-04` runbook, then re-run the reachability check. Do not use
+`docker-compose.cv.yml` for this host: that file expects an external `core-network` and
+`/home/ubuntu/cv-engine` paths that do not exist on `desk-srv-04`. Bind to the tailnet IP
+specifically — `0.0.0.0` also exposes the engine on every guest interface.
 
 ### Prove `/metrics` is not exposed through the tunnel
 
 With `APP_ENV=staging` the handler has no auth at all, and an ingress container in an
-RFC 1918 range would satisfy the production allowlist too. From a machine **off** the
-tailnet:
+RFC 1918 range would satisfy the production allowlist too. The tunnel route sends only
+`^/(api|ws|health|swagger)(/|$)` to `warded-backend:3000`; every other path falls through
+to the frontend catch-all. From a machine **off** the tailnet:
 
 ```bash
-curl -sS -o /dev/null -w '%{http_code}\n' https://<staging-public-url>/metrics
+curl -sS -D /tmp/warded_metrics_headers -o /tmp/warded_metrics_body \
+  https://warded.529studio.site/metrics
+head -1 /tmp/warded_metrics_headers
+grep -i '^content-type:' /tmp/warded_metrics_headers
+grep -c '^warded_' /tmp/warded_metrics_body || true
 ```
 
-Expect `403` or `404`. A `200` means the scrape path is public: block `/metrics` at the
-ingress before starting the window, or rerun this check after the change. Record the
-response code in the PR; it is the only evidence that the descoped endpoint is not
-internet-facing.
+Pass: the response is `403`/`404`, **or** it is the frontend SPA catch-all
+(`Content-Type: text/html`, HTML body, `grep -c '^warded_'` prints `0`). The backend
+`/metrics` must never appear off-tailnet: a `200` whose body contains `warded_` Prometheus
+lines is a leak and blocks the window until `/metrics` is blocked at ingress. Record the
+status, content type, and `warded_` line count in the PR.
 
 ### Record the build under test
 
 The evidence must name the artifact it tested. On `<staging-host>`:
 
 ```bash
-docker inspect warded-backend warded-frontend warded-cv-engine \
+docker inspect warded-backend warded-frontend \
   --format '{{.Name}} {{.Config.Image}}'
 docker image inspect "$(docker inspect warded-backend --format '{{.Config.Image}}')" \
   --format '{{index .RepoDigests 0}}'
+docker image inspect "$(docker inspect warded-frontend --format '{{.Config.Image}}')" \
+  --format '{{index .RepoDigests 0}}'
+ssh desk@100.124.237.51 \
+  'docker inspect warded-model --format "{{.Name}} {{.Config.Image}}"; \
+   docker image inspect "$(docker inspect warded-model --format "{{.Config.Image}}")" \
+     --format "{{index .RepoDigests 0}}"'
 ```
 
 The workflow tags every build with its commit (`…-backend:<sha>`) and also moves the
@@ -155,11 +167,12 @@ Network facts (do not work around them):
   `<staging-host>` cannot resolve `warded-backend`, and no `http://<staging-host>:3000`
   exists. The probe runs in a container joined to `"$NET"` and targets
   `http://warded-backend:3000`.
-- The CV engine is on another host, so target its tailnet **IP** (`<cv-tailnet-ip>`)
+- The CV engine is on another host, so target its tailnet **IP** (`100.124.237.51`)
   from that container. MagicDNS names (`*.ts.net`) do not reliably resolve inside
-  Docker unless the daemon is configured to forward them; if the engine is
-  co-located on the same Docker host and joins the same `"$NET"`, the
-  service name `http://warded-cv-engine:8000` also works.
+  Docker unless the daemon is configured to forward them.
+- The CV engine is not deployed by the GitHub Actions workflow. Record its tag and
+  digest from `desk-srv-04` and ensure it corresponds to the commit under test; redeploy
+  it manually if it does not.
 - `--environment staging` rejects literal `127.0.0.1` / `localhost` targets. It is
   a string check, so it does **not** prove tailnet transport by itself: record the
   provenance in section 8 to make that claim.
@@ -202,7 +215,7 @@ Smoke run (one shot):
 ```bash
 probe --environment staging \
   --backend-url http://warded-backend:3000 \
-  --cv-url http://<cv-tailnet-ip>:8000 \
+  --cv-url http://100.124.237.51:8000 \
   --concurrency 10 --requests 30 \
   --output-json docs/reports/s20_p1_staging_verification_smoke.json
 rc=$?; echo "exit=$rc"
@@ -218,7 +231,7 @@ while [ "$(date +%s)" -lt "$END" ]; do
   STAMP=$(date -u +%Y%m%dT%H%M%SZ)
   probe --environment staging \
     --backend-url http://warded-backend:3000 \
-    --cv-url http://<cv-tailnet-ip>:8000 \
+    --cv-url http://100.124.237.51:8000 \
     --concurrency 10 --requests 30 \
     --output-json "docs/reports/s20_p1_staging_verification_${STAMP}.json"
   rc=$?                     # capture before any other command replaces $?
@@ -258,7 +271,7 @@ A normal, healthy frame answers HTTP 200 with `status: ok`. `status: degraded` o
 
 | Dominant reason | What it means | Action |
 | :-------------- | :------------ | :----- |
-| `no_model` | engine in standby, graph not mounted | redeploy the engine with `yolov8n.onnx` mounted, then restart the window; do not soak a standby engine |
+| `no_model` | engine in standby, graph not mounted | redeploy the engine with `yolov8n_640.onnx` mounted, then restart the window; do not soak a standby engine |
 | `queue_timeout` | the bounded queue shed the load | find the real capacity: re-run smoke with `--concurrency 2 --requests 10`, then hold the whole window at the level that stays `ready` and record it in the PR. Do not claim 10-way concurrency on a host that cannot serve it |
 | `low_quality_blur` / `night` | the pre-filter rejected a stored frame | the frame set is the suspect, not the host. Replace it with other genuine JPEGs from the same cameras via `--frames-dir` and record the change; never lower `--min-success-ratio` to make the run pass |
 | `camera_policy_error` | a policy file is mounted but unreadable | unset `CV_CAMERA_POLICY`; Track 2 requires `unconfigured` |
@@ -294,8 +307,9 @@ The `warded-backup` sidecar archives the SQLite database daily at 03:15
 `r2:${BACKUP_BUCKET_NAME:-homelab-backup}/warded/`, retention 7 days).
 
 ```bash
-# 1. Confirm the night ran
-docker logs --tail 40 warded-backup
+# 1. Confirm the night ran. The sidecar may have restarted since the schedule, so
+#    docker logs are supplementary; the R2 listing below is the proof.
+docker logs --tail 40 warded-backup || true
 
 # 2. List the newest archive from inside the container (it owns the rclone config).
 #    The bucket is ${BACKUP_BUCKET_NAME:-homelab-backup}; read it, do not assume.
@@ -304,11 +318,13 @@ docker exec warded-backup rclone lsf "r2:${BUCKET}/warded/" \
   | grep '\.sqlite3\.gz$' | sort | tail -3
 ```
 
-Expect a fresh 03:15 ICT archive and an `Up` container. The sidecar names archives
+Expect a fresh 03:15 ICT archive (uploaded by about 03:30) and an `Up` container. The
+newest object's timestamp from `rclone lsl` is the proof; an empty `docker logs` after
+a container restart is not a failure. The sidecar names archives
 `warded-YYYYMMDD.sqlite3.gz` (compose `stamp=$(date +%Y%m%d)`) and deletes its local
 copy after upload, so it must be fetched back for the restore. Budget ~1 GB free on
-`<staging-host>`: the live database is ~389 MB and gzip plus the restored copy both
-need disk.
+`<staging-host>`: the live database is a few hundred MB (measured ~335 MB on
+2026-12-15) and gzip plus the restored copy both need disk.
 
 Restore the newest archive into a scratch directory (never over the live database).
 The download runs inside `warded-backup`, so no host-side `rclone` config is needed:
@@ -370,7 +386,10 @@ maintainer's call.
 ## 8. Evidence packaging
 
 Files for the final evidence PR (targeting `dev`; description must start with
-`Close #581` per Rule 9):
+`Refs #581` — this is the preparatory PR, and the final promotion PR carries
+`Close #581` after AC4/AC5 are complete. Do not use `Close #581` here because the
+default branch is `dev` and merging it would auto-close #581 before promotion and
+rollback evidence exist):
 
 - `docs/reports/s20_p1_staging_verification_final.json` plus the per-run
   artifacts (or a listing of them if the PR is too large).
