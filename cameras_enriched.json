@@ -1584,7 +1584,8 @@
       "cach_mang_thang_tam",
       "bac_hai"
     ],
-    "base_capacity": 25
+    "base_capacity": 25,
+    "cullState": "culled"
   },
   {
     "id": "662a89f51afb9c00172d26ef",
@@ -2480,8 +2481,7 @@
       "hong_bang",
       "phu_dong_thien_vuong"
     ],
-    "base_capacity": 15,
-    "cullState": "culled"
+    "base_capacity": 15
   },
   {
     "id": "6818887f6dfb4b0018f8f54c",
@@ -15799,8 +15799,7 @@
       "nguyen_van_linh",
       "nguyen_huu_tho"
     ],
-    "base_capacity": 45,
-    "cullState": "culled"
+    "base_capacity": 45
   },
   {
     "id": "586e20a0f9fab7001111b0a7",
