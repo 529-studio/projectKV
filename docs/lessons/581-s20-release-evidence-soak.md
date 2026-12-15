@@ -204,6 +204,12 @@ document.
 - **Issue close**: because the default branch is `dev`, the evidence PR uses
   `Refs #581`; `Close #581` belongs to the final promotion PR after post-promotion
   verification and the rollback record exist.
+- **Public-safety guard vs artifact URLs**: the probe records its `--cv-url` in the JSON
+  artifact, and a first soak using the raw tailnet IP failed
+  `scripts/check-public-safe.sh` when the artifacts were staged. The runbook now uses
+  `--add-host cv-engine:<cv-tailnet-ip>` with `--cv-url http://cv-engine:8000`; the
+  container resolves the alias while the tracked artifact contains no private mesh
+  address.
 
 ---
 

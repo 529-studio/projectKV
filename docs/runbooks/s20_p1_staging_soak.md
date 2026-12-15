@@ -77,8 +77,9 @@ docker run --rm --network "$NET" python:3.11-slim python -c \
   'import urllib.request as u; print(u.urlopen("http://warded-backend:3000/health").status)'
 
 # CV engine reachability from the same container network.
-docker run --rm --network "$NET" python:3.11-slim python -c \
-  'import urllib.request as u,json; print(json.load(u.urlopen("http://<cv-tailnet-ip>:8000/healthz")))'
+docker run --rm --network "$NET" --add-host cv-engine:<cv-tailnet-ip> \
+  python:3.11-slim python -c \
+  'import urllib.request as u,json; print(json.load(u.urlopen("http://cv-engine:8000/healthz")))'
 ```
 
 Pass conditions:
@@ -186,6 +187,12 @@ Network facts (do not work around them):
 `METRICS_BEARER_TOKEN`), `--output-json`, `--timeout`. `--prometheus-url`
 still exists but is optional; no gate needs it.
 
+Artifacts under `docs/reports/` are tracked in a public repo, and
+`scripts/check-public-safe.sh` rejects private mesh addresses inside them. Give the probe
+container a Docker network alias and pass the alias URL: `--add-host
+cv-engine:<cv-tailnet-ip>` plus `--cv-url http://cv-engine:8000`. The container resolves
+the alias to the real tailnet IP; the artifact records only the public-safe alias.
+
 Define the probe once per shell session, **from the commit under test**, in the repo
 checkout on `<staging-host>`:
 
@@ -204,6 +211,7 @@ export METRICS_BEARER_TOKEN=...   # only when APP_ENV=production; never from a f
 
 probe() {
   docker run --rm --network "$NET" \
+    --add-host "cv-engine:<cv-tailnet-ip>" \
     -v "$PWD":/work -w /work --user "$(id -u):$(id -g)" \
     -e METRICS_BEARER_TOKEN \
     python:3.11-slim python3 tools/ops/verify_release_readiness.py "$@"
@@ -215,7 +223,7 @@ Smoke run (one shot):
 ```bash
 probe --environment staging \
   --backend-url http://warded-backend:3000 \
-  --cv-url http://<cv-tailnet-ip>:8000 \
+  --cv-url http://cv-engine:8000 \
   --concurrency 10 --requests 30 \
   --output-json docs/reports/s20_p1_staging_verification_smoke.json
 rc=$?; echo "exit=$rc"
@@ -238,7 +246,7 @@ while [ "$(date +%s)" -lt "$END" ]; do
   STAMP=$(date -u +%Y%m%dT%H%M%SZ)
   probe --environment staging \
     --backend-url http://warded-backend:3000 \
-    --cv-url http://<cv-tailnet-ip>:8000 \
+    --cv-url http://cv-engine:8000 \
     --concurrency "$CONCURRENCY" --requests 30 \
     --output-json "docs/reports/s20_p1_staging_verification_${STAMP}.json"
   rc=$?                     # capture before any other command replaces $?

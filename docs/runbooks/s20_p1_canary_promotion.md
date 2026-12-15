@@ -91,6 +91,7 @@ NET=$(docker inspect -f \
 export METRICS_BEARER_TOKEN=...  # only when APP_ENV=production; from the secret store
 probe() {
   docker run --rm --network "$NET" \
+    --add-host "cv-engine:<cv-tailnet-ip>" \
     -v "$PWD":/work -w /work --user "$(id -u):$(id -g)" \
     -e METRICS_BEARER_TOKEN \
     python:3.11-slim python3 tools/ops/verify_release_readiness.py "$@"
@@ -98,7 +99,7 @@ probe() {
 CONCURRENCY=2   # use the same concurrency recorded for the pre-promotion window
 probe --environment staging \
   --backend-url http://warded-backend:3000 \
-  --cv-url http://<cv-tailnet-ip>:8000 \
+  --cv-url http://cv-engine:8000 \
   --concurrency "$CONCURRENCY" --requests 30 \
   --output-json docs/reports/s20_p1_staging_verification_post_promotion.json
 ```
