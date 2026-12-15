@@ -95,10 +95,11 @@ probe() {
     -e METRICS_BEARER_TOKEN \
     python:3.11-slim python3 tools/ops/verify_release_readiness.py "$@"
 }
+CONCURRENCY=2   # use the same concurrency recorded for the pre-promotion window
 probe --environment staging \
   --backend-url http://warded-backend:3000 \
   --cv-url http://100.124.237.51:8000 \
-  --concurrency 10 --requests 30 \
+  --concurrency "$CONCURRENCY" --requests 30 \
   --output-json docs/reports/s20_p1_staging_verification_post_promotion.json
 ```
 

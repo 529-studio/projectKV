@@ -221,18 +221,25 @@ probe --environment staging \
 rc=$?; echo "exit=$rc"
 ```
 
-If the smoke run is `ready` (exit 0), start the soak loop — one artifact per
-run, stamped with the time:
+If the concurrency-10 smoke fails only `predict_p95_latency_under_250ms` and
+`reject_reasons` is empty, the 4-vCPU guest is latency-saturated at 10-way load
+rather than shedding. Measure 30-request runs at concurrency 2 and 4 (repeat
+twice each), choose the highest level that passes repeatedly with margin, and
+record the chosen concurrency plus all measurement outputs in the PR. On
+2026-12-15 concurrency 2 gave p95 89-141 ms while concurrency 10 varied from
+~170 ms to ~600 ms. Do not claim 10-way concurrency in the PR if the window
+ran at a lower level. Then start the soak loop at that chosen level:
 
 ```bash
 # From the repo checkout on <staging-host>, inside tmux/screen for the window.
+CONCURRENCY=2   # replace with the highest level that passed the repeated smoke
 SOAK_MINUTES=90; CADENCE=300; END=$(( $(date +%s) + SOAK_MINUTES*60 ))
 while [ "$(date +%s)" -lt "$END" ]; do
   STAMP=$(date -u +%Y%m%dT%H%M%SZ)
   probe --environment staging \
     --backend-url http://warded-backend:3000 \
     --cv-url http://100.124.237.51:8000 \
-    --concurrency 10 --requests 30 \
+    --concurrency "$CONCURRENCY" --requests 30 \
     --output-json "docs/reports/s20_p1_staging_verification_${STAMP}.json"
   rc=$?                     # capture before any other command replaces $?
   echo "$(date -u +%FT%TZ) probe_exit=${rc} stamp=${STAMP}" >> /tmp/soak_probe.log
@@ -272,7 +279,7 @@ A normal, healthy frame answers HTTP 200 with `status: ok`. `status: degraded` o
 | Dominant reason | What it means | Action |
 | :-------------- | :------------ | :----- |
 | `no_model` | engine in standby, graph not mounted | redeploy the engine with `yolov8n_640.onnx` mounted, then restart the window; do not soak a standby engine |
-| `queue_timeout` | the bounded queue shed the load | find the real capacity: re-run smoke with `--concurrency 2 --requests 10`, then hold the whole window at the level that stays `ready` and record it in the PR. Do not claim 10-way concurrency on a host that cannot serve it |
+| `queue_timeout` or p95-only failure | the bounded queue shed the load or the guest is latency-saturated | find the real capacity: run repeated smoke at `--concurrency 2` and `--concurrency 4` with `--requests 30`, then hold the whole window at the highest level that stays `ready` and record it in the PR. Do not claim 10-way concurrency on a host that cannot serve it |
 | `low_quality_blur` / `night` | the pre-filter rejected a stored frame | the frame set is the suspect, not the host. Replace it with other genuine JPEGs from the same cameras via `--frames-dir` and record the change; never lower `--min-success-ratio` to make the run pass |
 | `camera_policy_error` | a policy file is mounted but unreadable | unset `CV_CAMERA_POLICY`; Track 2 requires `unconfigured` |
 | connection error, no artifact written | routing, not inference | go back to section 2; this is not a soak result |
