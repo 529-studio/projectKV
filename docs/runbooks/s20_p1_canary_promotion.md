@@ -5,9 +5,10 @@ Audience: maintainer. Issue: [#581](https://github.com/529-studio/projectKV/issu
 [s20_p1_staging_soak.md](s20_p1_staging_soak.md). Time budget: about 30 minutes
 of active work, plus CI time and the image build/redeploy wait after promotion.
 
-Promotion is a maintainer decision. The operator hands over the artifacts from
-Runbook A and stops; the maintainer judges them, owns the evidence PR and owns
-the `dev -> main` promotion.
+Promotion is a maintainer decision. `giangdq` holds the maintainer role as well, so the
+"operator hands over and stops" split does not apply: judge your own artifacts against
+§1-§2 anyway, and leave only the merge of your evidence PR to the other write-access
+account, `@thdat-vu` (Rule 5).
 
 ## 1. Entry conditions
 
@@ -51,7 +52,8 @@ echo "exit=$?"; grep -c '^\s*\[' /tmp/verify_all.txt
 
 - One PR containing the Runbook A artifacts (if not already merged), targeting
   `dev`, description starting with `Close #581` (Rule 9).
-- Request review; do not self-merge and never push directly to `dev`/`main`.
+- Request review from `@thdat-vu` and do not self-merge; never push directly to
+  `dev`/`main`. An agent must not merge it either.
 - The PR body lists the artifacts, the deployment SHA under test and the real
   gate outputs.
 

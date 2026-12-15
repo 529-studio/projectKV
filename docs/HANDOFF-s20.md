@@ -43,12 +43,13 @@ three questions the human still owns.
 ## 3. Open Issues & Backlog
 
 - **#581** — S20-P1 release evidence soak. Track 1 (probe, docs, runbooks) is merged;
-  **Track 2 (live staging soak, backup restore, failover drill, canary)** remains
-  **BLOCKED** on operator `giangdq` and staging/tailnet access. Issue body and the
-  handoff comment on it were rewritten on 2026-12-14 to the descoped contract, and #647
-  made the two runbooks executable. The operator inputs that only `giangdq` can settle
-  are listed in the 2026-12-14 comment on the issue; the hard one is `CV_BIND_ADDR`,
-  which needs a CV-engine redeploy on its own host before the window can start.
+  **Track 2 (live staging soak, backup restore, failover drill, canary)** is not blocked
+  on access: `giangdq` is the devops who holds both the operator and maintainer roles and
+  has tailnet/staging access. What remains is a scheduled window plus two infra actions
+  (`CV_BIND_ADDR` on the CV host, and confirming `APP_ENV` plus that `/metrics` is not
+  reachable through the public tunnel). The 2026-12-15 comment on the issue is the
+  handoff. The single step that needs another person is merging the evidence PR
+  (`@thdat-vu`), because an author cannot self-merge (Rule 5).
 - No other open issue exists in the repo as of this handoff.
 
 ## 4. Settled Architectural Decisions
@@ -103,12 +104,13 @@ three questions the human still owns.
 
 ## 6. Sprint 21 Horizon: next tasks
 
-1. **Track 2 live evidence** — operator `giangdq` runs
+1. **Track 2 live evidence** — `giangdq` runs
    `docs/runbooks/s20_p1_staging_soak.md` on staging and returns probe artifacts,
    `docker stats`, backup restore and drill JSON; the evidence PR closes #581 via
-   `Close #581`. Prerequisite the operator cannot skip: the CV engine must be bound to
-   its tailnet address (`CV_BIND_ADDR`), which needs a redeploy on that host, and the
-   backend `APP_ENV` decides whether `METRICS_BEARER_TOKEN` is needed.
+   `Close #581`, and `@thdat-vu` reviews and merges it. Prerequisites: bind the CV engine
+   to its tailnet address (`CV_BIND_ADDR`), confirm the backend `APP_ENV` (it decides
+   whether `METRICS_BEARER_TOKEN` is needed at all), and schedule the window after a
+   successful 03:15 backup.
 2. **Canary promotion** — maintainer runs `docs/runbooks/s20_p1_canary_promotion.md`,
    records the previous known-good image tag and the rollback trigger.
 3. **Remove the three dead gauges** — `services/go-server/cmd/server/main.go:324-334`,
@@ -129,11 +131,10 @@ three questions the human still owns.
 
 ## 7. Open Questions For The Human
 
-- **Does Track 2 have a date?** #581 has been BLOCKED on staging access since the sprint
-  started; without a window, S21 tasks 1-2 cannot be scheduled and the release evidence
-  stays local-tier. Two prerequisites are not operator-side: confirm the CV host can be
-  redeployed with `CV_BIND_ADDR` set to its tailnet IP, and state the staging backend
-  `APP_ENV` (it sets whether a bearer token is required at all).
+- **Does Track 2 have a date?** `giangdq` holds both roles and the access, so the only
+  open items are the window (recommended: 04:00–05:30 ICT, after the 03:15 backup) and
+  whether the CV host can be redeployed with `CV_BIND_ADDR` without disturbing anything
+  else that runs there. Without a date, S21 task 1 stays idle while tasks 3-8 proceed.
 - **Remove the dead gauges before or after Track 2?** Removing them
   (`services/go-server/cmd/server/main.go:324-334`) plus the three dashboard panels is
   clean-up, but if Track 2 runs the current dashboard first, the deletion changes what a
