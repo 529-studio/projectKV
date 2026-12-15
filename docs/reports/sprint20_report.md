@@ -1,6 +1,6 @@
 # Sprint 20 Completion Report — ProjectKV
 
-**Period**: Sprint 20 (`0fc6fa4` -> `14a0557` on `dev`)
+**Period**: Sprint 20 (`0fc6fa4` -> `f0734c1` on `dev`)
 **Date**: 2026-12-14
 **Issues delivered**: `#569`, `#573`, `#578`–`#580`, `#587`, `#591`, `#593`, `#596`,
 `#601`, `#608` (P0–P5), `#617`
@@ -50,10 +50,10 @@ staging evidence**. That is recorded as BLOCKED, not as passed.
 | Deploy safety | `#603`, `#629`, `#630` | `warded-model` behind a fallback profile, local fallback removed, CI jq fix |
 | Harvester | `#602` | Per-camera feed breakers with bounded timeouts and stale fallbacks |
 | Backup | `#607` | SQLite retention reduced to 7 days |
-| Release evidence | `#643`, `#644`, `#645` | Probe `1.1.0` + CI wiring, metrics contract + runbooks + lesson 581, README truth |
+| Release evidence | `#643`, `#644`, `#645`, `#647` | Probe `1.1.0` + CI wiring, metrics contract + runbooks + lesson 581, README truth, executable Track 2 runbooks |
 
 Merge commits for the release-evidence PRs: `#643` = `14a0557`, `#644` = `5ad29c1`,
-`#645` = `b2a2aed`.
+`#645` = `b2a2aed`, `#647` = `f0734c1`.
 
 ---
 
@@ -82,7 +82,7 @@ $ wc -c AGENTS.md CLAUDE.md GEMINI.md docs/ONBOARDING.md docs/lessons/INDEX.md |
   30844 total
 ```
 
-- **CI on `dev` at `14a0557`**: Docs Lint, Evidence Integrity Gate, Docker Build &
+- **CI on `dev` at `f0734c1`**: Docs Lint, Evidence Integrity Gate, Docker Build &
   Deploy, CodeQL (actions/go/js-ts/python) all `success`.
 - **`#643` checks**: 12/12 pass, `MERGEABLE`/`CLEAN`. The `Run Tools Unit Tests` step
   now executes the probe suite in the `Verify Tools & Dataset Integrity` job, so the 39
@@ -129,10 +129,13 @@ for.
 ## 5. Carried Over and Blocked
 
 - **`#581` Track 2 — live staging soak, backup restore, failover drill, canary.** BLOCKED
-  on tailnet/staging access and on operator `giangdq`. The procedure is now two runbooks
-  (`docs/runbooks/s20_p1_staging_soak.md`, `docs/runbooks/s20_p1_canary_promotion.md`), and
-  the issue body plus its handoff comment were rewritten on 2026-12-14 to the descoped
-  contract. The issue stays open and closes with the final evidence PR (`Close #581`).
+  on tailnet/staging access and on operator `giangdq`. The procedure is two runbooks
+  (`docs/runbooks/s20_p1_staging_soak.md`, `docs/runbooks/s20_p1_canary_promotion.md`);
+  #647 then made them executable by checking them against the compose manifests and the
+  handlers (probe on the stack network, `CV_BIND_ADDR` preflight, an actual archive
+  download step, a passable strict-gate rule, reject-reason triage). The issue body and
+  its handoff comments were rewritten on 2026-12-14 to the descoped contract. The issue
+  stays open and closes with the final evidence PR (`Close #581`).
 - **Dead metric gauges.** `warded_litestream_lag_seconds`, `warded_ingest_queue_depth` and
   `warded_cv_inference_latency_ms` are still registered and never set
   (`services/go-server/cmd/server/main.go:324-334`). They are documented as dead, but the
