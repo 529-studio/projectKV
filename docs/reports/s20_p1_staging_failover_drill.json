@@ -1,0 +1,9 @@
+{
+  "status": "pass",
+  "duration_seconds": 0,
+  "sqlite_integrity": "ok",
+  "primary_counts": {"verdicts": 51, "push_subscriptions": 10},
+  "secondary_counts": {"verdicts": 51, "push_subscriptions": 10},
+  "zero_data_loss": true,
+  "redis_status": "skipped"
+}
