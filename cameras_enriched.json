@@ -1584,8 +1584,7 @@
       "cach_mang_thang_tam",
       "bac_hai"
     ],
-    "base_capacity": 25,
-    "cullState": "culled"
+    "base_capacity": 25
   },
   {
     "id": "662a89f51afb9c00172d26ef",
@@ -2481,7 +2480,8 @@
       "hong_bang",
       "phu_dong_thien_vuong"
     ],
-    "base_capacity": 15
+    "base_capacity": 15,
+    "cullState": "culled"
   },
   {
     "id": "6818887f6dfb4b0018f8f54c",
@@ -3421,8 +3421,7 @@
       "nguyen_tri_phuong",
       "hung_vuong"
     ],
-    "base_capacity": 15,
-    "cullState": "culled"
+    "base_capacity": 15
   },
   {
     "id": "587ee2aeb807da0011e33d52",
@@ -7185,7 +7184,8 @@
       "ql1_kcn_vinh_loc",
       "huong_an_lac"
     ],
-    "base_capacity": 15
+    "base_capacity": 15,
+    "cullState": "culled"
   },
   {
     "id": "662b87551afb9c00172dd43a",
@@ -9409,7 +9409,8 @@
       "nguyen_tat_thanh",
       "ton_dan"
     ],
-    "base_capacity": 15
+    "base_capacity": 15,
+    "cullState": "culled"
   },
   {
     "id": "63b3c9bfbfd3d90017e9b039",
@@ -11204,8 +11205,7 @@
       "nguyen_tri_phuong",
       "nguyen_trai"
     ],
-    "base_capacity": 15,
-    "cullState": "culled"
+    "base_capacity": 15
   },
   {
     "id": "662b836d1afb9c00172dcfa0",
@@ -12012,7 +12012,8 @@
       "hong_bang",
       "ngo_quyen"
     ],
-    "base_capacity": 15
+    "base_capacity": 15,
+    "cullState": "culled"
   },
   {
     "id": "587c8d97b807da0011e33d49",
@@ -14625,7 +14626,8 @@
       "pham_van_dong",
       "nguyen_xi"
     ],
-    "base_capacity": 45
+    "base_capacity": 45,
+    "cullState": "culled"
   },
   {
     "id": "58b555ac17139d0010f35d59",
@@ -17793,8 +17795,7 @@
       "nguyen_tri_phuong",
       "tran_phu"
     ],
-    "base_capacity": 15,
-    "cullState": "culled"
+    "base_capacity": 15
   },
   {
     "id": "6623e61d6f998a001b252377",
