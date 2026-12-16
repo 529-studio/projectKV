@@ -40,6 +40,11 @@ build/
 snapshots/
 .tempmediaStorage/
 *.tmp
+
+# P4 human-review rounds (Issue #658): images are symlinks into data/ and labels
+# are reviewed artifacts carried out-of-band; only the tooling ships in git.
+review/
+
 data/*
 !data/roadway_regions/
 !data/roadway_regions/*.json
