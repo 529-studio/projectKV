@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -512,4 +513,39 @@ func TestLocalStorage_ListDirectories(t *testing.T) {
 			t.Errorf("expected context.Canceled, got %v", err)
 		}
 	})
+}
+
+// TestLocalStorage_SymlinkEscapeRejected is the sink-level containment proof
+// required by Issue #663: even a key that passes upstream validation cannot
+// escape the storage root via a symlink planted inside it, because every file
+// operation is issued through *os.Root, which enforces containment at the
+// filesystem level rather than by string sanitization.
+func TestLocalStorage_SymlinkEscapeRejected(t *testing.T) {
+	if runtime.GOOS == "windows" || runtime.GOOS == "js" {
+		t.Skip("symlink containment semantics differ on this platform")
+	}
+
+	tmpDir := t.TempDir()
+	secretFile := filepath.Join(t.TempDir(), "secret.txt")
+	if err := os.WriteFile(secretFile, []byte("top secret"), 0600); err != nil {
+		t.Fatalf("write secret: %v", err)
+	}
+
+	store, err := NewLocalStorage(tmpDir)
+	if err != nil {
+		t.Fatalf("NewLocalStorage failed: %v", err)
+	}
+
+	// Plant a symlink inside the root that points outside the tree.
+	if err := os.Symlink(secretFile, filepath.Join(tmpDir, "innocent.txt")); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+
+	ctx := context.Background()
+	if _, err := store.Get(ctx, "innocent.txt"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected symlink escape to be blocked (ErrNotFound), got %v", err)
+	}
+	if ok, err := store.Exists(ctx, "innocent.txt"); ok || err != nil {
+		t.Fatalf("expected Exists via escaping symlink to report (false, nil), got (%v, %v)", ok, err)
+	}
 }

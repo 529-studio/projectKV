@@ -88,19 +88,13 @@ File: `docs/ops/grafana/projectkv-operations-dashboard.json`
 
 Template variable: `DS_PROMETHEUS` (Prometheus datasource UID).
 
-The JSON defines 8 panels. Three panels reference metrics that are **dead** (always 0
-or missing):
+The JSON defines 5 panels that populate from live metrics:
 
-| Panel | Metric | Status | Reason |
-| :---- | :----- | :----- | :----- |
-| Litestream Replication Lag | `warded_litestream_lag_seconds` | Dead | Litestream removed; replaced by R2 backup at 03:15 |
-| Snapshot Ingestion Queue Depth | `warded_ingest_queue_depth` | Dead | Metric registered but never populated |
-| CV Engine Inference Latency | `warded_cv_inference_latency_ms` | Dead | Gauge registered in code but `Set` never called |
-
-The remaining 5 panels (`warded_corridor_active_count`, `warded_camera_offline_count`,
-`warded_uptime_seconds`, `rate(warded_http_requests_total[5m])`,
-`histogram_quantile(0.95, rate(warded_http_request_duration_seconds_bucket[5m]))`)
-do populate from live metrics.
+- `warded_corridor_active_count`
+- `warded_camera_offline_count`
+- `warded_uptime_seconds`
+- `rate(warded_http_requests_total[5m])`
+- `histogram_quantile(0.95, rate(warded_http_request_duration_seconds_bucket[5m]))`
 
 **Real operational metrics currently missing from the dashboard** (not visualized at all):
 
@@ -111,9 +105,8 @@ do populate from live metrics.
 - `warded_harvester_breaker_skips_total`
 - `warded_cv_frame_dedup_skips_total`
 
-**Recommendation**: Before using this dashboard for operational work, update the JSON to
-remove or replace the three dead panels and add the six missing operational metrics.
-Do not advertise "8 panels" as a health signal; three are permanently zero.
+**Recommendation**: When using this dashboard for operational work, consider adding the six
+missing operational metrics to improve health visibility.
 
 ## 5. Release Evidence Without a Collector
 

@@ -2,18 +2,31 @@ package storage
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // LocalStorage implements the Storage interface for the local filesystem.
+//
+// All file operations are performed through an *os.Root, which constrains every
+// lookup to the storage root at the kernel level: even if a caller-supplied key
+// contained a traversal sequence or named a symlink pointing outside the tree,
+// the operation would fail instead of escaping the root. The resolve() helper
+// remains as a first-line sanitizer that maps caller keys to slash-separated
+// root-relative names and rejects anything ambiguous up front (Issue #663).
 type LocalStorage struct {
 	root string
+	fs   *os.Root
 }
 
 // NewLocalStorage creates a new LocalStorage rooted at the specified directory.
@@ -34,10 +47,24 @@ func NewLocalStorage(root string) (*LocalStorage, error) {
 		return nil, fmt.Errorf("storage: failed to create root directory: %w", err)
 	}
 
-	return &LocalStorage{root: absRoot}, nil
+	fsRoot, err := os.OpenRoot(absRoot)
+	if err != nil {
+		return nil, fmt.Errorf("storage: failed to open storage root: %w", err)
+	}
+
+	return &LocalStorage{root: absRoot, fs: fsRoot}, nil
+}
+
+// Close releases the root file descriptor backing the storage.
+func (s *LocalStorage) Close() error {
+	if s.fs == nil {
+		return nil
+	}
+	return s.fs.Close()
 }
 
 // resolve sanitizes input path and validates against path traversal outside root.
+// It returns a slash-separated, root-relative name suitable for os.Root methods.
 func (s *LocalStorage) resolve(relPath string) (string, error) {
 	trimmed := strings.TrimSpace(relPath)
 	if trimmed == "" || strings.ContainsRune(trimmed, 0) {
@@ -49,20 +76,15 @@ func (s *LocalStorage) resolve(relPath string) (string, error) {
 		return "", ErrInvalidPath
 	}
 
-	cleaned := filepath.Clean(trimmed)
-	if cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, ".."+string(filepath.Separator)) {
+	cleaned := path.Clean(filepath.ToSlash(trimmed))
+	if cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") || strings.Contains(cleaned, "/../") {
+		return "", ErrInvalidPath
+	}
+	if strings.HasPrefix(cleaned, "...") || strings.Contains(cleaned, "/...") || strings.HasSuffix(cleaned, "/...") {
 		return "", ErrInvalidPath
 	}
 
-	target := filepath.Join(s.root, cleaned)
-
-	// Ensure the resolved target is strictly contained within root
-	rel, err := filepath.Rel(s.root, target)
-	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
-		return "", ErrInvalidPath
-	}
-
-	return target, nil
+	return cleaned, nil
 }
 
 // Put writes data from the reader to the specified path atomically using a temporary file.
@@ -76,25 +98,30 @@ func (s *LocalStorage) Put(ctx context.Context, path string, data io.Reader) err
 		return err
 	}
 
-	dir := filepath.Dir(target)
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	dir := posixDir(target)
+	if err := s.fs.MkdirAll(dir, 0755); err != nil {
 		return fmt.Errorf("storage: failed to create directory: %w", err)
 	}
 
-	// Create temp file in the same directory to ensure atomic os.Rename across filesystem boundaries
-	pattern := fmt.Sprintf(".tmp.%s.*", filepath.Base(target))
-	tmpFile, err := os.CreateTemp(dir, pattern)
+	// Create temp file inside the root via os.Root (never via an absolute
+	// path) so the temp-file creation sink is itself containment-enforced.
+	// The random suffix avoids collisions between concurrent writers.
+	tmpName := fmt.Sprintf(".tmp.%s.%s", filepath.Base(target), randomSuffix())
+	tmpRel := tmpName
+	if dir != "." {
+		tmpRel = dir + "/" + tmpName
+	}
+	tmpFile, err := s.fs.OpenFile(tmpRel, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return fmt.Errorf("storage: failed to create temp file: %w", err)
 	}
-	tmpPath := tmpFile.Name()
 
 	// Ensure cleanup in case of failure before successful rename
 	committed := false
 	defer func() {
 		if !committed {
 			_ = tmpFile.Close()
-			_ = os.Remove(tmpPath)
+			_ = s.fs.Remove(tmpRel)
 		}
 	}()
 
@@ -114,7 +141,7 @@ func (s *LocalStorage) Put(ctx context.Context, path string, data io.Reader) err
 		return err
 	}
 
-	if err := os.Rename(tmpPath, target); err != nil {
+	if err := s.fs.Rename(tmpRel, target); err != nil {
 		return fmt.Errorf("storage: atomic rename failed: %w", err)
 	}
 
@@ -133,9 +160,9 @@ func (s *LocalStorage) Get(ctx context.Context, path string) (io.ReadCloser, err
 		return nil, err
 	}
 
-	fi, err := os.Stat(target)
+	fi, err := s.fs.Stat(target)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if os.IsNotExist(err) || isEscapeErr(err) {
 			return nil, ErrNotFound
 		}
 		return nil, err
@@ -144,9 +171,9 @@ func (s *LocalStorage) Get(ctx context.Context, path string) (io.ReadCloser, err
 		return nil, ErrNotFound
 	}
 
-	f, err := os.Open(target)
+	f, err := s.fs.Open(target)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if os.IsNotExist(err) || isEscapeErr(err) {
 			return nil, ErrNotFound
 		}
 		return nil, err
@@ -166,9 +193,9 @@ func (s *LocalStorage) Delete(ctx context.Context, path string) error {
 		return err
 	}
 
-	err = os.Remove(target)
+	err = s.fs.Remove(target)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if os.IsNotExist(err) || isEscapeErr(err) {
 			return ErrNotFound
 		}
 		return err
@@ -188,11 +215,11 @@ func (s *LocalStorage) Exists(ctx context.Context, path string) (bool, error) {
 		return false, err
 	}
 
-	fi, err := os.Stat(target)
+	fi, err := s.fs.Stat(target)
 	if err == nil {
 		return !fi.IsDir(), nil
 	}
-	if os.IsNotExist(err) {
+	if os.IsNotExist(err) || isEscapeErr(err) {
 		return false, nil
 	}
 	return false, err
@@ -204,21 +231,15 @@ func (s *LocalStorage) List(ctx context.Context, prefix string) ([]Item, error) 
 		return nil, err
 	}
 
-	trimmed := strings.TrimSpace(prefix)
-	if strings.ContainsRune(trimmed, 0) || filepath.IsAbs(trimmed) || strings.HasPrefix(trimmed, "/") || strings.HasPrefix(trimmed, "\\") || strings.Contains(trimmed, ":") {
-		return nil, ErrInvalidPath
+	trimmed, err := s.resolvePrefix(prefix)
+	if err != nil {
+		return nil, err
 	}
 
-	cleaned := filepath.Clean(trimmed)
-	if cleaned == ".." || strings.HasPrefix(cleaned, ".."+string(filepath.Separator)) {
-		return nil, ErrInvalidPath
-	}
-
-	// Normalize prefix to forward slashes for matching
-	normalizedPrefix := filepath.ToSlash(trimmed)
+	normalizedPrefix := trimmed
 
 	var items []Item
-	err := filepath.WalkDir(s.root, func(p string, d os.DirEntry, err error) error {
+	err = s.walkRoot(func(p string, d os.DirEntry, err error) error {
 		if err != nil {
 			if os.IsNotExist(err) {
 				return nil
@@ -235,12 +256,7 @@ func (s *LocalStorage) List(ctx context.Context, prefix string) ([]Item, error) 
 			return nil
 		}
 
-		rel, err := filepath.Rel(s.root, p)
-		if err != nil {
-			return err
-		}
-
-		key := filepath.ToSlash(rel)
+		key := p
 		if normalizedPrefix == "" || strings.HasPrefix(key, normalizedPrefix) {
 			info, err := d.Info()
 			if err != nil {
@@ -271,25 +287,17 @@ func (s *LocalStorage) ListDirectories(ctx context.Context, prefix string) ([]st
 		return nil, err
 	}
 
-	trimmed := strings.TrimSpace(prefix)
-	if strings.ContainsRune(trimmed, 0) || filepath.IsAbs(trimmed) || strings.HasPrefix(trimmed, "/") || strings.HasPrefix(trimmed, "\\") || strings.Contains(trimmed, ":") {
-		return nil, ErrInvalidPath
+	cleaned, err := s.resolvePrefix(prefix)
+	if err != nil {
+		return nil, err
 	}
 
-	cleaned := filepath.Clean(trimmed)
-	if cleaned == ".." || strings.HasPrefix(cleaned, ".."+string(filepath.Separator)) {
-		return nil, ErrInvalidPath
-	}
-	if cleaned == "." {
-		cleaned = ""
-	}
-
-	target := s.root
+	target := "."
 	if cleaned != "" {
-		target = filepath.Join(s.root, cleaned)
+		target = cleaned
 	}
 
-	entries, err := os.ReadDir(target)
+	entries, err := s.readDirEntries(target)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return []string{}, nil
@@ -311,7 +319,7 @@ func (s *LocalStorage) ListDirectories(ctx context.Context, prefix string) ([]st
 		}
 		rel := name
 		if cleaned != "" {
-			rel = filepath.ToSlash(filepath.Join(cleaned, name))
+			rel = cleaned + "/" + name
 		}
 		dirs = append(dirs, rel)
 	}
@@ -321,4 +329,110 @@ func (s *LocalStorage) ListDirectories(ctx context.Context, prefix string) ([]st
 	}
 	sort.Strings(dirs)
 	return dirs, nil
+}
+
+// resolvePrefix sanitizes a List/ListDirectories prefix. Unlike object keys, a
+// prefix may legitimately end mid-segment, so it only rejects absolute paths,
+// NUL bytes, and traversal components rather than mapping through path.Clean.
+func (s *LocalStorage) resolvePrefix(prefix string) (string, error) {
+	trimmed := strings.TrimSpace(prefix)
+	if trimmed == "" {
+		return "", nil
+	}
+	if strings.ContainsRune(trimmed, 0) || filepath.IsAbs(trimmed) || strings.HasPrefix(trimmed, "/") || strings.HasPrefix(trimmed, "\\") || strings.Contains(trimmed, ":") {
+		return "", ErrInvalidPath
+	}
+
+	slash := filepath.ToSlash(trimmed)
+	if slash == "." {
+		return "", nil
+	}
+	if slash == ".." || strings.HasPrefix(slash, "../") || strings.Contains(slash, "/../") || strings.HasSuffix(slash, "/..") {
+		return "", ErrInvalidPath
+	}
+
+	return slash, nil
+}
+
+// walkRoot walks the storage root via the containment-enforcing *os.Root,
+// yielding slash-separated root-relative paths. It uses Root-relative ReadDir
+// recursion instead of filepath.WalkDir so no operation can address a path
+// outside root.
+func (s *LocalStorage) walkRoot(fn func(p string, d os.DirEntry, err error) error) error {
+	var walk func(dir string) error
+	walk = func(dir string) error {
+		entries, err := s.readDirEntries(dir)
+		if err != nil {
+			if os.IsNotExist(err) {
+				return nil
+			}
+			return err
+		}
+		for _, entry := range entries {
+			name := entry.Name()
+			child := name
+			if dir != "." {
+				child = dir + "/" + name
+			}
+			if entry.IsDir() {
+				if err := walk(child); err != nil {
+					return err
+				}
+				continue
+			}
+			if err := fn(child, entry, nil); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return walk(".")
+}
+
+// readDirEntries lists dir (root-relative) via the *os.Root and returns
+// entries sorted by filename, mirroring os.ReadDir semantics.
+func (s *LocalStorage) readDirEntries(dir string) ([]os.DirEntry, error) {
+	d, err := s.fs.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer d.Close()
+	entries, err := d.ReadDir(-1)
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+	return entries, nil
+}
+
+// posixDir returns the directory portion of a slash-separated root-relative
+// name, or "." when the name has no directory component.
+func posixDir(name string) string {
+	if i := strings.LastIndexByte(name, '/'); i >= 0 {
+		if i == 0 {
+			return "/"
+		}
+		return name[:i]
+	}
+	return "."
+}
+
+// randomSuffix returns a cryptographically random, filesystem-safe hex string
+// used to disambiguate concurrent temp-file writes within the storage root.
+func randomSuffix() string {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		// Fall back to a timestamp-derived suffix; collisions are cleaned up
+		// by the deferred Remove and the .tmp. exclusion in List.
+		return strconv.FormatInt(time.Now().UnixNano(), 36)
+	}
+	return hex.EncodeToString(b[:])
+}
+
+// isEscapeErr reports whether err is an *os.Root containment violation (a path
+// or symlink escaping the storage root). Such errors are collapsed to
+// ErrNotFound by read/delete paths so callers cannot probe for files outside
+// the root via error oracle.
+func isEscapeErr(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "escapes from parent")
 }

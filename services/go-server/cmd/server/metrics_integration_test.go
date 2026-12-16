@@ -3,6 +3,9 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -23,9 +26,6 @@ func TestMetricsEndpoint_Integration(t *testing.T) {
 		return 3
 	}, nil)
 	reg.RegisterGaugeFunc("warded_uptime_seconds", "Uptime", reg.Uptime, nil)
-	reg.RegisterGauge("warded_ingest_queue_depth", "Ingest depth", nil).Set(12)
-	reg.RegisterGauge("warded_cv_inference_latency_ms", "Inference latency", nil).Set(45.5)
-	reg.RegisterGauge("warded_litestream_lag_seconds", "Replication lag", nil).Set(1.2)
 
 	cidrs, err := metrics.ParseCIDRBlocks(nil)
 	if err != nil {
@@ -75,9 +75,6 @@ func TestMetricsEndpoint_Integration(t *testing.T) {
 		"# TYPE warded_corridor_active_count gauge",
 		"warded_corridor_active_count 5",
 		"warded_camera_offline_count 3",
-		"warded_ingest_queue_depth 12",
-		"warded_cv_inference_latency_ms 45.5",
-		"warded_litestream_lag_seconds 1.2",
 		"warded_uptime_seconds",
 		"warded_http_requests_total",
 		"warded_http_request_duration_seconds",
@@ -86,6 +83,55 @@ func TestMetricsEndpoint_Integration(t *testing.T) {
 	for _, sub := range requiredSubstrings {
 		if !strings.Contains(body, sub) {
 			t.Errorf("expected metrics output to contain %q, but body was:\n%s", sub, body)
+		}
+	}
+
+	// Regression guard (Issue #655): the retired dead gauge families must never
+	// reappear in the server metrics path. They were registered but never set,
+	// so they always exposed zero/absent data and misled operators.
+	forbiddenSubstrings := []string{
+		"warded_ingest_queue_depth",
+		"warded_cv_inference_latency_ms",
+		"warded_litestream_lag_seconds",
+	}
+	for _, sub := range forbiddenSubstrings {
+		if strings.Contains(body, sub) {
+			t.Errorf("expected metrics output to NOT contain retired dead gauge family %q, but body was:\n%s", sub, body)
+		}
+	}
+}
+
+// TestServerMain_NoBareRegisterGauge is the regression test required by Issue
+// #655: a bare RegisterGauge (registered once, never Set anywhere) is how the
+// three dead families reached the live /metrics exposition undetected. The
+// server registration path must only use RegisterGaugeFunc, where every family
+// is backed by a scrape-time getter and can never be always-zero by omission.
+func TestServerMain_NoBareRegisterGauge(t *testing.T) {
+	_, thisFile, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("cannot locate test source file")
+	}
+	mainGoPath := filepath.Join(filepath.Dir(thisFile), "main.go")
+
+	src, err := os.ReadFile(mainGoPath)
+	if err != nil {
+		t.Fatalf("read main.go: %v", err)
+	}
+	text := string(src)
+
+	// ".RegisterGauge(" matches only bare registrations; ".RegisterGaugeFunc("
+	// does not match because the character after the name is 'F', not '('.
+	if strings.Contains(text, ".RegisterGauge(") {
+		t.Errorf("cmd/server/main.go contains a bare RegisterGauge call; use RegisterGaugeFunc so the family is backed by a live getter:\n%s", text)
+	}
+
+	for _, dead := range []string{
+		"warded_ingest_queue_depth",
+		"warded_cv_inference_latency_ms",
+		"warded_litestream_lag_seconds",
+	} {
+		if strings.Contains(text, dead) {
+			t.Errorf("retired dead gauge family %q must not be re-registered in cmd/server/main.go", dead)
 		}
 	}
 }
