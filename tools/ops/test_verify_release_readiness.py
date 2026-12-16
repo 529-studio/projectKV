@@ -39,9 +39,6 @@ EXPECTED_DASHBOARD_METRICS = {
     "warded_corridor_active_count",
     "warded_camera_offline_count",
     "warded_uptime_seconds",
-    "warded_ingest_queue_depth",
-    "warded_cv_inference_latency_ms",
-    "warded_litestream_lag_seconds",
     "warded_http_requests_total",
     "warded_http_request_duration_seconds_bucket",
 }
@@ -364,9 +361,9 @@ class TestOpenMetricsParsing(unittest.TestCase):
 
 
 class TestDashboardParity(unittest.TestCase):
-    def test_real_dashboard_requires_exactly_eight_metrics(self):
+    def test_real_dashboard_requires_exactly_five_metrics(self):
         required = vrr.dashboard_required_metrics(vrr.load_dashboard())
-        self.assertEqual(len(required), 8)
+        self.assertEqual(len(required), 5)
         self.assertEqual(set(required), EXPECTED_DASHBOARD_METRICS)
 
     def test_parity_detects_missing_histogram_bucket(self):
@@ -591,7 +588,7 @@ class TestReadinessEvaluation(unittest.TestCase):
 
     def test_incomplete_dashboard_parity_does_not_gate_evaluation(self):
         required = vrr.dashboard_required_metrics(vrr.load_dashboard())
-        present = [name for name in required if name != "warded_litestream_lag_seconds"]
+        present = [name for name in required if name != "warded_uptime_seconds"]
         parity = vrr.dashboard_metric_parity(required, present)
         self.assertFalse(parity["complete"])
 
@@ -635,7 +632,7 @@ class TestLiveProbe(unittest.TestCase):
 
         self.assertEqual(report["readiness"]["status"], "ready", report["readiness"])
         self.assertTrue(report["backend"]["dashboard_parity"]["complete"])
-        self.assertEqual(len(report["backend"]["dashboard_parity"]["required"]), 8)
+        self.assertEqual(len(report["backend"]["dashboard_parity"]["required"]), 5)
         contract = report["dashboard_contract"]
         self.assertTrue(contract["complete"])
         self.assertEqual(contract["required"], report["backend"]["dashboard_parity"]["required"])

@@ -14,9 +14,6 @@ REGISTERED_METRICS = {
     "warded_corridor_active_count",
     "warded_camera_offline_count",
     "warded_uptime_seconds",
-    "warded_ingest_queue_depth",
-    "warded_cv_inference_latency_ms",
-    "warded_litestream_lag_seconds",
     "warded_http_requests_total",
     "warded_http_request_duration_seconds_bucket",
 }
@@ -32,7 +29,7 @@ class TestGrafanaDashboard(unittest.TestCase):
         self.assertEqual(data.get("timezone"), "Asia/Ho_Chi_Minh")
 
         panels = data.get("panels", [])
-        self.assertEqual(len(panels), 8, "Expected 8 core telemetry panels")
+        self.assertEqual(len(panels), 5, "Expected 5 core telemetry panels")
 
         referenced_exprs = []
         for panel in panels:

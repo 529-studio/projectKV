@@ -67,11 +67,12 @@ def main():
     for cam1, cam2, dd, dp in duplicates:
         m1 = cam_meta.get(cam1, {})
         m2 = cam_meta.get(cam2, {})
+        # GPS/coordinate values are intentionally excluded from console output
+        # (CodeQL py/clear-text-logging-sensitive-data, Issue #663). The full
+        # metadata, including coordinates, is preserved in the JSON report.
         print(f"\n[!] MATCH FOUND (dHash={dd}, pHash={dp}):")
         print(f"  Camera 1: {m1.get('displayName')} (ID: {cam1}, Title: {m1.get('title')})")
-        print(f"            GPS: {m1.get('latitude')}, {m1.get('longitude')}")
         print(f"  Camera 2: {m2.get('displayName')} (ID: {cam2}, Title: {m2.get('title')})")
-        print(f"            GPS: {m2.get('latitude')}, {m2.get('longitude')}")
 
     print("\n========================================================")
     print(f" NEAR-DUPLICATE SCENES (Hamming Distance <= 3): {len(near_duplicates)}")
@@ -79,11 +80,10 @@ def main():
     for cam1, cam2, dd, dp in near_duplicates:
         m1 = cam_meta.get(cam1, {})
         m2 = cam_meta.get(cam2, {})
+        # Same redaction as exact duplicates above: no coordinates in logs.
         print(f"\n[~] NEAR MATCH (dHash={dd}, pHash={dp}):")
         print(f"  Camera 1: {m1.get('displayName')} (ID: {cam1}, Title: {m1.get('title')})")
-        print(f"            GPS: {m1.get('latitude')}, {m1.get('longitude')}")
         print(f"  Camera 2: {m2.get('displayName')} (ID: {cam2}, Title: {m2.get('title')})")
-        print(f"            GPS: {m2.get('latitude')}, {m2.get('longitude')}")
 
     # Output JSON summary
     report = {
