@@ -2,6 +2,8 @@ package storage
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -9,7 +11,9 @@ import (
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // LocalStorage implements the Storage interface for the local filesystem.
@@ -99,19 +103,18 @@ func (s *LocalStorage) Put(ctx context.Context, path string, data io.Reader) err
 		return fmt.Errorf("storage: failed to create directory: %w", err)
 	}
 
-	// Create temp file in the same directory to ensure atomic os.Rename across filesystem boundaries
-	pattern := fmt.Sprintf(".tmp.%s.*", filepath.Base(target))
-	tmpFile, err := os.CreateTemp(s.rootJoin(dir), pattern)
+	// Create temp file inside the root via os.Root (never via an absolute
+	// path) so the temp-file creation sink is itself containment-enforced.
+	// The random suffix avoids collisions between concurrent writers.
+	tmpName := fmt.Sprintf(".tmp.%s.%s", filepath.Base(target), randomSuffix())
+	tmpRel := tmpName
+	if dir != "." {
+		tmpRel = dir + "/" + tmpName
+	}
+	tmpFile, err := s.fs.OpenFile(tmpRel, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return fmt.Errorf("storage: failed to create temp file: %w", err)
 	}
-	tmpRel, err := filepath.Rel(s.root, tmpFile.Name())
-	if err != nil {
-		_ = tmpFile.Close()
-		_ = os.Remove(tmpFile.Name())
-		return fmt.Errorf("storage: failed to relativize temp file: %w", err)
-	}
-	tmpRel = filepath.ToSlash(tmpRel)
 
 	// Ensure cleanup in case of failure before successful rename
 	committed := false
@@ -414,19 +417,22 @@ func posixDir(name string) string {
 	return "."
 }
 
+// randomSuffix returns a cryptographically random, filesystem-safe hex string
+// used to disambiguate concurrent temp-file writes within the storage root.
+func randomSuffix() string {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		// Fall back to a timestamp-derived suffix; collisions are cleaned up
+		// by the deferred Remove and the .tmp. exclusion in List.
+		return strconv.FormatInt(time.Now().UnixNano(), 36)
+	}
+	return hex.EncodeToString(b[:])
+}
+
 // isEscapeErr reports whether err is an *os.Root containment violation (a path
 // or symlink escaping the storage root). Such errors are collapsed to
 // ErrNotFound by read/delete paths so callers cannot probe for files outside
 // the root via error oracle.
 func isEscapeErr(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "escapes from parent")
-}
-
-// rootJoin maps a slash-separated root-relative name back to an absolute path
-// under the storage root, for APIs that require an absolute path (CreateTemp).
-func (s *LocalStorage) rootJoin(name string) string {
-	if name == "." || name == "" {
-		return s.root
-	}
-	return filepath.Join(s.root, filepath.FromSlash(name))
 }
