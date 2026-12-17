@@ -1,7 +1,7 @@
 -include .env
 export
 
-.PHONY: all dev-all dev-node dev-web crawl help install setup-hooks dev-go dev-cv dev-model dev-api build-go test-go test-model lint-go swagger geo-enrich test-enrich normalize-roads curate-hotset hex-polygons docs-lint test-docs test-tools evidence-lint lint-deploy test-ci test-eval test-harvester benchmark-mock benchmark-real smoke-eval collect-frames dataset-progress r2-setup r2-ls r2-size auto-harvest batch-auto-label ingest-proofs sprint-close test-deploy restore-drill cull-dead-cameras test-cull-cameras test-train collect-detect-frames build-detect-dataset prelabel-detect import-detect-labels train-detect export-detect eval-detect calibrate-detect-thresholds test-detect
+.PHONY: all dev-all dev-node dev-web crawl help install setup-hooks dev-go dev-cv dev-model dev-api build-go test-go test-model lint-go swagger geo-enrich test-enrich normalize-roads curate-hotset hex-polygons docs-lint test-docs test-tools evidence-lint lint-deploy test-ci test-eval test-harvester benchmark-mock benchmark-real smoke-eval collect-frames dataset-progress r2-setup r2-ls r2-size auto-harvest batch-auto-label ingest-proofs sprint-close test-deploy restore-drill cull-dead-cameras test-cull-cameras test-train collect-detect-frames build-detect-dataset prelabel-detect import-detect-labels prepare-review-round train-detect export-detect eval-detect calibrate-detect-thresholds test-detect
 
 # #608 P4 Vietnamese detector defaults (real frames -> four-class YOLOv8n).
 SEED ?= 42
@@ -59,6 +59,7 @@ help:
 	@echo "  make build-detect-dataset  - Grouped (camera, local date) train/val/test splits"
 	@echo "  make prelabel-detect  - COCO-640 teacher boxes with recorded provenance"
 	@echo "  make import-detect-labels  - Import human-reviewed boxes (DETECT_REVIEW_DIR, DETECT_REVIEWER)"
+	@echo "  make prepare-review-round  - Scaffold a human-review round (REVIEW_ROUND, REVIEW_SPLITS)"
 	@echo "  make train-detect    - Fine-tune the four-class YOLOv8n detect model (DETECT_EPOCHS)"
 	@echo "  make export-detect   - Export+verify a static 640 px ONNX (DETECT_WEIGHTS)"
 	@echo "  make eval-detect     - Score the held-out split and write the gate report"
@@ -216,6 +217,14 @@ import-detect-labels:
 	$(DETECT_PYTHON) tools/eval/import_detection_labels.py --dataset $(DETECT_DATASET) \
 		--labels-dir $(DETECT_REVIEW_DIR) --reviewed-by "$(DETECT_REVIEWER)" \
 		--confirm-reviewed
+
+# Scaffold a human-review round for the P4 gate (Issue #658). Writes the round
+# directory (images + teacher pre-labels + instructions); provenance is only
+# ever recorded by import-detect-labels for a named human reviewer.
+prepare-review-round:
+	@test -n "$(REVIEW_ROUND)" || { echo "REVIEW_ROUND is required (e.g. REVIEW_ROUND=review/round-1)"; exit 1; }
+	$(DETECT_PYTHON) tools/eval/prepare_review_round.py --dataset $(DETECT_DATASET) \
+		--round $(REVIEW_ROUND) --splits $(if $(REVIEW_SPLITS),$(REVIEW_SPLITS),val,test) --link
 
 train-detect:
 	$(DETECT_PYTHON) tools/train/train_yolov8_detect.py --data $(DETECT_DATASET)/dataset.yaml \

@@ -98,6 +98,16 @@ make import-detect-labels DETECT_REVIEW_DIR=review/round-1 DETECT_REVIEWER=nv-a
 make eval-detect
 ```
 
+Scaffolding a review round (Issue #658): `make prepare-review-round
+REVIEW_ROUND=review/round-1` materialises `review/<round>/` with the val and
+test images (symlinked), the teacher pre-labels as the starting point, and
+per-round review instructions. The reviewer corrects or confirms every label
+file with any YOLO-format tool; an empty file is an explicit background-frame
+declaration. The tool records no provenance — only the import step above, run
+for a named human reviewer, moves a frame to `human:<reviewer>`. Round
+directories are gitignored; the reviewed labels travel out-of-band and enter
+the repository through the import step.
+
 ## 6. Gate status
 
 **BLOCKED.** See [`docs/reports/cv_p4_gate.md`](reports/cv_p4_gate.md). The allowlist in
