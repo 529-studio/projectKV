@@ -7184,8 +7184,7 @@
       "ql1_kcn_vinh_loc",
       "huong_an_lac"
     ],
-    "base_capacity": 15,
-    "cullState": "culled"
+    "base_capacity": 15
   },
   {
     "id": "662b87551afb9c00172dd43a",
@@ -7732,7 +7731,8 @@
       "nguyen_thi_dinh",
       "cong_a"
     ],
-    "base_capacity": 15
+    "base_capacity": 15,
+    "cullState": "culled"
   },
   {
     "id": "662b57ec1afb9c00172d90e3",
@@ -7802,8 +7802,7 @@
       "quoc_lo_50",
       "bui_minh_truc"
     ],
-    "base_capacity": 25,
-    "cullState": "culled"
+    "base_capacity": 25
   },
   {
     "id": "56df8274c062921100c143df",
@@ -8100,7 +8099,8 @@
       "quoc_lo_22",
       "nguyen_anh_thu"
     ],
-    "base_capacity": 25
+    "base_capacity": 25,
+    "cullState": "culled"
   },
   {
     "id": "5d8cd326766c88001718893e",
@@ -9985,8 +9985,7 @@
       "cao_toc_long_thanh_dau_giay",
       "cau_ba_dat"
     ],
-    "base_capacity": 15,
-    "cullState": "culled"
+    "base_capacity": 15
   },
   {
     "id": "5a606a0f8576340017d0661e",
@@ -12541,7 +12540,8 @@
     "road_keys": [
       "cau_sai_gon"
     ],
-    "base_capacity": 15
+    "base_capacity": 15,
+    "cullState": "culled"
   },
   {
     "id": "68188cfa6dfb4b0018f9013c",
@@ -15132,8 +15132,7 @@
       "nguyen_van_linh",
       "nguyen_thi_thap"
     ],
-    "base_capacity": 45,
-    "cullState": "culled"
+    "base_capacity": 45
   },
   {
     "id": "63b548ecbfd3d90017ea77d2",
@@ -16949,8 +16948,7 @@
       "do_xuan_hop",
       "cau_cong_dap"
     ],
-    "base_capacity": 15,
-    "cullState": "culled"
+    "base_capacity": 15
   },
   {
     "id": "662a8e641afb9c00172d2a7e",
