@@ -5,12 +5,13 @@ Enforces structural and security invariants across compose manifests:
 - docker-compose.stg.yml: the volume-ownership init container and its dependents,
   the daily SQLite backup sidecar, and the absence of a local model service. The
   removed streaming-replication sidecar must not come back.
-- docker-compose.cv.yml: the CV engine joins core-network and binds port 8000
-  strictly via parameterized ${CV_BIND_ADDR:-127.0.0.1}:8000:8000 (no wildcard
-  0.0.0.0 or bare 8000:8000 host bindings).
+- docker-compose.cv.yml: the local CPU CV engine (`warded-model`) joins
+  core-network with no published host port, a digest-pinned image, 1.00 CPU /
+  512M limits, 320 px static graph, read-only model/config mounts and
+  no-new-privileges.
 - docker-compose.stg.yml must not define `warded-model`, carry MODEL_* variables,
-  or see the deploy workflow pass `--profile fallback`: CV inference runs on
-  desk-srv-04 only, and the local fallback was removed on 2026-12-09.
+  or see the deploy workflow pass `--profile fallback`: CV inference runs in the
+  separate local CV stack on desk-srv-02 (Portainer Stack 40), not in Stack 14.
 
 Exit code 0 on pass, 1 on violations.
 """
@@ -126,12 +127,10 @@ def check_no_local_model(
 ) -> list[Violation]:
     """Keep a local CV container out of the staging stack.
 
-    Inference runs on desk-srv-04 only. On 2026-12-09 the owner deleted the
-    `warded-model` fallback from this stack: a power cut on that host is an
-    accepted trade-off, and the fanless Celeron host must not serve inference
-    again (Issue #596 recorded the original thermal reason). This check fails
-    the lint if anyone re-adds the service, its MODEL_* variables, or a
-    `--profile fallback` invocation in CI.
+    The CV engine runs in its own local CPU stack (desk-srv-02, Portainer
+    Stack 40 `warded-cv-local`) reached as `warded-model:8000` on core-network.
+    This check fails the lint if anyone re-adds the service, MODEL_* variables,
+    or a `--profile fallback` invocation to the app stack/CI.
     """
     violations: list[Violation] = []
     if not compose_path.exists():
@@ -144,7 +143,7 @@ def check_no_local_model(
             Violation(
                 compose_path,
                 "model_absent",
-                "Service 'warded-model' must not exist in this stack: CV inference runs on desk-srv-04 only",
+                "Service 'warded-model' must not exist in this stack: CV inference runs in the separate local CV stack on desk-srv-02",
             )
         )
 
@@ -349,49 +348,97 @@ def check_backup_sidecar(compose_path: Path) -> list[Violation]:
 
 
 def check_cv_compose(compose_path: Path) -> list[Violation]:
-    """Validate docker-compose.cv.yml binds 8000 via CV_BIND_ADDR and joins core-network.
+    """Validate the local CPU CV engine compose (`warded-model`).
 
-    Cross-node consumers (warded-backend on desk-srv-01) reach the GPU worker
-    over Tailscale, while local runs default to loopback. Bare wildcard port
-    bindings (8000:8000 or 0.0.0.0:8000:8000) are forbidden so the port cannot
-    be exposed on all interfaces by mistake.
+    The engine is reachable only as `warded-model:8000` on `core-network`, so
+    no host port may be published. The manifest must also stay inside the
+    desk-srv-02 resource envelope and pin the tested serving configuration.
     """
     violations: list[Violation] = []
     if not compose_path.exists():
         return [Violation(compose_path, "existence", "Compose file does not exist")]
 
     text = compose_path.read_text(encoding="utf-8")
-
-    if re.search(
-        r'^\s+-\s+["\']?(?:0\.0\.0\.0:|\[::\]:)?8000:8000["\']?\s*$',
-        text,
-        re.MULTILINE,
-    ):
+    block = _service_block(text, "warded-model")
+    if block is None:
         violations.append(
-            Violation(
-                compose_path,
-                "cv_ports",
-                "Wildcard CV port bindings (8000:8000 or 0.0.0.0:8000:8000) are prohibited; bind ${CV_BIND_ADDR:-127.0.0.1}:8000:8000",
+            Violation(compose_path, "cv_service", "Service 'warded-model' not defined in compose")
+        )
+    else:
+        if re.search(r"^\s+ports:\s*$", block, re.MULTILINE):
+            violations.append(
+                Violation(
+                    compose_path,
+                    "cv_ports",
+                    "The local CV engine must not publish host ports; backend reaches warded-model:8000 on core-network",
+                )
             )
-        )
 
-    if not re.search(
-        r'^\s+ports:\s*\n\s+-\s+["\']?\$\{CV_BIND_ADDR:-127\.0\.0\.1\}:8000:8000["\']?\s*$',
-        text,
-        re.MULTILINE,
-    ):
-        violations.append(
-            Violation(
-                compose_path,
-                "cv_ports",
-                "Expected ports binding ${CV_BIND_ADDR:-127.0.0.1}:8000:8000 so host exposure stays scoped to loopback or tailnet",
+        if not re.search(r"@sha256:[0-9a-f]{64}", block):
+            violations.append(
+                Violation(
+                    compose_path,
+                    "cv_image_digest",
+                    "Expected the CV engine image to be pinned by sha256 digest",
+                )
             )
-        )
 
-    if not re.search(r"^\s+-\s+core-network\s*$", text, re.MULTILINE):
-        violations.append(
-            Violation(compose_path, "cv_network", "Expected the service to join core-network")
-        )
+        if not re.search(r"^\s+-\s+no-new-privileges:true\s*$", block, re.MULTILINE):
+            violations.append(
+                Violation(
+                    compose_path,
+                    "cv_security",
+                    "Expected security_opt no-new-privileges:true",
+                )
+            )
+
+        for required in (
+            "CV_ONNX_MODEL=/app/models/yolov8n.onnx",
+            "CV_INPUT_RESOLUTION=320",
+            "ORT_NUM_THREADS=1",
+        ):
+            if required not in block:
+                violations.append(
+                    Violation(
+                        compose_path,
+                        "cv_environment",
+                        f"Expected {required} in the CV engine environment",
+                    )
+                )
+
+        if not re.search(r'cpus:\s*"?1\.00"?\s*$', block, re.MULTILINE) or not re.search(
+            r'memory:\s*"?512M"?\s*$', block, re.MULTILINE
+        ):
+            violations.append(
+                Violation(
+                    compose_path,
+                    "cv_limits",
+                    'Expected deploy.resources.limits with cpus "1.00" and memory 512M',
+                )
+            )
+
+        if not re.search(r"^\s+-\s+\S+:/app/models:ro\s*$", block, re.MULTILINE):
+            violations.append(
+                Violation(
+                    compose_path,
+                    "cv_model_mount",
+                    "Expected a read-only host mount ending :/app/models:ro",
+                )
+            )
+
+        if not re.search(r"^\s+-\s+\S+:/app/config:ro\s*$", block, re.MULTILINE):
+            violations.append(
+                Violation(
+                    compose_path,
+                    "cv_config_mount",
+                    "Expected a read-only host mount ending :/app/config:ro",
+                )
+            )
+
+        if not re.search(r"^\s+-\s+core-network\s*$", block, re.MULTILINE):
+            violations.append(
+                Violation(compose_path, "cv_network", "Expected the service to join core-network")
+            )
 
     if not re.search(
         r"^networks:\s*\n\s+core-network:\s*\n\s+name:\s*\$\{DOCKER_NETWORK:-core-network\}\s*\n\s+external:\s*true\s*$",

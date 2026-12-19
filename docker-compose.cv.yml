@@ -1,54 +1,42 @@
-# Dedicated Docker Compose configuration for the CV Engine on the GPU worker host.
-# Deployed via the container management API configured in CI (see docker-publish.yml).
-# The engine binds to CV_BIND_ADDR (loopback by default; the Tailscale IP in
-# production) so cross-node consumers such as warded-backend on desk-srv-01 reach
-# it over the tailnet without exposing port 8000 on 0.0.0.0, while same-host
-# callers can still address warded-cv-engine:8000 on core-network.
-
+# Local CPU CV engine for the Warded stack.
+# Deployed as Portainer Stack 40 (`warded-cv-local`) on desk-srv-02 and reached
+# internally as warded-model:8000 on core-network. No host port is published:
+# the backend calls it on the Docker network, and no tailnet/Internet path is
+# exposed. The staging app stack (docker-compose.stg.yml) stays model-free.
 services:
-  warded-cv-engine:
-    image: ${MODEL_IMAGE_NAME:-ghcr.io/529-studio/projectkv-model}:${MODEL_IMAGE_TAG:-${IMAGE_TAG:-stg-latest}}
-    container_name: ${MODEL_CONTAINER_NAME:-warded-cv-engine}
+  warded-model:
+    image: ${MODEL_IMAGE:-ghcr.io/529-studio/projectkv-model@sha256:c061c516eb19e78fb83e9e023a3071167afb9a6f9505a4274b191588ec36fbb4}
+    container_name: ${MODEL_CONTAINER_NAME:-warded-model}
     restart: unless-stopped
-    pull_policy: ${PULL_POLICY:-always}
-    ports:
-      - "${CV_BIND_ADDR:-127.0.0.1}:8000:8000"
+    pull_policy: ${PULL_POLICY:-missing}
     networks:
       - core-network
+    security_opt:
+      - no-new-privileges:true
     environment:
       - PORT=8000
       - MODEL_DIR=/app/models
+      # Stock COCO YOLOv8n graph exported at static 320x320. The P4 weights are
+      # not the serving default while the P4 gate is blocked.
+      - CV_ONNX_MODEL=/app/models/yolov8n.onnx
+      - CV_INPUT_RESOLUTION=320
+      - ORT_NUM_THREADS=1
+      - CV_INFERENCE_CONCURRENCY=4
+      - CV_QUEUE_MAX=10
       - PYTHONUNBUFFERED=1
-      # One runtime: ONNX Runtime CPU. The graph path is explicit so a missing
-      # weight file leaves the service in standby instead of guessing a peer.
-      # The default /app/models/yolov8n.onnx is the STOCK COCO YOLOv8n detect
-      # graph, NOT the P4 weights (models/cv_detect_vn_640.onnx). The P4 weights
-      # are not the serving default because the P4 gate is still BLOCKED; point
-      # CV_ONNX_MODEL at them only after that gate passes with human labels.
-      - CV_ONNX_MODEL=${CV_ONNX_MODEL:-/app/models/yolov8n.onnx}
-      - CV_INPUT_RESOLUTION=${CV_INPUT_RESOLUTION:-640}
-      # Per-camera allowlist (#608 P4). Deliberately unset until the P4 gate
-      # passes: enabling an empty allowlist makes every camera answer UNKNOWN.
-      # The policy file lives on the host at /home/ubuntu/cv-engine/config and is
-      # mounted read-only at /app/config, so a typical value is
-      # CV_CAMERA_POLICY=/app/config/cv_camera_policy.yaml.
-      - CV_CAMERA_POLICY=${CV_CAMERA_POLICY:-}
-      # Opt-in fail-closed guard. Unset/empty (default) keeps today's behaviour:
-      # no policy means the stock global count thresholds, never the P4 allowlist.
-      # Set CV_REQUIRE_POLICY=1 to make a missing or unreadable CV_CAMERA_POLICY a
-      # startup failure instead of silently serving the stock contract.
-      - CV_REQUIRE_POLICY=${CV_REQUIRE_POLICY:-}
     volumes:
-      - /home/ubuntu/cv-engine/models:/app/models:ro
-      - /home/ubuntu/cv-engine/config:/app/config:ro
+      - ${CV_ENGINE_MODEL_DIR:-/home/dqgiang/cv-engine/models}:/app/models:ro
+      - ${CV_ENGINE_CONFIG_DIR:-/home/dqgiang/cv-engine/config}:/app/config:ro
     deploy:
       resources:
         limits:
-          cpus: "${MODEL_CPU_LIMIT:-2.00}"
-          memory: "${MODEL_MEMORY_LIMIT:-2048M}"
-        reservations:
-          cpus: "${MODEL_CPU_RESERVATION:-1.00}"
-          memory: "${MODEL_MEMORY_RESERVATION:-512M}"
+          cpus: "1.00"
+          memory: 512M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 networks:
   core-network:

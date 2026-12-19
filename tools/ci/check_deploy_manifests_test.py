@@ -58,19 +58,28 @@ VALID_BACKUP_SERVICE = """
           memory: 128M
 """
 
-VALID_CV_COMPOSE = """# CV engine on core-network with parameterized Tailscale/loopback bind.
+VALID_CV_COMPOSE = """# Local CPU CV engine on core-network with no published host port.
 services:
-  warded-cv-engine:
-    image: ghcr.io/529-studio/projectkv-model:stg-latest
-    container_name: warded-cv-engine
+  warded-model:
+    image: ghcr.io/529-studio/projectkv-model@sha256:c061c516eb19e78fb83e9e023a3071167afb9a6f9505a4274b191588ec36fbb4
+    container_name: warded-model
     restart: unless-stopped
-    ports:
-      - "${CV_BIND_ADDR:-127.0.0.1}:8000:8000"
     networks:
       - core-network
+    security_opt:
+      - no-new-privileges:true
     environment:
-      - PORT=8000
-      - CV_REQUIRE_CUDA=1
+      - CV_ONNX_MODEL=/app/models/yolov8n.onnx
+      - CV_INPUT_RESOLUTION=320
+      - ORT_NUM_THREADS=1
+    volumes:
+      - /home/dqgiang/cv-engine/models:/app/models:ro
+      - /home/dqgiang/cv-engine/config:/app/config:ro
+    deploy:
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 512M
 
 networks:
   core-network:
@@ -254,32 +263,52 @@ class TestCheckDeployManifests(unittest.TestCase):
         self.assertEqual(violations, [])
 
     def test_cv_published_port_flagged(self) -> None:
-        self.cv_compose_path.write_text(
-            self.cv_compose_path.read_text().replace(
-                '"${CV_BIND_ADDR:-127.0.0.1}:8000:8000"',
-                '"8000:8000"',
+        for binding in ("8000:8000", "0.0.0.0:8000:8000"):
+            self.cv_compose_path.write_text(
+                VALID_CV_COMPOSE.replace(
+                    "    networks:\n      - core-network\n",
+                    f'    ports:\n      - "{binding}"\n    networks:\n      - core-network\n',
+                )
             )
-        )
-        violations = cdm.check_cv_compose(self.cv_compose_path)
-        self.assertTrue(any(v.rule == "cv_ports" for v in violations))
+            violations = cdm.check_cv_compose(self.cv_compose_path)
+            self.assertTrue(any(v.rule == "cv_ports" for v in violations))
 
+    def test_cv_mutable_image_tag_flagged(self) -> None:
         self.cv_compose_path.write_text(
             VALID_CV_COMPOSE.replace(
-                '"${CV_BIND_ADDR:-127.0.0.1}:8000:8000"',
-                '"0.0.0.0:8000:8000"',
+                "ghcr.io/529-studio/projectkv-model@sha256:c061c516eb19e78fb83e9e023a3071167afb9a6f9505a4274b191588ec36fbb4",
+                "ghcr.io/529-studio/projectkv-model:stg-latest",
             )
         )
         violations = cdm.check_cv_compose(self.cv_compose_path)
-        self.assertTrue(any(v.rule == "cv_ports" for v in violations))
+        self.assertTrue(any(v.rule == "cv_image_digest" for v in violations))
 
+    def test_cv_limits_and_resolution_flagged(self) -> None:
+        self.cv_compose_path.write_text(
+            VALID_CV_COMPOSE.replace('cpus: "1.00"', 'cpus: "2.00"').replace(
+                "CV_INPUT_RESOLUTION=320", "CV_INPUT_RESOLUTION=640"
+            )
+        )
+        violations = cdm.check_cv_compose(self.cv_compose_path)
+        self.assertTrue(any(v.rule == "cv_limits" for v in violations))
+        self.assertTrue(any(v.rule == "cv_environment" for v in violations))
+
+    def test_cv_writable_model_mount_flagged(self) -> None:
         self.cv_compose_path.write_text(
             VALID_CV_COMPOSE.replace(
-                '    ports:\n      - "${CV_BIND_ADDR:-127.0.0.1}:8000:8000"\n',
-                "",
+                "/home/dqgiang/cv-engine/models:/app/models:ro",
+                "/home/dqgiang/cv-engine/models:/app/models",
             )
         )
         violations = cdm.check_cv_compose(self.cv_compose_path)
-        self.assertTrue(any(v.rule == "cv_ports" for v in violations))
+        self.assertTrue(any(v.rule == "cv_model_mount" for v in violations))
+
+    def test_cv_missing_security_opt_flagged(self) -> None:
+        self.cv_compose_path.write_text(
+            VALID_CV_COMPOSE.replace("    security_opt:\n      - no-new-privileges:true\n", "")
+        )
+        violations = cdm.check_cv_compose(self.cv_compose_path)
+        self.assertTrue(any(v.rule == "cv_security" for v in violations))
 
     def test_cv_without_core_network_flagged(self) -> None:
         self.cv_compose_path.write_text(
