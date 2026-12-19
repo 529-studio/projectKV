@@ -264,7 +264,7 @@ allowlist keep `UNKNOWN`.
 |---|---|:---:|---|---|
 | **Web Client** (`apps/web`) | Next.js 15, React 18, Tailwind CSS, Leaflet | `3001` | `edge host` | Map visualization, discrete camera marker dots, H3 hex overlays, horizontal corridor dock, bilingual UI (`vi` / `en`). |
 | **Backend API** (`services/go-server`) | Go 1.26, Gin, SQLite (WAL mode) | `3000` | `edge host` | Snapshot proxy cache, camera catalog, hotset scheduler, flood report archiver, severity history, SSE stream, R2 storage. |
-| **CV Engine** (`services/cv-engine`) | Python 3.11, ThreadingHTTPServer, ONNX Runtime CPUExecutionProvider, YOLOv8n detect ONNX | `8000` | `desk-srv-04` | Vehicle detection, class counts, quality flags, traffic severity or `UNKNOWN` (`POST /predict` v2), `GET /healthz`. |
+| **CV Engine** (`services/cv-engine`) | Python 3.11, ThreadingHTTPServer, ONNX Runtime CPUExecutionProvider, YOLOv8n detect ONNX | `8000` | `desk-srv-02` (`warded-model` Stack 40) | Vehicle detection, class counts, quality flags, traffic severity or `UNKNOWN` (`POST /predict` v2), `GET /healthz`. |
 | **Storage** | Cloudflare R2, AWS Signature V4 | `443` | Cloudflare R2 (private bucket) | S3-compatible snapshot proof repository (`warded-proofs`), Vietnam ICT (`UTC+7`) key hierarchy (`YYYY-MM-DD/<camera_id>/<unix_ts>_<reason>.jpg`). Frames reach clients only through the authenticated `GET /api/archiver/snapshots/raw` route; the bucket has no public URL. |
 
 ### Tech Stack & Core Libraries
@@ -314,11 +314,11 @@ allowlist keep `UNKNOWN`.
 
 | Parameter | Configuration | Description |
 |---|---|---|
-| **Host** | `desk-srv-04` | CV inference node; `desk-srv-01` keeps only a gated fallback |
+| **Host** | `desk-srv-02` | Local CV inference node; Portainer Stack 40 (`warded-cv-local`), reached on `core-network` as `http://warded-model:8000` |
 | **Model Runtime** | ONNX Runtime 1.19.2 `CPUExecutionProvider` | `yolov8n.onnx` mounted read-only at `/app/models` |
 | **Input Resolution** | 640 code default (320/416/640) | A static graph always runs at its baked shape |
 | **Camera Policy** | `CV_CAMERA_POLICY` (unset) | Calibrated allowlist + per-camera count cutoffs (`configs/cv_camera_policy.yaml`); unlisted cameras return `UNKNOWN` |
-| **Resource Caps** | `docker-compose.cv.yml` | Staging fallback: 1 vCPU / 512 MB |
+| **Resource Caps** | `docker-compose.cv.yml` | Local CPU stack: 1.00 vCPU / 512 MB, 320 px static graph, ORT 1 thread, no published host port |
 | **API Endpoints** | `POST /predict`, `GET /healthz`, `GET /health`, `GET /info` | JPEG prediction; `/healthz` returns 200; `/info` reports compiled geometry |
 
 Operations: [Inference Capacity](docs/runbooks/inference_worker_capacity.md), [Operational Alerting](docs/runbooks/operational_alerting.md).

@@ -115,11 +115,10 @@ services:
           cpus: "${FE_CPU_LIMIT:-0.25}"
           memory: "${FE_MEMORY_LIMIT:-64M}"
 
-  # There is no local CV engine in this stack. Inference runs only on
-  # desk-srv-04 (a guest on the third-party host khaizr0); the owner removed
-  # the `warded-model` fallback on 2026-12-09 (see docs/lessons/
-  # 596-warded-model-fallback-profile.md). Losing that host means CV is down
-  # until it returns; warded-backend degrades every camera to `unknown`.
+  # There is no local CV engine in this stack. Inference runs in the separate
+  # local CPU stack (docker-compose.cv.yml, Portainer Stack 40 `warded-cv-local`
+  # on desk-srv-02) over core-network at `http://warded-model:8000`.
+  # warded-backend degrades cameras to `unknown` if that engine is down.
   warded-harvester:
     profiles: ["harvester"]
     image: python:3.11-slim

@@ -306,12 +306,12 @@ jobs:
                 else "stack env assertions passed for \($names | length) names" end'
           }
 
-          # CV inference is served by the dedicated stack on desk-srv-04, not by
-          # this one. The local `warded-model` service was removed from the
-          # compose file on 2026-12-09 (owner decision, see docs/lessons/
-          # 596-warded-model-fallback-profile.md), so this stack carries no
-          # MODEL_* variable and the redeploy never sets one. The model image is
-          # still published for the inference host, which pulls its own tag.
+          # CV inference is served by the separate local CPU stack
+          # (`docker-compose.cv.yml`, Portainer Stack 40 `warded-cv-local` on
+          # desk-srv-02), not by this stack. The local `warded-model` service is
+          # absent from docker-compose.stg.yml, so this stack carries no MODEL_*
+          # variable and the redeploy preserves the existing CV_ENGINE_URL
+          # (`http://warded-model:8000`) in the Stack 14 environment.
           if [ "${{ needs.detect-changes.outputs.backend }}" = "true" ] || [ "${{ needs.detect-changes.outputs.frontend }}" = "true" ] || [ "${{ needs.detect-changes.outputs.model }}" = "true" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "Triggering staging application stack redeploy..."
             STACK_RES=$(curl -sS -f -X GET "${PORTAINER_URL}/api/stacks/${STACK_APP_ID}" \
@@ -398,9 +398,9 @@ jobs:
           # the PUT but leaves no running containers behind. An HTTP probe alone
           # cannot tell the difference between that and a responsive edge.
           if [ -n "${PORTAINER_KEY}" ] && [ -n "${STACK_APP_ID}" ]; then
-            # No local CV engine exists in this stack since 2026-12-09: CV
-            # inference runs on desk-srv-04 only. Gate the deploy on the backend
-            # and frontend, which are the containers this stack owns.
+            # No local CV engine exists in this stack: inference runs in the
+            # separate local stack on desk-srv-02. Gate the deploy on the
+            # backend and frontend, which are the containers this stack owns.
             echo "Waiting for warded-backend and warded-frontend to be running..."
             DEPLOY_HEALTHY=0
             for attempt in $(seq 1 12); do
