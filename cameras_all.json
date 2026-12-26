@@ -2084,8 +2084,8 @@
     "id": "589ad89eb3bf7600110283ac",
     "title": "TTH 46.1",
     "displayName": "Tô Ký (Tỉnh lộ 15) - Hẻm 146",
-    "status": "UP",
-    "isOnline": true,
+    "status": "NOT_IMAGE",
+    "isOnline": false,
     "latitude": 10.8486167661312,
     "longitude": 106.633611917496,
     "snapshotUrl": "https://giaothong.hochiminhcity.gov.vn/render/ImageHandler.ashx?id=589ad89eb3bf7600110283ac"
@@ -8166,8 +8166,8 @@
     "id": "587c782db807da0011e33d3b",
     "title": "TTH 33.3",
     "displayName": "Võ Nguyên Giáp - Thảo Điền",
-    "status": "UP",
-    "isOnline": true,
+    "status": "NOT_IMAGE",
+    "isOnline": false,
     "latitude": 10.8010116814233,
     "longitude": 106.738277077675,
     "snapshotUrl": "https://giaothong.hochiminhcity.gov.vn/render/ImageHandler.ashx?id=587c782db807da0011e33d3b"
