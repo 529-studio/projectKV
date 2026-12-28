@@ -4802,7 +4802,8 @@
       "to_ky",
       "hem"
     ],
-    "base_capacity": 15
+    "base_capacity": 15,
+    "cullState": "culled"
   },
   {
     "id": "662b5adc1afb9c00172d925b",
@@ -12158,7 +12159,8 @@
       "pham_van_dong",
       "quoc_lo_13"
     ],
-    "base_capacity": 45
+    "base_capacity": 45,
+    "cullState": "culled"
   },
   {
     "id": "587463bab807da0011e33cd3",
@@ -15439,8 +15441,7 @@
       "nguyen_cuu_phu",
       "tran_dai_nghia"
     ],
-    "base_capacity": 15,
-    "cullState": "culled"
+    "base_capacity": 15
   },
   {
     "id": "5d9dde8e766c880017188c9a",
@@ -18773,7 +18774,8 @@
       "vo_nguyen_giap",
       "thao_dien"
     ],
-    "base_capacity": 45
+    "base_capacity": 45,
+    "cullState": "culled"
   },
   {
     "id": "662a8d821afb9c00172d29c8",
