@@ -22,7 +22,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
   pull-requests: read
 
 env:
@@ -73,6 +72,9 @@ jobs:
     needs: detect-changes
     if: needs.detect-changes.outputs.backend == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
 
     steps:
       - name: Checkout Code
@@ -125,6 +127,9 @@ jobs:
     needs: detect-changes
     if: needs.detect-changes.outputs.frontend == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
 
     steps:
       - name: Checkout Code
@@ -176,6 +181,9 @@ jobs:
     needs: detect-changes
     if: needs.detect-changes.outputs.model == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
 
     steps:
       - name: Checkout Code
@@ -273,13 +281,16 @@ jobs:
           STACK_APP_ID: ${{ secrets.PORTAINER_STACK_APP }}
           EP_EDGE_ID: ${{ secrets.PORTAINER_ENDPOINT_HOMESRV }}
         run: |
-          if [ -z "${PORTAINER_KEY}" ] || [ -z "${PORTAINER_URL}" ]; then
-            echo "PORTAINER_URL / PORTAINER_API_KEY not configured — skipping deploy trigger."
+          if [ -z "${PORTAINER_KEY}" ]; then
+            echo "PORTAINER_API_KEY not configured — skipping deploy trigger."
             exit 0
           fi
           if [ -n "${TS_CLIENT_ID}" ]; then
             PORTAINER_URL="${PORTAINER_TAILNET_URL}"
             echo "Reaching Portainer over the tailnet at ${PORTAINER_URL}."
+          elif [ -z "${PORTAINER_URL}" ]; then
+            echo "PORTAINER_URL not configured and TS_OAUTH_CLIENT_ID is not set — skipping deploy trigger."
+            exit 0
           else
             echo "[WARN] TS_OAUTH_CLIENT_ID is not set; using the public Access path."
           fi
