@@ -20,8 +20,7 @@
       "tran_quang_khai",
       "tran_khac_chan"
     ],
-    "base_capacity": 15,
-    "cullState": "culled"
+    "base_capacity": 15
   },
   {
     "id": "5a6065c58576340017d06615",
@@ -1401,8 +1400,7 @@
       "pham_van_dong",
       "kha_van_can"
     ],
-    "base_capacity": 45,
-    "cullState": "culled"
+    "base_capacity": 45
   },
   {
     "id": "5d9ddec9766c880017188c9c",
@@ -1793,7 +1791,8 @@
       "ly_thai_to",
       "nguyen_dinh_chieu"
     ],
-    "base_capacity": 15
+    "base_capacity": 15,
+    "cullState": "culled"
   },
   {
     "id": "5d8cda6a766c880017188960",
@@ -2024,8 +2023,7 @@
       "le_dinh_chi",
       "kenh_4"
     ],
-    "base_capacity": 15,
-    "cullState": "culled"
+    "base_capacity": 15
   },
   {
     "id": "5a8241105058170011f6eaa6",
@@ -2507,8 +2505,7 @@
       "tran_van_giau",
       "vo_van_van"
     ],
-    "base_capacity": 15,
-    "cullState": "culled"
+    "base_capacity": 15
   },
   {
     "id": "63b54bcdbfd3d90017ea7a82",
@@ -3332,7 +3329,8 @@
     "road_keys": [
       "cao_toc_trung_luong"
     ],
-    "base_capacity": 15
+    "base_capacity": 15,
+    "cullState": "culled"
   },
   {
     "id": "5a606cd08576340017d06628",
@@ -3952,7 +3950,8 @@
     "road_keys": [
       "cao_toc_trung_luong"
     ],
-    "base_capacity": 15
+    "base_capacity": 15,
+    "cullState": "culled"
   },
   {
     "id": "5a6080bc8576340017d06673",
@@ -4550,7 +4549,8 @@
     "road_keys": [
       "cao_toc_trung_luong"
     ],
-    "base_capacity": 15
+    "base_capacity": 15,
+    "cullState": "culled"
   },
   {
     "id": "68ede6d0230ee50017d04d4c",
@@ -7029,7 +7029,8 @@
     "road_keys": [
       "cao_toc_trung_luong"
     ],
-    "base_capacity": 15
+    "base_capacity": 15,
+    "cullState": "culled"
   },
   {
     "id": "662b5be91afb9c00172d939b",
@@ -7144,7 +7145,8 @@
     "road_keys": [
       "cao_toc_trung_luong"
     ],
-    "base_capacity": 15
+    "base_capacity": 15,
+    "cullState": "culled"
   },
   {
     "id": "662b4efc1afb9c00172d86bc",
@@ -7348,7 +7350,8 @@
     "road_keys": [
       "cao_toc_trung_luong"
     ],
-    "base_capacity": 15
+    "base_capacity": 15,
+    "cullState": "culled"
   },
   {
     "id": "6623f5876f998a001b25291a",
@@ -7715,7 +7718,8 @@
     "road_keys": [
       "nut_giao_le_dai_hanh"
     ],
-    "base_capacity": 15
+    "base_capacity": 15,
+    "cullState": "culled"
   },
   {
     "id": "67e217643215f90017863b73",
@@ -10219,7 +10223,8 @@
     "road_keys": [
       "cao_toc_trung_luong"
     ],
-    "base_capacity": 15
+    "base_capacity": 15,
+    "cullState": "culled"
   },
   {
     "id": "662b50e51afb9c00172d886a",
@@ -12933,7 +12938,8 @@
     "road_keys": [
       "cao_toc_trung_luong"
     ],
-    "base_capacity": 15
+    "base_capacity": 15,
+    "cullState": "culled"
   },
   {
     "id": "587ef2e4b807da0011e33d57",
@@ -14721,7 +14727,8 @@
     "road_keys": [
       "cao_toc_trung_luong"
     ],
-    "base_capacity": 15
+    "base_capacity": 15,
+    "cullState": "culled"
   },
   {
     "id": "59d3524f02eb490011a0a61b",
@@ -15410,7 +15417,8 @@
     "road_keys": [
       "cao_toc_trung_luong"
     ],
-    "base_capacity": 15
+    "base_capacity": 15,
+    "cullState": "culled"
   },
   {
     "id": "681889ec6dfb4b0018f8f6cb",
@@ -16697,8 +16705,7 @@
       "ha_huy_giap",
       "cau_phu_long"
     ],
-    "base_capacity": 15,
-    "cullState": "culled"
+    "base_capacity": 15
   },
   {
     "id": "6792f2248c5ed4001b27f4dc",
@@ -17612,7 +17619,8 @@
     "road_keys": [
       "cao_toc_trung_luong"
     ],
-    "base_capacity": 15
+    "base_capacity": 15,
+    "cullState": "culled"
   },
   {
     "id": "5b0e1faacddcc80011ceb449",
@@ -17888,7 +17896,8 @@
       "mai_chi_tho",
       "xa_lo_ha_noi"
     ],
-    "base_capacity": 45
+    "base_capacity": 45,
+    "cullState": "culled"
   },
   {
     "id": "595f80e83dcfc400106f28e4",
@@ -18050,8 +18059,7 @@
       "nguyen_duy_trinh",
       "nguyen_thi_tu"
     ],
-    "base_capacity": 15,
-    "cullState": "culled"
+    "base_capacity": 15
   },
   {
     "id": "662a8c931afb9c00172d2901",
@@ -19199,7 +19207,8 @@
     "road_keys": [
       "cao_toc_trung_luong"
     ],
-    "base_capacity": 15
+    "base_capacity": 15,
+    "cullState": "culled"
   },
   {
     "id": "649da495a6068200171a6cb6",
